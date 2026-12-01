@@ -1,4 +1,5 @@
 import { mockRequest } from './mockApi';
+import { getToken } from './authStore';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL;
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
@@ -6,7 +7,7 @@ const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 export async function apiRequest(path, options = {}) {
   if (USE_MOCK) return mockRequest(path, options);
 
-  const token = sessionStorage.getItem('accessToken'); // لو مؤمن اختار Bearer
+  const token = getToken();
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { login } from '../services/authApi';
+import { setSession } from '../services/authStore';
 
 export default function Login() {
   const navigate = useNavigate();
@@ -28,8 +29,7 @@ export default function Login() {
     setSubmitting(true);
     try {
       const data = await login(email.trim(), password);
-      sessionStorage.setItem('accessToken', data.accessToken);
-      sessionStorage.setItem('user', JSON.stringify(data.user));
+      setSession(data.accessToken, data.user);
       navigate('/');
     } catch (err) {
       setError(err.status === 401 ? 'Invalid email or password' : err.message);
