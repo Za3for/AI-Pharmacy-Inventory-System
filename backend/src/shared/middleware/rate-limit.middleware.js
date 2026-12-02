@@ -42,6 +42,13 @@ const passwordLimiter = createLimiter({
   message: "Too many password management attempts. Please try again later.",
 });
 
+// Max 5 initial admin setup attempts per 15 minutes per IP
+const setupLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  message: "Too many admin setup attempts. Please try again later.",
+});
+
 // General API DoS protection: max 100 requests per 15 minutes per IP
 const apiLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
@@ -54,5 +61,6 @@ module.exports = {
   loginLimiter,
   registerLimiter,
   passwordLimiter,
+  setupLimiter,
   apiLimiter,
 };

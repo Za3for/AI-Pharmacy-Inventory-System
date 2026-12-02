@@ -22,6 +22,7 @@ const {
   loginLimiter,
   registerLimiter,
   passwordLimiter,
+  setupLimiter,
   apiLimiter,
 } = require("../../src/shared/middleware/rate-limit.middleware");
 const bruteForce = require("../../src/shared/middleware/brute-force.middleware");
@@ -36,8 +37,11 @@ const ENVIRONMENT_PATH = path.resolve(
 );
 
 const run = async () => {
-  const adminPasswordHash = await bcrypt.hash("AdminPass123!", 4);
-  let nextUserId = 100;
+  const prevSetupSecret = process.env.ADMIN_SETUP_SECRET;
+  const testSetupSecret = "PostmanSetupSecret123!";
+  process.env.ADMIN_SETUP_SECRET = testSetupSecret;
+
+  let nextUserId = 1;
   let nextBranchId = 10;
   let nextRoleId = 10;
 
@@ -60,18 +64,7 @@ const run = async () => {
     },
   ];
 
-  const usersStore = [
-    {
-      user_id: 1,
-      branch_id: 1,
-      role_id: 1,
-      full_name: "System Admin",
-      email: "admin@pharmacy.local",
-      password_hash: adminPasswordHash,
-      account_status: "active",
-      created_at: new Date().toISOString(),
-    },
-  ];
+  const usersStore = [];
 
   const categoriesStore = [];
   const medicinesStore = [];
@@ -175,6 +168,29 @@ const run = async () => {
     const u = usersStore.find((x) => x.user_id === id);
     if (u) u.password_hash = hash;
     return u ? 1 : 0;
+  });
+  mock.method(userRepository, "countAdmins", async () =>
+    usersStore.filter((u) => u.role_id === 1).length,
+  );
+  mock.method(userRepository, "lockAdminRoleForSetup", async () =>
+    rolesStore.find((r) => r.role_name === "admin") || null,
+  );
+  mock.method(userRepository, "countAdminsTx", async (conn, roleId) =>
+    usersStore.filter((u) => u.role_id === roleId).length,
+  );
+  mock.method(userRepository, "createActiveAdminTx", async (conn, data) => {
+    const id = nextUserId++;
+    usersStore.push({
+      user_id: id,
+      branch_id: data.branch_id ?? null,
+      role_id: data.role_id,
+      full_name: data.full_name,
+      email: data.email,
+      password_hash: data.password_hash,
+      account_status: "active",
+      created_at: new Date().toISOString(),
+    });
+    return id;
   });
 
   // Branches
@@ -571,7 +587,10 @@ const run = async () => {
         .run({
           collection: COLLECTION_PATH,
           environment: ENVIRONMENT_PATH,
-          envVar: [{ key: "baseUrl", value: baseUrl }],
+          envVar: [
+            { key: "baseUrl", value: baseUrl },
+            { key: "setupSecret", value: testSetupSecret },
+          ],
           reporters: ["cli"],
         })
         .on("beforeItem", (err, args) => {
@@ -579,6 +598,7 @@ const run = async () => {
           const itemName = args?.item?.name || "";
           if (itemName === "Failed Attempt 1 (401)") {
             insideRateLimitFolder = true;
+            apiLimiter.resetAll();
             loginLimiter.resetAll();
             bruteForce.resetAll();
           } else if (!insideRateLimitFolder) {
@@ -602,10 +622,13 @@ const run = async () => {
       );
     }
   } finally {
+    if (prevSetupSecret === undefined) delete process.env.ADMIN_SETUP_SECRET;
+    else process.env.ADMIN_SETUP_SECRET = prevSetupSecret;
     mock.restoreAll();
     loginLimiter.shutdown();
     registerLimiter.shutdown();
     passwordLimiter.shutdown();
+    setupLimiter.shutdown();
     apiLimiter.shutdown();
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));

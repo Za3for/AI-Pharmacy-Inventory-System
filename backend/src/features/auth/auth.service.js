@@ -1,8 +1,11 @@
+const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const pool = require("../../config/db");
 const env = require("../../config/env");
 const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
+const { withTransaction } = require("../../shared/utils/branch-scope");
 const {
   recordFailedLogin,
   clearFailedLogins,
@@ -194,9 +197,145 @@ const resetPassword = async (token, newPassword) => {
   });
 };
 
+const verifyTimingSafeSecret = (provided, expected) => {
+  if (typeof provided !== "string" || typeof expected !== "string" || !expected) {
+    return false;
+  }
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+};
+
+/**
+ * Reports whether the system already has an initialized admin account.
+ */
+const getSetupStatus = async () => {
+  const adminCount = await userRepository.countAdmins();
+  return {
+    initialized: adminCount > 0,
+    setup_required: adminCount === 0,
+  };
+};
+
+/**
+ * One-time initial admin setup endpoint.
+ * Requires ADMIN_SETUP_SECRET from .env and permanently locks once any admin exists.
+ */
+const setupInitialAdmin = async ({
+  setup_secret,
+  full_name,
+  email,
+  password,
+  branch_id,
+}) => {
+  const expectedSecret = env.adminSetupSecret;
+  if (!expectedSecret) {
+    throw new AppError(
+      "Initial admin setup is disabled because ADMIN_SETUP_SECRET is not configured.",
+      403,
+    );
+  }
+
+  if (!verifyTimingSafeSecret(setup_secret, expectedSecret)) {
+    throw new AppError("Invalid setup secret.", 401);
+  }
+
+  let resolvedBranchId = null;
+  if (branch_id !== undefined) {
+    const branch = await userRepository.findBranchById(branch_id);
+    if (!branch || !branch.is_active) {
+      throw new AppError("Branch not found or inactive", 400);
+    }
+    resolvedBranchId = branch.branch_id;
+  } else {
+    const defaultBranch = await userRepository.findBranchById(1);
+    if (defaultBranch && defaultBranch.is_active) {
+      resolvedBranchId = defaultBranch.branch_id;
+    }
+  }
+
+  const passwordHash = await bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
+
+  const created = await withTransaction(pool, async (conn) => {
+    const adminRole = await userRepository.lockAdminRoleForSetup(conn);
+    if (!adminRole) {
+      throw new AppError("Admin role is not seeded in the database.", 500);
+    }
+
+    const existingAdmins = await userRepository.countAdminsTx(
+      conn,
+      adminRole.role_id,
+    );
+    if (existingAdmins > 0) {
+      throw new AppError("System admin is already initialized.", 403);
+    }
+
+    const existingUser = await userRepository.findByEmail(email);
+    if (existingUser) {
+      throw new AppError("Email already exists", 409);
+    }
+
+    const userId = await userRepository.createActiveAdminTx(conn, {
+      branch_id: resolvedBranchId,
+      role_id: adminRole.role_id,
+      full_name,
+      email,
+      password_hash: passwordHash,
+    });
+
+    await auditLogger.logAudit(
+      {
+        userId,
+        action: "INITIAL_ADMIN_CREATED",
+        entityType: "user",
+        entityId: userId,
+        details: { email, branch_id: resolvedBranchId },
+      },
+      conn,
+    );
+
+    return {
+      user_id: userId,
+      role_id: adminRole.role_id,
+      role_name: adminRole.role_name,
+    };
+  });
+
+  const token = jwt.sign(
+    {
+      userId: created.user_id,
+      roleId: created.role_id,
+      branchId: resolvedBranchId,
+    },
+    env.jwt.secret,
+    {
+      algorithm: "HS256",
+      expiresIn: env.jwt.expiresIn,
+    },
+  );
+
+  return {
+    token,
+    user: {
+      user_id: created.user_id,
+      full_name,
+      email,
+      role_id: created.role_id,
+      role_name: created.role_name,
+      branch_id: resolvedBranchId,
+      account_status: "active",
+    },
+  };
+};
+
 module.exports = {
   login,
   changePassword,
   forgotPassword,
   resetPassword,
+  getSetupStatus,
+  setupInitialAdmin,
 };

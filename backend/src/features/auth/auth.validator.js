@@ -1,6 +1,7 @@
 const AppError = require("../../shared/errors/app-error");
 const {
   isPlainObject,
+  parsePositiveInt,
   normalizeEmail,
   isValidEmail,
   isWithinBcryptLimit,
@@ -128,9 +129,76 @@ const validateResetPassword = (req, res, next) => {
   return next();
 };
 
+/**
+ * Validates POST /api/auth/setup-admin one-time initial admin creation payload.
+ */
+const validateSetupAdmin = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(
+      new AppError("Validation failed", 400, ["Request body must be a JSON object."]),
+    );
+  }
+
+  const errors = [];
+  const { setup_secret, full_name, email, password, branch_id } = req.body;
+
+  if (typeof setup_secret !== "string" || !setup_secret.trim()) {
+    errors.push("setup_secret is required.");
+  }
+
+  let trimmedName = "";
+  if (typeof full_name !== "string" || full_name.trim().length < 2) {
+    errors.push("full_name must be at least 2 characters long.");
+  } else if (full_name.trim().length > 150) {
+    errors.push("full_name must not exceed 150 characters.");
+  } else {
+    trimmedName = full_name.trim();
+  }
+
+  let normalizedEmail = "";
+  if (typeof email !== "string" || !email.trim()) {
+    errors.push("email is required.");
+  } else {
+    normalizedEmail = normalizeEmail(email);
+    if (!isValidEmail(normalizedEmail)) {
+      errors.push("A valid email address is required.");
+    }
+  }
+
+  if (typeof password !== "string" || !isWithinBcryptLimit(password)) {
+    errors.push("Password exceeds maximum allowed length.");
+  } else if (!isStrongPassword(password)) {
+    errors.push(
+      "Password must be at least 8 characters and include uppercase, lowercase, number, and special character.",
+    );
+  }
+
+  let parsedBranchId;
+  if (branch_id !== undefined && branch_id !== null) {
+    parsedBranchId = parsePositiveInt(branch_id);
+    if (!parsedBranchId) {
+      errors.push("A valid branch_id is required.");
+    }
+  }
+
+  if (errors.length > 0) {
+    return next(new AppError("Validation failed", 400, errors));
+  }
+
+  req.body = {
+    setup_secret: setup_secret.trim(),
+    full_name: trimmedName,
+    email: normalizedEmail,
+    password,
+    ...(parsedBranchId !== undefined && { branch_id: parsedBranchId }),
+  };
+  return next();
+};
+
 module.exports = {
   validateLogin,
   validateChangePassword,
   validateForgotPassword,
   validateResetPassword,
+  validateSetupAdmin,
 };

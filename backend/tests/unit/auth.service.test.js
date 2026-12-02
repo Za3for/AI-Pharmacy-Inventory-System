@@ -4,6 +4,7 @@ const { mock } = require("node:test");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
+const pool = require("../../src/config/db");
 const env = require("../../src/config/env");
 const authService = require("../../src/features/auth/auth.service");
 const userRepository = require("../../src/features/users/user.repository");
@@ -192,5 +193,89 @@ describe("Auth Service", () => {
       () => authService.resetPassword(activeRes.reset_token, "Another1!"),
       (err) => err instanceof AppError && err.statusCode === 400,
     );
+  });
+
+  it("getSetupStatus and setupInitialAdmin enforce secret, fail closed when unconfigured, and lock permanently after first admin", async () => {
+    const prevSecret = process.env.ADMIN_SETUP_SECRET;
+    try {
+      mock.method(userRepository, "countAdmins", async () => 0);
+      assert.deepEqual(await authService.getSetupStatus(), {
+        initialized: false,
+        setup_required: true,
+      });
+
+      delete process.env.ADMIN_SETUP_SECRET;
+      await assert.rejects(
+        () =>
+          authService.setupInitialAdmin({
+            setup_secret: "anything",
+            full_name: "First Admin",
+            email: "admin@pharmacy.local",
+            password: "StrongPassword1!",
+          }),
+        (err) => err instanceof AppError && err.statusCode === 403,
+      );
+
+      process.env.ADMIN_SETUP_SECRET = "SuperSecretSetupKey123!";
+      await assert.rejects(
+        () =>
+          authService.setupInitialAdmin({
+            setup_secret: "wrong-secret",
+            full_name: "First Admin",
+            email: "admin@pharmacy.local",
+            password: "StrongPassword1!",
+          }),
+        (err) => err instanceof AppError && err.statusCode === 401,
+      );
+
+      const mockConn = {
+        beginTransaction: async () => {},
+        commit: async () => {},
+        rollback: async () => {},
+        release: () => {},
+      };
+      let adminCount = 0;
+      mock.method(pool, "getConnection", async () => mockConn);
+      mock.method(auditLogger, "logAudit", async () => {});
+      mock.method(userRepository, "findBranchById", async () => ({
+        branch_id: 1,
+        is_active: 1,
+      }));
+      mock.method(userRepository, "lockAdminRoleForSetup", async () => ({
+        role_id: 1,
+        role_name: "admin",
+      }));
+      mock.method(userRepository, "countAdminsTx", async () => adminCount);
+      mock.method(userRepository, "findByEmail", async () => null);
+      mock.method(userRepository, "createActiveAdminTx", async () => {
+        adminCount = 1;
+        return 1;
+      });
+
+      const res = await authService.setupInitialAdmin({
+        setup_secret: "SuperSecretSetupKey123!",
+        full_name: "First Admin",
+        email: "admin@pharmacy.local",
+        password: "StrongPassword1!",
+      });
+      assert.ok(res.token);
+      assert.equal(res.user.role_name, "admin");
+      assert.equal(res.user.account_status, "active");
+
+      // Second attempt must fail permanently with 403
+      await assert.rejects(
+        () =>
+          authService.setupInitialAdmin({
+            setup_secret: "SuperSecretSetupKey123!",
+            full_name: "Second Admin",
+            email: "admin2@pharmacy.local",
+            password: "StrongPassword1!",
+          }),
+        (err) => err instanceof AppError && err.statusCode === 403,
+      );
+    } finally {
+      if (prevSecret === undefined) delete process.env.ADMIN_SETUP_SECRET;
+      else process.env.ADMIN_SETUP_SECRET = prevSecret;
+    }
   });
 });

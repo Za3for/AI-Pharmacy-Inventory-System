@@ -6,6 +6,149 @@
   },
   "item": [
     {
+      "name": "00. Initial System Setup (One-Time Admin)",
+      "item": [
+        {
+          "name": "Check Setup Status - Setup Required (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('System requires setup', () => {",
+                  "  pm.expect(pm.response.json().data.initialized).to.eql(false);",
+                  "  pm.expect(pm.response.json().data.setup_required).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/setup-status"
+          }
+        },
+        {
+          "name": "Setup Admin - Invalid Secret Rejected (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"setup_secret\": \"wrong-secret\", \"full_name\": \"System Admin\", \"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}"
+            },
+            "url": "{{baseUrl}}/api/auth/setup-admin"
+          }
+        },
+        {
+          "name": "Setup Admin - Weak Password Rejected (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"setup_secret\": \"{{setupSecret}}\", \"full_name\": \"System Admin\", \"email\": \"{{adminEmail}}\", \"password\": \"weakpass\"}"
+            },
+            "url": "{{baseUrl}}/api/auth/setup-admin"
+          }
+        },
+        {
+          "name": "Setup Initial Admin - Success (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const res = pm.response.json().data;",
+                  "pm.test('Active admin created and JWT issued', () => {",
+                  "  pm.expect(res.token).to.be.a('string');",
+                  "  pm.expect(res.user.role_name).to.eql('admin');",
+                  "  pm.expect(res.user.account_status).to.eql('active');",
+                  "  pm.expect(res.user.password_hash).to.be.undefined;",
+                  "});",
+                  "pm.environment.set('adminToken', res.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"setup_secret\": \"{{setupSecret}}\", \"full_name\": \"System Admin\", \"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}"
+            },
+            "url": "{{baseUrl}}/api/auth/setup-admin"
+          }
+        },
+        {
+          "name": "Setup Admin - Second Attempt Permanently Locked (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"setup_secret\": \"{{setupSecret}}\", \"full_name\": \"Rogue Admin\", \"email\": \"rogue@pharmacy.local\", \"password\": \"{{adminPassword}}\"}"
+            },
+            "url": "{{baseUrl}}/api/auth/setup-admin"
+          }
+        },
+        {
+          "name": "Check Setup Status - Initialized True (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('System is now initialized', () => {",
+                  "  pm.expect(pm.response.json().data.initialized).to.eql(true);",
+                  "  pm.expect(pm.response.json().data.setup_required).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/setup-status"
+          }
+        }
+      ]
+    },
+    {
       "name": "01. Health & Availability",
       "item": [
         {

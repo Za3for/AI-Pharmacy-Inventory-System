@@ -55,6 +55,11 @@ const env = Object.freeze({
   aiChatbotUrl: process.env.AI_CHATBOT_URL
     ? process.env.AI_CHATBOT_URL.trim()
     : null,
+  get adminSetupSecret() {
+    return process.env.ADMIN_SETUP_SECRET
+      ? process.env.ADMIN_SETUP_SECRET.trim()
+      : null;
+  },
   db: Object.freeze({
     host: process.env.DB_HOST.trim(),
     port: parsePort(process.env.DB_PORT, 3306),

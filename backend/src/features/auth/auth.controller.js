@@ -45,9 +45,29 @@ const resetPassword = async (req, res) => {
   });
 };
 
+const getSetupStatus = async (req, res) => {
+  const status = await authService.getSetupStatus();
+  return res.status(200).json({
+    success: true,
+    message: "System setup status retrieved successfully.",
+    data: status,
+  });
+};
+
+const setupAdmin = async (req, res) => {
+  const result = await authService.setupInitialAdmin(req.body);
+  return res.status(201).json({
+    success: true,
+    message: "Initial system admin created successfully.",
+    data: result,
+  });
+};
+
 module.exports = {
   login,
   changePassword,
   forgotPassword,
   resetPassword,
+  getSetupStatus,
+  setupAdmin,
 };

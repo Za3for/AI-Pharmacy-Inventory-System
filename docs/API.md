@@ -21,6 +21,13 @@ Base URL (Local): `http://localhost:5000`
 - `GET /api/health/db` — Database readiness probe (`200` connected / `503` unavailable)
 - `GET /api/protected` — Token verification test route
 
+### Initial System Setup (One-Time Admin Bootstrap)
+- `GET /api/auth/setup-status` — Returns `{ initialized: boolean, setup_required: boolean }` (call on Frontend startup to decide whether to show `/setup` or `/login`).
+- `POST /api/auth/setup-admin` — `{ setup_secret, full_name, email, password, branch_id? }` -> `{ token, user }`.
+  - Requires `ADMIN_SETUP_SECRET` in `.env` (fails closed with `403` if unset).
+  - Rate limited to 5 requests/15 min per IP.
+  - Permanently returns `403` once any `admin` user exists in the database.
+
 ### Auth & Password Management
 - `POST /api/auth/login` — `{ email, password }` -> `{ token, user }`
 - `PATCH /api/auth/change-password` — Auth required `{ current_password, new_password }`

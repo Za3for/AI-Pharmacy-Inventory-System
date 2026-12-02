@@ -246,6 +246,44 @@ const updatePassword = async (userId, passwordHash) => {
   return result.affectedRows;
 };
 
+const countAdmins = async () => {
+  const [rows] = await pool.execute(
+    `SELECT COUNT(*) AS admin_count
+     FROM users u
+     INNER JOIN roles r ON u.role_id = r.role_id
+     WHERE r.role_name = 'admin'`,
+  );
+  return Number(rows[0]?.admin_count || 0);
+};
+
+const lockAdminRoleForSetup = async (conn) => {
+  const [rows] = await conn.execute(
+    `SELECT role_id, role_name FROM roles WHERE role_name = 'admin' LIMIT 1 FOR UPDATE`,
+  );
+  return rows[0] || null;
+};
+
+const countAdminsTx = async (conn, adminRoleId) => {
+  const [rows] = await conn.execute(
+    `SELECT COUNT(*) AS admin_count FROM users WHERE role_id = ? FOR UPDATE`,
+    [adminRoleId],
+  );
+  return Number(rows[0]?.admin_count || 0);
+};
+
+const createActiveAdminTx = async (
+  conn,
+  { branch_id, role_id, full_name, email, password_hash },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO users
+       (branch_id, role_id, full_name, email, password_hash, account_status)
+     VALUES (?, ?, ?, ?, ?, 'active')`,
+    [branch_id ?? null, role_id, full_name, email, password_hash],
+  );
+  return result.insertId;
+};
+
 module.exports = {
   findByEmail,
   findById,
@@ -259,4 +297,8 @@ module.exports = {
   updateUserBranch,
   updateProfile,
   updatePassword,
+  countAdmins,
+  lockAdminRoleForSetup,
+  countAdminsTx,
+  createActiveAdminTx,
 };

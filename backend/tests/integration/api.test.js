@@ -13,6 +13,7 @@ const {
   loginLimiter,
   registerLimiter,
   passwordLimiter,
+  setupLimiter,
   apiLimiter,
 } = require("../../src/shared/middleware/rate-limit.middleware");
 const bruteForce = require("../../src/shared/middleware/brute-force.middleware");
@@ -61,6 +62,7 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
     loginLimiter.resetAll();
     registerLimiter.resetAll();
     passwordLimiter.resetAll();
+    setupLimiter.resetAll();
     apiLimiter.resetAll();
     bruteForce.resetAll();
 
@@ -323,6 +325,7 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
     loginLimiter.shutdown();
     registerLimiter.shutdown();
     passwordLimiter.shutdown();
+    setupLimiter.shutdown();
     apiLimiter.shutdown();
     if (server) {
       server.closeAllConnections?.();
@@ -683,5 +686,91 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
       }),
     });
     assert.equal(locked.status, 429);
+  });
+
+  it("GET /api/auth/setup-status & POST /api/auth/setup-admin work once when 0 admins exist and lock forever after", async () => {
+    const prevSecret = process.env.ADMIN_SETUP_SECRET;
+    process.env.ADMIN_SETUP_SECRET = "IntTestSetupSecret123!";
+    try {
+      usersStore = [];
+      const mockConn = {
+        beginTransaction: async () => {},
+        commit: async () => {},
+        rollback: async () => {},
+        release: () => {},
+      };
+      mock.method(pool, "getConnection", async () => mockConn);
+      mock.method(userRepository, "countAdmins", async () =>
+        usersStore.filter((u) => u.role_id === 1).length,
+      );
+      mock.method(userRepository, "lockAdminRoleForSetup", async () => ({
+        role_id: 1,
+        role_name: "admin",
+      }));
+      mock.method(userRepository, "countAdminsTx", async (conn, roleId) =>
+        usersStore.filter((u) => u.role_id === roleId).length,
+      );
+      mock.method(userRepository, "createActiveAdminTx", async (conn, data) => {
+        const id = nextUserId++;
+        usersStore.push({
+          user_id: id,
+          branch_id: data.branch_id,
+          role_id: data.role_id,
+          full_name: data.full_name,
+          email: data.email,
+          password_hash: data.password_hash,
+          account_status: "active",
+          created_at: new Date().toISOString(),
+        });
+        return id;
+      });
+
+      const statusBefore = await request("/api/auth/setup-status");
+      assert.equal(statusBefore.status, 200);
+      assert.equal(statusBefore.body.data.setup_required, true);
+
+      const badSecret = await request("/api/auth/setup-admin", {
+        method: "POST",
+        body: JSON.stringify({
+          setup_secret: "wrong",
+          full_name: "Initial Admin",
+          email: "first.admin@pharmacy.local",
+          password: testPassword,
+        }),
+      });
+      assert.equal(badSecret.status, 401);
+
+      const created = await request("/api/auth/setup-admin", {
+        method: "POST",
+        body: JSON.stringify({
+          setup_secret: "IntTestSetupSecret123!",
+          full_name: "Initial Admin",
+          email: "first.admin@pharmacy.local",
+          password: testPassword,
+        }),
+      });
+      assert.equal(created.status, 201);
+      assert.ok(created.body.data.token);
+      assert.equal(created.body.data.user.role_name, "admin");
+
+      const statusAfter = await request("/api/auth/setup-status");
+      assert.equal(statusAfter.status, 200);
+      assert.equal(statusAfter.body.data.initialized, true);
+      assert.equal(statusAfter.body.data.setup_required, false);
+
+      const secondAttempt = await request("/api/auth/setup-admin", {
+        method: "POST",
+        body: JSON.stringify({
+          setup_secret: "IntTestSetupSecret123!",
+          full_name: "Rogue Admin",
+          email: "rogue.admin@pharmacy.local",
+          password: testPassword,
+        }),
+      });
+      assert.equal(secondAttempt.status, 403);
+    } finally {
+      if (prevSecret === undefined) delete process.env.ADMIN_SETUP_SECRET;
+      else process.env.ADMIN_SETUP_SECRET = prevSecret;
+    }
   });
 });
