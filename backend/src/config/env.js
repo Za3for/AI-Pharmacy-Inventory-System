@@ -52,6 +52,9 @@ const env = Object.freeze({
   aiAgentApiKey: process.env.AI_AGENT_API_KEY
     ? process.env.AI_AGENT_API_KEY.trim()
     : null,
+  aiChatbotUrl: process.env.AI_CHATBOT_URL
+    ? process.env.AI_CHATBOT_URL.trim()
+    : null,
   db: Object.freeze({
     host: process.env.DB_HOST.trim(),
     port: parsePort(process.env.DB_PORT, 3306),

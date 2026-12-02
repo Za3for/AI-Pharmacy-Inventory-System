@@ -1882,7 +1882,300 @@
       ]
     },
     {
-      "name": "15. Rate Limiting & Brute-Force Protection",
+      "name": "15. Transfers API",
+      "item": [
+        {
+          "name": "Create Transfer Request & Reserve Stock (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const tr = pm.response.json().data;",
+                  "pm.test('Transfer status is pending', () => pm.expect(tr.status).to.eql('pending'));",
+                  "pm.environment.set('createdTransferId', tr.transfer_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"source_branch_id\": {{createdBranchId}}, \"destination_branch_id\": 1, \"items\": [{\"batch_id\": {{receivedBatchId}}, \"quantity\": 4}], \"notes\": \"Rebalance stock to Main Branch\"}"
+            },
+            "url": "{{baseUrl}}/api/transfers"
+          }
+        },
+        {
+          "name": "Approve Transfer (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is approved', () => pm.expect(pm.response.json().data.status).to.eql('approved'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/transfers/{{createdTransferId}}/approve"
+          }
+        },
+        {
+          "name": "Dispatch Transfer (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is in_transit', () => pm.expect(pm.response.json().data.status).to.eql('in_transit'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/transfers/{{createdTransferId}}/dispatch"
+          }
+        },
+        {
+          "name": "Complete Transfer At Destination (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is completed', () => pm.expect(pm.response.json().data.status).to.eql('completed'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/transfers/{{createdTransferId}}/complete"
+          }
+        },
+        {
+          "name": "List Transfers (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/transfers"
+          }
+        }
+      ]
+    },
+    {
+      "name": "16. AI Recommendations & Notifications API",
+      "item": [
+        {
+          "name": "Submit AI Recommendation - Branch Staff Blocked (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"recommendation_type\": \"transfer\", \"target_branch_id\": 1, \"source_branch_id\": {{createdBranchId}}, \"medicine_id\": {{createdMedicineId}}, \"recommended_quantity\": 2, \"reason\": \"Unauthorized test\"}"
+            },
+            "url": "{{baseUrl}}/api/recommendations"
+          }
+        },
+        {
+          "name": "Submit AI Transfer Recommendation (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('createdRecommendationId', pm.response.json().data.recommendation_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"recommendation_type\": \"transfer\", \"target_branch_id\": 1, \"source_branch_id\": {{createdBranchId}}, \"medicine_id\": {{createdMedicineId}}, \"recommended_quantity\": 2, \"estimated_daily_demand\": 1.5, \"current_stock_snapshot\": 4, \"confidence_score\": 92.5, \"reason\": \"Main branch demand spike detected by Agent 2.\"}"
+            },
+            "url": "{{baseUrl}}/api/recommendations"
+          }
+        },
+        {
+          "name": "List Notifications (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const items = pm.response.json().data;",
+                  "pm.test('At least 1 notification exists', () => pm.expect(items.length).to.be.at.least(1));",
+                  "pm.environment.set('createdNotificationId', items[0].notification_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/notifications"
+          }
+        },
+        {
+          "name": "Mark Notification As Read (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('is_read is true', () => pm.expect(pm.response.json().data.is_read).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/notifications/{{createdNotificationId}}/read"
+          }
+        },
+        {
+          "name": "Approve & Execute AI Recommendation (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const res = pm.response.json().data;",
+                  "pm.test('Recommendation executed as transfer', () => {",
+                  "  pm.expect(res.recommendation.status).to.eql('executed');",
+                  "  pm.expect(res.executed_workflow.entityType).to.eql('transfer');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/recommendations/{{createdRecommendationId}}/approve"
+          }
+        }
+      ]
+    },
+    {
+      "name": "17. Employee Read-Only Chatbot API",
+      "item": [
+        {
+          "name": "Ask Chatbot About Low Stock (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Chatbot is strictly read-only', () => pm.expect(pm.response.json().data.read_only).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"What medicines have low stock in my branch?\"}"
+            },
+            "url": "{{baseUrl}}/api/chatbot/ask"
+          }
+        },
+        {
+          "name": "Chatbot Blocks Cross-Branch Query For Staff (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"question\": \"Show stock summary\", \"branch_id\": 1}"
+            },
+            "url": "{{baseUrl}}/api/chatbot/ask"
+          }
+        }
+      ]
+    },
+    {
+      "name": "18. Rate Limiting & Brute-Force Protection",
       "item": [
         {
           "name": "Failed Attempt 1 (401)",

@@ -42,6 +42,13 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
   }
 
   return withTransaction(pool, async (conn) => {
+    const saleId = await saleRepository.createSaleInvoice(conn, {
+      branch_id: targetBranchId,
+      sold_by: user.userId,
+      total_amount: 0,
+      notes: notes ?? null,
+    });
+
     const allocations = [];
     let grandTotal = 0;
 
@@ -85,14 +92,20 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
           movement_type: "sale",
           quantity: item.quantity,
           reference_type: "sale",
-          reference_id: null,
+          reference_id: saleId,
           performed_by: user.userId,
           notes: notes ?? null,
         });
 
-        const lineTotal = Number(
-          (item.quantity * Number(batchInv.selling_price)).toFixed(2),
-        );
+        const unitPrice = Number(batchInv.selling_price);
+        const lineTotal = Number((item.quantity * unitPrice).toFixed(2));
+        await saleRepository.createSaleItem(conn, {
+          sale_id: saleId,
+          batch_id: batchInv.batch_id,
+          quantity: item.quantity,
+          unit_price: unitPrice,
+          line_total: lineTotal,
+        });
         grandTotal = Number((grandTotal + lineTotal).toFixed(2));
         allocations.push({
           movement_id: movementId,
@@ -100,7 +113,7 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
           batch_id: batchInv.batch_id,
           batch_number: batchInv.batch_number,
           quantity: item.quantity,
-          unit_price: Number(batchInv.selling_price),
+          unit_price: unitPrice,
           line_total: lineTotal,
         });
       } else {
@@ -137,14 +150,20 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
             movement_type: "sale",
             quantity: take,
             reference_type: "sale",
-            reference_id: null,
+            reference_id: saleId,
             performed_by: user.userId,
             notes: notes ?? null,
           });
 
-          const lineTotal = Number(
-            (take * Number(batchInv.selling_price)).toFixed(2),
-          );
+          const unitPrice = Number(batchInv.selling_price);
+          const lineTotal = Number((take * unitPrice).toFixed(2));
+          await saleRepository.createSaleItem(conn, {
+            sale_id: saleId,
+            batch_id: batchInv.batch_id,
+            quantity: take,
+            unit_price: unitPrice,
+            line_total: lineTotal,
+          });
           grandTotal = Number((grandTotal + lineTotal).toFixed(2));
           allocations.push({
             movement_id: movementId,
@@ -152,7 +171,7 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
             batch_id: batchInv.batch_id,
             batch_number: batchInv.batch_number,
             quantity: take,
-            unit_price: Number(batchInv.selling_price),
+            unit_price: unitPrice,
             line_total: lineTotal,
           });
           remainingToDeduct -= take;
@@ -160,13 +179,16 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
       }
     }
 
+    await saleRepository.updateSaleInvoiceTotal(conn, saleId, grandTotal);
+
     await auditLogger.logAudit(
       {
         userId: user.userId,
         action: "SALE_RECORDED",
         entityType: "sale",
-        entityId: allocations[0]?.movement_id ?? null,
+        entityId: saleId ?? allocations[0]?.movement_id ?? null,
         details: {
+          sale_id: saleId,
           branch_id: targetBranchId,
           total_amount: grandTotal,
           items_count: allocations.length,
@@ -176,6 +198,7 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
     );
 
     return {
+      ...(saleId && { sale_id: saleId }),
       branch_id: targetBranchId,
       total_amount: grandTotal,
       items: allocations,

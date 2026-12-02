@@ -15,6 +15,9 @@ const inventoryRepository = require("../../src/features/inventory/inventory.repo
 const purchaseRepository = require("../../src/features/purchases/purchase.repository");
 const saleRepository = require("../../src/features/sales/sale.repository");
 const reportRepository = require("../../src/features/reports/report.repository");
+const transferRepository = require("../../src/features/transfers/transfer.repository");
+const recommendationRepository = require("../../src/features/recommendations/recommendation.repository");
+const notificationRepository = require("../../src/features/notifications/notification.repository");
 const {
   loginLimiter,
   registerLimiter,
@@ -78,6 +81,10 @@ const run = async () => {
   const movementsStore = [];
   const purchasesStore = [];
   const purchaseItemsStore = [];
+  const transfersStore = [];
+  const transferItemsStore = [];
+  const recommendationsStore = [];
+  const notificationsStore = [];
 
   const enrichUser = (u, includeHash = false) => {
     const role = rolesStore.find((r) => r.role_id === u.role_id);
@@ -430,6 +437,114 @@ const run = async () => {
         };
       }),
   );
+  mock.method(saleRepository, "createSaleInvoice", async () => 1);
+  mock.method(saleRepository, "createSaleItem", async () => 1);
+  mock.method(saleRepository, "updateSaleInvoiceTotal", async () => {});
+
+  // Transfers
+  mock.method(transferRepository, "lockSourceInventoryForTransfer", async (conn, branchId, batchId) => {
+    const row = inventoryStore.find((i) => i.branch_id === branchId && i.batch_id === batchId);
+    const batch = batchesStore.find((b) => b.batch_id === batchId);
+    if (!row || !batch) return null;
+    return {
+      ...row,
+      available_quantity: row.quantity - row.reserved_quantity,
+      batch_number: batch.batch_number,
+      is_expired: 0,
+    };
+  });
+  mock.method(transferRepository, "createTransfer", async (conn, data) => {
+    const id = transfersStore.length + 1;
+    transfersStore.push({ transfer_id: id, status: "pending", ...data });
+    return id;
+  });
+  mock.method(transferRepository, "createTransferItem", async (conn, data) => {
+    const id = transferItemsStore.length + 1;
+    transferItemsStore.push({ transfer_item_id: id, ...data });
+    return id;
+  });
+  mock.method(transferRepository, "reserveInventoryTx", async (conn, branchId, batchId, qty) => {
+    const row = inventoryStore.find((i) => i.branch_id === branchId && i.batch_id === batchId);
+    if (row) row.reserved_quantity += qty;
+  });
+  mock.method(transferRepository, "releaseReservedInventoryTx", async (conn, branchId, batchId, qty) => {
+    const row = inventoryStore.find((i) => i.branch_id === branchId && i.batch_id === batchId);
+    if (row) row.reserved_quantity = Math.max(0, row.reserved_quantity - qty);
+  });
+  mock.method(transferRepository, "dispatchInventoryTx", async (conn, branchId, batchId, qty) => {
+    const row = inventoryStore.find((i) => i.branch_id === branchId && i.batch_id === batchId);
+    if (row) {
+      row.quantity -= qty;
+      row.reserved_quantity -= qty;
+    }
+  });
+  mock.method(transferRepository, "lockTransferForUpdate", async (conn, id) =>
+    transfersStore.find((t) => t.transfer_id === id) || null,
+  );
+  mock.method(transferRepository, "lockTransferItemsForUpdate", async (conn, id) =>
+    transferItemsStore.filter((i) => i.transfer_id === id),
+  );
+  mock.method(transferRepository, "updateTransferApproval", async (conn, id, status, by) => {
+    const t = transfersStore.find((x) => x.transfer_id === id);
+    if (t) {
+      t.status = status;
+      t.approved_by = by;
+    }
+  });
+  mock.method(transferRepository, "updateTransferStatus", async (conn, id, status) => {
+    const t = transfersStore.find((x) => x.transfer_id === id);
+    if (t) t.status = status;
+  });
+  mock.method(transferRepository, "findById", async (id) =>
+    transfersStore.find((t) => t.transfer_id === id) || null,
+  );
+  mock.method(transferRepository, "findItemsByTransferId", async (id) =>
+    transferItemsStore.filter((i) => i.transfer_id === id),
+  );
+  mock.method(transferRepository, "findAll", async () => transfersStore);
+
+  // Recommendations & Notifications
+  mock.method(recommendationRepository, "createRecommendation", async (data) => {
+    const id = recommendationsStore.length + 1;
+    recommendationsStore.push({ recommendation_id: id, status: "pending", ...data });
+    return id;
+  });
+  mock.method(recommendationRepository, "findById", async (id) =>
+    recommendationsStore.find((r) => r.recommendation_id === id) || null,
+  );
+  mock.method(recommendationRepository, "findAll", async () => recommendationsStore);
+  mock.method(recommendationRepository, "lockForUpdate", async (conn, id) =>
+    recommendationsStore.find((r) => r.recommendation_id === id) || null,
+  );
+  mock.method(recommendationRepository, "markExecuted", async (conn, id, info) => {
+    const r = recommendationsStore.find((x) => x.recommendation_id === id);
+    if (r) {
+      r.status = "executed";
+      r.reviewed_by = info.reviewedBy;
+      r.executed_entity_type = info.entityType;
+      r.executed_entity_id = info.entityId;
+    }
+  });
+  mock.method(notificationRepository, "createNotification", async (data) => {
+    const id = notificationsStore.length + 1;
+    notificationsStore.push({ notification_id: id, is_read: 0, ...data });
+    return id;
+  });
+  mock.method(notificationRepository, "findForUser", async () => notificationsStore);
+  mock.method(notificationRepository, "findById", async (id) =>
+    notificationsStore.find((n) => n.notification_id === id) || null,
+  );
+  mock.method(notificationRepository, "markRead", async (id) => {
+    const n = notificationsStore.find((x) => x.notification_id === id);
+    if (n) n.is_read = 1;
+    return n ? 1 : 0;
+  });
+  mock.method(notificationRepository, "markAllRead", async () => {
+    notificationsStore.forEach((n) => {
+      n.is_read = 1;
+    });
+    return notificationsStore.length;
+  });
 
   // Reports
   mock.method(reportRepository, "getDashboardStats", async () => ({

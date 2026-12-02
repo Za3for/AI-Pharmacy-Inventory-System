@@ -15,3 +15,12 @@ INSERT IGNORE INTO roles (role_id, role_name, description) VALUES
 -- Default main branch
 INSERT IGNORE INTO branches (branch_id, branch_name, branch_code, is_active) VALUES
     (1, 'Main Branch', 'MAIN-001', TRUE);
+
+-- ==========================================
+-- OPTIONAL: Read-Only DB Account for the 3 AI Agents (Run as MySQL root)
+-- Matches the Project Overview rule: Agents have read-only access and
+-- cannot INSERT, UPDATE, or DELETE inventory records.
+-- ==========================================
+-- CREATE USER IF NOT EXISTS 'ai_agents_ro'@'localhost' IDENTIFIED BY 'CHANGE_ME_STRONG_PASSWORD';
+-- GRANT SELECT ON pharmacy_inventory.* TO 'ai_agents_ro'@'localhost';
+-- FLUSH PRIVILEGES;

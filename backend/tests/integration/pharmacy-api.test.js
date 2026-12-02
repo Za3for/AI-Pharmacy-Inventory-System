@@ -278,6 +278,9 @@ describe("Pharmacy Operations Integration Tests (Products, Suppliers, Inventory,
     mock.method(saleRepository, "findSales", async () =>
       movements.filter((m) => m.movement_type === "sale" || m.movement_type === "return"),
     );
+    mock.method(saleRepository, "createSaleInvoice", async () => 1);
+    mock.method(saleRepository, "createSaleItem", async () => 1);
+    mock.method(saleRepository, "updateSaleInvoiceTotal", async () => {});
 
     // Reports mocks
     mock.method(reportRepository, "getDashboardStats", async () => ({

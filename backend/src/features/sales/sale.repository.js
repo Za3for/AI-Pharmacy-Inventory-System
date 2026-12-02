@@ -114,9 +114,59 @@ const deductInventoryQuantity = async (conn, inventoryId, qty) => {
   );
 };
 
+const createSaleInvoice = async (conn, { branch_id, sold_by, total_amount, notes }) => {
+  try {
+    const [result] = await conn.execute(
+      `INSERT INTO sales (branch_id, sold_by, total_amount, notes)
+       VALUES (?, ?, ?, ?)`,
+      [branch_id, sold_by, total_amount, notes ?? null],
+    );
+    return result.insertId;
+  } catch (error) {
+    if (error.code === "ER_NO_SUCH_TABLE") {
+      return null;
+    }
+    throw error;
+  }
+};
+
+const createSaleItem = async (
+  conn,
+  { sale_id, batch_id, quantity, unit_price, line_total },
+) => {
+  if (!sale_id) return null;
+  const [result] = await conn.execute(
+    `INSERT INTO sale_items (sale_id, batch_id, quantity, unit_price, line_total)
+     VALUES (?, ?, ?, ?, ?)`,
+    [sale_id, batch_id, quantity, unit_price, line_total],
+  );
+  return result.insertId;
+};
+
+const updateMovementReferenceId = async (conn, movementIds, referenceId) => {
+  if (!referenceId || !movementIds.length) return;
+  const placeholders = movementIds.map(() => "?").join(", ");
+  await conn.execute(
+    `UPDATE stock_movements SET reference_id = ? WHERE movement_id IN (${placeholders})`,
+    [referenceId, ...movementIds],
+  );
+};
+
+const updateSaleInvoiceTotal = async (conn, saleId, totalAmount) => {
+  if (!saleId) return;
+  await conn.execute(`UPDATE sales SET total_amount = ? WHERE sale_id = ?`, [
+    totalAmount,
+    saleId,
+  ]);
+};
+
 module.exports = {
   findSales,
   lockBatchInventoryForSale,
   lockFefoBatchesForMedicine,
   deductInventoryQuantity,
+  createSaleInvoice,
+  createSaleItem,
+  updateMovementReferenceId,
+  updateSaleInvoiceTotal,
 };

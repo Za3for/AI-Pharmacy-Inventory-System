@@ -15,6 +15,10 @@ const inventoryRoutes = require("./features/inventory/inventory.routes");
 const purchaseRoutes = require("./features/purchases/purchase.routes");
 const saleRoutes = require("./features/sales/sale.routes");
 const reportRoutes = require("./features/reports/report.routes");
+const transferRoutes = require("./features/transfers/transfer.routes");
+const recommendationRoutes = require("./features/recommendations/recommendation.routes");
+const notificationRoutes = require("./features/notifications/notification.routes");
+const chatbotRoutes = require("./features/chatbot/chatbot.routes");
 const authenticateToken = require("./shared/middleware/auth.middleware");
 const { apiLimiter } = require("./shared/middleware/rate-limit.middleware");
 const notFoundHandler = require("./shared/middleware/not-found.middleware");
@@ -42,6 +46,10 @@ app.use("/api/inventory", inventoryRoutes);
 app.use("/api/purchases", purchaseRoutes);
 app.use("/api/sales", saleRoutes);
 app.use("/api/reports", reportRoutes);
+app.use("/api/transfers", transferRoutes);
+app.use("/api/recommendations", recommendationRoutes);
+app.use("/api/notifications", notificationRoutes);
+app.use("/api/chatbot", chatbotRoutes);
 
 // Protected test route
 app.get("/api/protected", authenticateToken, (req, res) => {
