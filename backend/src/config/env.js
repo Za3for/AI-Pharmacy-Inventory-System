@@ -49,6 +49,9 @@ const env = Object.freeze({
   nodeEnv: process.env.NODE_ENV || "development",
   port: parsePort(process.env.PORT, 5000),
   corsOrigin: parseCorsOrigin(process.env.CORS_ORIGIN),
+  aiAgentApiKey: process.env.AI_AGENT_API_KEY
+    ? process.env.AI_AGENT_API_KEY.trim()
+    : null,
   db: Object.freeze({
     host: process.env.DB_HOST.trim(),
     port: parsePort(process.env.DB_PORT, 3306),

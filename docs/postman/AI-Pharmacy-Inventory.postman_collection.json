@@ -1353,7 +1353,536 @@
       ]
     },
     {
-      "name": "09. Rate Limiting & Brute-Force Protection",
+      "name": "09. Products API",
+      "item": [
+        {
+          "name": "Create Category (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('createdCategoryId', pm.response.json().data.category_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"category_name\": \"Antibiotics\", \"description\": \"Bacterial infection treatments\"}"
+            },
+            "url": "{{baseUrl}}/api/products/categories"
+          }
+        },
+        {
+          "name": "List Categories (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/products/categories"
+          }
+        },
+        {
+          "name": "Create Medicine (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('createdMedicineId', pm.response.json().data.medicine_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"category_id\": {{createdCategoryId}}, \"medicine_name\": \"Amoxicillin 500mg\", \"generic_name\": \"Amoxicillin\", \"barcode\": \"BAR-AMX-500\", \"unit\": \"box\", \"minimum_stock\": 5}"
+            },
+            "url": "{{baseUrl}}/api/products/medicines"
+          }
+        },
+        {
+          "name": "Create Medicine - Duplicate Barcode (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"category_id\": {{createdCategoryId}}, \"medicine_name\": \"Amox Dup\", \"barcode\": \"BAR-AMX-500\"}"
+            },
+            "url": "{{baseUrl}}/api/products/medicines"
+          }
+        },
+        {
+          "name": "List Medicines (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/products/medicines"
+          }
+        }
+      ]
+    },
+    {
+      "name": "10. Suppliers API",
+      "item": [
+        {
+          "name": "Create Supplier (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.environment.set('createdSupplierId', pm.response.json().data.supplier_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"supplier_name\": \"Nile Pharma Distributors\", \"contact_person\": \"Ahmed Ali\", \"phone\": \"01099999999\", \"email\": \"sales@nilepharma.local\"}"
+            },
+            "url": "{{baseUrl}}/api/suppliers"
+          }
+        },
+        {
+          "name": "List Suppliers (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/suppliers"
+          }
+        },
+        {
+          "name": "Update Supplier (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": { "mode": "raw", "raw": "{\"phone\": \"01088888888\"}" },
+            "url": "{{baseUrl}}/api/suppliers/{{createdSupplierId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "11. Purchases API",
+      "item": [
+        {
+          "name": "Create Purchase Order (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const po = pm.response.json().data;",
+                  "pm.test('Total calculated on server (1000)', () => pm.expect(po.total_amount).to.eql(1000));",
+                  "pm.environment.set('createdPurchaseId', po.purchase_id);",
+                  "pm.environment.set('createdPurchaseItemId', po.items[0].purchase_item_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"branch_id\": {{createdBranchId}}, \"supplier_id\": {{createdSupplierId}}, \"items\": [{\"medicine_id\": {{createdMedicineId}}, \"quantity\": 20, \"unit_cost\": 50}], \"notes\": \"Monthly restock\"}"
+            },
+            "url": "{{baseUrl}}/api/purchases"
+          }
+        },
+        {
+          "name": "Approve Purchase - Inventory Staff Blocked (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/purchases/{{createdPurchaseId}}/approve"
+          }
+        },
+        {
+          "name": "Approve Purchase - Admin Success (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is approved', () => pm.expect(pm.response.json().data.status).to.eql('approved'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/purchases/{{createdPurchaseId}}/approve"
+          }
+        },
+        {
+          "name": "Receive Purchase Stock Into Batch & Inventory (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Status is received', () => pm.expect(pm.response.json().data.status).to.eql('received'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\": [{\"purchase_item_id\": {{createdPurchaseItemId}}, \"received_quantity\": 20, \"batch_number\": \"AMX-2028\", \"expiry_date\": \"2028-12-31\", \"selling_price\": 75}]}"
+            },
+            "url": "{{baseUrl}}/api/purchases/{{createdPurchaseId}}/receive"
+          }
+        }
+      ]
+    },
+    {
+      "name": "12. Inventory API",
+      "item": [
+        {
+          "name": "Get Branch Inventory (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const rows = pm.response.json().data;",
+                  "pm.test('Inventory has 20 units', () => pm.expect(rows[0].quantity).to.eql(20));",
+                  "pm.environment.set('receivedBatchId', rows[0].batch_id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/inventory"
+          }
+        },
+        {
+          "name": "Cross-Branch Inventory Blocked For Branch Staff (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/inventory?branch_id=1"
+          }
+        },
+        {
+          "name": "Adjust Inventory (-2 Damaged) (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('New quantity is 18', () => pm.expect(pm.response.json().data.new_quantity).to.eql(18));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"branch_id\": {{createdBranchId}}, \"batch_id\": {{receivedBatchId}}, \"delta\": -2, \"reason\": \"Damaged packaging\"}"
+            },
+            "url": "{{baseUrl}}/api/inventory/adjust"
+          }
+        },
+        {
+          "name": "Get Stock Movements (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('At least 2 movements recorded', () => pm.expect(pm.response.json().count).to.be.at.least(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+            "url": "{{baseUrl}}/api/inventory/movements"
+          }
+        }
+      ]
+    },
+    {
+      "name": "13. Sales API",
+      "item": [
+        {
+          "name": "Record Sale - Inventory Staff Blocked (403)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{userToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"items\": [{\"medicine_id\": {{createdMedicineId}}, \"quantity\": 2}]}"
+            },
+            "url": "{{baseUrl}}/api/sales"
+          }
+        },
+        {
+          "name": "Record FEFO Sale (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Total amount is 375 (5 * 75)', () => pm.expect(pm.response.json().data.total_amount).to.eql(375));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"branch_id\": {{createdBranchId}}, \"items\": [{\"medicine_id\": {{createdMedicineId}}, \"quantity\": 5}], \"notes\": \"Walk-in prescription\"}"
+            },
+            "url": "{{baseUrl}}/api/sales"
+          }
+        },
+        {
+          "name": "Record Customer Return (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"branch_id\": {{createdBranchId}}, \"batch_id\": {{receivedBatchId}}, \"quantity\": 1, \"notes\": \"Unopened box returned\"}"
+            },
+            "url": "{{baseUrl}}/api/sales/return"
+          }
+        },
+        {
+          "name": "List Sales History (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/sales"
+          }
+        }
+      ]
+    },
+    {
+      "name": "14. Reports API",
+      "item": [
+        {
+          "name": "Dashboard KPI Summary (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Total units is 14 (20 - 2 - 5 + 1)', () => pm.expect(pm.response.json().data.total_units).to.eql(14));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+            "url": "{{baseUrl}}/api/reports/dashboard"
+          }
+        },
+        {
+          "name": "Low Stock Report (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/reports/low-stock" }
+        },
+        {
+          "name": "Surplus Stock Report (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/reports/surplus-stock" }
+        },
+        {
+          "name": "Expiring Batches Report (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/reports/expiring-batches?days=60" }
+        },
+        {
+          "name": "Sales & Demand Summary Report (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/reports/sales-summary?days=30" }
+        },
+        {
+          "name": "Audit Logs - Non-Admin Blocked (403)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 403', () => pm.response.to.have.status(403));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }], "url": "{{baseUrl}}/api/reports/audit-logs" }
+        },
+        {
+          "name": "Audit Logs - Admin Access (200)",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/api/reports/audit-logs" }
+        }
+      ]
+    },
+    {
+      "name": "15. Rate Limiting & Brute-Force Protection",
       "item": [
         {
           "name": "Failed Attempt 1 (401)",

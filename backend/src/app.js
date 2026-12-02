@@ -9,6 +9,12 @@ const userRoutes = require("./features/users/user.routes");
 const branchRoutes = require("./features/branches/branch.routes");
 const roleRoutes = require("./features/roles/role.routes");
 const profileRoutes = require("./features/profile/profile.routes");
+const productRoutes = require("./features/products/product.routes");
+const supplierRoutes = require("./features/suppliers/supplier.routes");
+const inventoryRoutes = require("./features/inventory/inventory.routes");
+const purchaseRoutes = require("./features/purchases/purchase.routes");
+const saleRoutes = require("./features/sales/sale.routes");
+const reportRoutes = require("./features/reports/report.routes");
 const authenticateToken = require("./shared/middleware/auth.middleware");
 const { apiLimiter } = require("./shared/middleware/rate-limit.middleware");
 const notFoundHandler = require("./shared/middleware/not-found.middleware");
@@ -30,6 +36,12 @@ app.use("/api/users", userRoutes);
 app.use("/api/branches", branchRoutes);
 app.use("/api/roles", roleRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/products", productRoutes);
+app.use("/api/suppliers", supplierRoutes);
+app.use("/api/inventory", inventoryRoutes);
+app.use("/api/purchases", purchaseRoutes);
+app.use("/api/sales", saleRoutes);
+app.use("/api/reports", reportRoutes);
 
 // Protected test route
 app.get("/api/protected", authenticateToken, (req, res) => {

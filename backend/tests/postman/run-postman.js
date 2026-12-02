@@ -9,6 +9,12 @@ const auditLogger = require("../../src/shared/utils/audit-logger");
 const userRepository = require("../../src/features/users/user.repository");
 const branchRepository = require("../../src/features/branches/branch.repository");
 const roleRepository = require("../../src/features/roles/role.repository");
+const productRepository = require("../../src/features/products/product.repository");
+const supplierRepository = require("../../src/features/suppliers/supplier.repository");
+const inventoryRepository = require("../../src/features/inventory/inventory.repository");
+const purchaseRepository = require("../../src/features/purchases/purchase.repository");
+const saleRepository = require("../../src/features/sales/sale.repository");
+const reportRepository = require("../../src/features/reports/report.repository");
 const {
   loginLimiter,
   registerLimiter,
@@ -64,6 +70,15 @@ const run = async () => {
     },
   ];
 
+  const categoriesStore = [];
+  const medicinesStore = [];
+  const batchesStore = [];
+  const suppliersStore = [];
+  const inventoryStore = [];
+  const movementsStore = [];
+  const purchasesStore = [];
+  const purchaseItemsStore = [];
+
   const enrichUser = (u, includeHash = false) => {
     const role = rolesStore.find((r) => r.role_id === u.role_id);
     const branch = branchesStore.find((b) => b.branch_id === u.branch_id);
@@ -77,10 +92,20 @@ const run = async () => {
     return result;
   };
 
+  const mockConn = {
+    beginTransaction: async () => {},
+    commit: async () => {},
+    rollback: async () => {},
+    release: () => {},
+    execute: async () => [[]],
+  };
+
   mock.method(auditLogger, "logAudit", async () => {});
   mock.method(pool, "query", async () => [[{ ok: 1 }]]);
+  mock.method(pool, "getConnection", async () => mockConn);
   mock.method(branchRepository, "pingDatabase", async () => true);
 
+  // Users
   mock.method(userRepository, "findByEmail", async (email) => {
     const user = usersStore.find((u) => u.email === email);
     return user ? enrichUser(user, true) : null;
@@ -145,6 +170,7 @@ const run = async () => {
     return u ? 1 : 0;
   });
 
+  // Branches
   mock.method(branchRepository, "findAll", async (isActive = null) => {
     const list =
       typeof isActive === "boolean"
@@ -191,6 +217,7 @@ const run = async () => {
     return b ? 1 : 0;
   });
 
+  // Roles
   mock.method(roleRepository, "findAll", async () =>
     rolesStore.map((r) => ({
       ...r,
@@ -224,6 +251,197 @@ const run = async () => {
     return r ? 1 : 0;
   });
 
+  // Products
+  mock.method(productRepository, "findCategoryByName", async (name) =>
+    categoriesStore.find((c) => c.category_name === name) || null,
+  );
+  mock.method(productRepository, "createCategory", async (data) => {
+    const id = categoriesStore.length + 1;
+    categoriesStore.push({ category_id: id, ...data });
+    return id;
+  });
+  mock.method(productRepository, "findCategoryById", async (id) =>
+    categoriesStore.find((c) => c.category_id === id) || null,
+  );
+  mock.method(productRepository, "findAllCategories", async () => categoriesStore);
+  mock.method(productRepository, "findMedicineByBarcode", async (barcode) =>
+    medicinesStore.find((m) => m.barcode === barcode) || null,
+  );
+  mock.method(productRepository, "createMedicine", async (data) => {
+    const id = medicinesStore.length + 1;
+    medicinesStore.push({ medicine_id: id, is_active: 1, minimum_stock: 0, ...data });
+    return id;
+  });
+  mock.method(productRepository, "findMedicineById", async (id) =>
+    medicinesStore.find((m) => m.medicine_id === id) || null,
+  );
+  mock.method(productRepository, "findAllMedicines", async () => medicinesStore);
+  mock.method(productRepository, "findAllBatches", async () => batchesStore);
+  mock.method(productRepository, "findBatchById", async (id) =>
+    batchesStore.find((b) => b.batch_id === id) || null,
+  );
+
+  // Suppliers
+  mock.method(supplierRepository, "createSupplier", async (data) => {
+    const id = suppliersStore.length + 1;
+    suppliersStore.push({ supplier_id: id, is_active: 1, ...data });
+    return id;
+  });
+  mock.method(supplierRepository, "findById", async (id) =>
+    suppliersStore.find((s) => s.supplier_id === id) || null,
+  );
+  mock.method(supplierRepository, "findAll", async () => suppliersStore);
+  mock.method(supplierRepository, "updateSupplier", async (id, fields) => {
+    const s = suppliersStore.find((x) => x.supplier_id === id);
+    if (s) Object.assign(s, fields);
+    return s ? 1 : 0;
+  });
+
+  // Inventory
+  mock.method(inventoryRepository, "findInventory", async ({ branchId = null } = {}) =>
+    inventoryStore
+      .filter((i) => !branchId || i.branch_id === branchId)
+      .map((i) => {
+        const b = batchesStore.find((x) => x.batch_id === i.batch_id);
+        const m = medicinesStore.find((x) => x.medicine_id === b.medicine_id);
+        const br = branchesStore.find((x) => x.branch_id === i.branch_id);
+        return {
+          ...i,
+          branch_name: br?.branch_name || null,
+          batch_number: b.batch_number,
+          expiry_date: b.expiry_date,
+          purchase_price: b.purchase_price,
+          selling_price: b.selling_price,
+          medicine_id: m.medicine_id,
+          medicine_name: m.medicine_name,
+          unit: m.unit || "box",
+          minimum_stock: m.minimum_stock,
+          available_quantity: i.quantity - i.reserved_quantity,
+          is_expired: 0,
+        };
+      }),
+  );
+  mock.method(inventoryRepository, "lockInventoryRow", async (conn, branchId, batchId) =>
+    inventoryStore.find((i) => i.branch_id === branchId && i.batch_id === batchId) || null,
+  );
+  mock.method(inventoryRepository, "upsertInventoryDelta", async (conn, branchId, batchId, delta) => {
+    let row = inventoryStore.find((i) => i.branch_id === branchId && i.batch_id === batchId);
+    if (!row) {
+      row = {
+        inventory_id: inventoryStore.length + 1,
+        branch_id: branchId,
+        batch_id: batchId,
+        quantity: 0,
+        reserved_quantity: 0,
+      };
+      inventoryStore.push(row);
+    }
+    row.quantity += delta;
+  });
+  mock.method(inventoryRepository, "insertStockMovement", async (conn, data) => {
+    const id = movementsStore.length + 1;
+    movementsStore.push({ movement_id: id, ...data, created_at: new Date().toISOString() });
+    return id;
+  });
+  mock.method(inventoryRepository, "findMovements", async ({ branchId = null } = {}) =>
+    movementsStore.filter((m) => !branchId || m.branch_id === branchId),
+  );
+
+  // Purchases
+  mock.method(purchaseRepository, "createPurchase", async (conn, data) => {
+    const id = purchasesStore.length + 1;
+    purchasesStore.push({ purchase_id: id, status: "pending", ...data });
+    return id;
+  });
+  mock.method(purchaseRepository, "createPurchaseItem", async (conn, data) => {
+    const id = purchaseItemsStore.length + 1;
+    purchaseItemsStore.push({ purchase_item_id: id, received_quantity: 0, ...data });
+    return id;
+  });
+  mock.method(purchaseRepository, "findById", async (id) =>
+    purchasesStore.find((p) => p.purchase_id === id) || null,
+  );
+  mock.method(purchaseRepository, "findItemsByPurchaseId", async (id) =>
+    purchaseItemsStore.filter((i) => i.purchase_id === id),
+  );
+  mock.method(purchaseRepository, "lockPurchaseForUpdate", async (conn, id) =>
+    purchasesStore.find((p) => p.purchase_id === id) || null,
+  );
+  mock.method(purchaseRepository, "lockPurchaseItemsForUpdate", async (conn, id) =>
+    purchaseItemsStore.filter((i) => i.purchase_id === id),
+  );
+  mock.method(purchaseRepository, "updatePurchaseApproval", async (conn, id, status, by) => {
+    const p = purchasesStore.find((x) => x.purchase_id === id);
+    if (p) {
+      p.status = status;
+      p.approved_by = by;
+    }
+  });
+  mock.method(purchaseRepository, "updatePurchaseStatus", async (conn, id, status) => {
+    const p = purchasesStore.find((x) => x.purchase_id === id);
+    if (p) p.status = status;
+  });
+  mock.method(purchaseRepository, "incrementPurchaseItemReceived", async (conn, itemId, delta) => {
+    const item = purchaseItemsStore.find((i) => i.purchase_item_id === itemId);
+    if (item) item.received_quantity += delta;
+  });
+  mock.method(purchaseRepository, "findOrCreateBatchTx", async (conn, data) => {
+    let b = batchesStore.find(
+      (x) => x.medicine_id === data.medicine_id && x.batch_number === data.batch_number,
+    );
+    if (!b) {
+      b = { batch_id: batchesStore.length + 1, is_expired: 0, ...data };
+      batchesStore.push(b);
+    }
+    return b.batch_id;
+  });
+
+  // Sales
+  mock.method(saleRepository, "lockFefoBatchesForMedicine", async (conn, branchId, medId) =>
+    inventoryStore
+      .filter((i) => i.branch_id === branchId && i.quantity - i.reserved_quantity > 0)
+      .map((i) => {
+        const b = batchesStore.find((x) => x.batch_id === i.batch_id);
+        return {
+          ...i,
+          medicine_id: b.medicine_id,
+          batch_number: b.batch_number,
+          expiry_date: b.expiry_date,
+          selling_price: b.selling_price,
+          available_quantity: i.quantity - i.reserved_quantity,
+        };
+      })
+      .filter((x) => x.medicine_id === medId),
+  );
+  mock.method(saleRepository, "deductInventoryQuantity", async (conn, invId, qty) => {
+    const row = inventoryStore.find((i) => i.inventory_id === invId);
+    if (row) row.quantity -= qty;
+  });
+  mock.method(saleRepository, "findSales", async () =>
+    movementsStore
+      .filter((m) => m.movement_type === "sale" || m.movement_type === "return")
+      .map((m) => {
+        const b = batchesStore.find((x) => x.batch_id === m.batch_id);
+        const sp = Number(b?.selling_price || 0);
+        return {
+          ...m,
+          selling_price: sp,
+          line_total: Number((m.quantity * sp).toFixed(2)),
+        };
+      }),
+  );
+
+  // Reports
+  mock.method(reportRepository, "getDashboardStats", async () => ({
+    tracked_medicines: medicinesStore.length,
+    total_units: inventoryStore.reduce((s, i) => s + i.quantity, 0),
+  }));
+  mock.method(reportRepository, "getLowStockReport", async () => []);
+  mock.method(reportRepository, "getSurplusStockReport", async () => []);
+  mock.method(reportRepository, "getExpiringBatchesReport", async () => []);
+  mock.method(reportRepository, "getSalesSummaryReport", async () => []);
+  mock.method(reportRepository, "getAuditLogs", async () => []);
+
   const server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
   });
@@ -249,7 +467,6 @@ const run = async () => {
             loginLimiter.resetAll();
             bruteForce.resetAll();
           } else if (!insideRateLimitFolder) {
-            // Reset loginLimiter outside Folder 09 so functional suites can exercise multiple logins
             loginLimiter.resetAll();
             bruteForce.resetAll();
           }

@@ -1,7 +1,46 @@
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const env = require("../../config/env");
 const AppError = require("../errors/app-error");
 const userRepository = require("../../features/users/user.repository");
+
+const verifyTimingSafeKey = (provided, expected) => {
+  if (typeof provided !== "string" || typeof expected !== "string" || !expected) {
+    return false;
+  }
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) {
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+};
+
+/**
+ * Allows read-only access via either a standard Bearer JWT OR a configured X-Agent-Api-Key
+ * (intended for the 3 read-only AI Agents). Fails closed if AI_AGENT_API_KEY is unset.
+ */
+const authenticateReadOnlyOrAgent = async (req, res, next) => {
+  const agentKey = req.headers["x-agent-api-key"];
+  if (agentKey !== undefined) {
+    if (
+      env.aiAgentApiKey &&
+      verifyTimingSafeKey(String(agentKey).trim(), env.aiAgentApiKey)
+    ) {
+      req.user = {
+        userId: null,
+        roleId: null,
+        roleName: "admin",
+        branchId: null,
+        isAiAgent: true,
+      };
+      return next();
+    }
+    return next(new AppError("Invalid AI Agent API key.", 401));
+  }
+
+  return authenticateToken(req, res, next);
+};
 
 /**
  * Verifies the Bearer JWT and ensures the user still exists and is active.
@@ -69,3 +108,4 @@ const authenticateToken = async (req, res, next) => {
 };
 
 module.exports = authenticateToken;
+module.exports.authenticateReadOnlyOrAgent = authenticateReadOnlyOrAgent;

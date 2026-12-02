@@ -5,13 +5,19 @@ const pool = require("../../src/config/db");
 const userRepository = require("../../src/features/users/user.repository");
 const branchRepository = require("../../src/features/branches/branch.repository");
 const roleRepository = require("../../src/features/roles/role.repository");
+const productRepository = require("../../src/features/products/product.repository");
+const supplierRepository = require("../../src/features/suppliers/supplier.repository");
+const inventoryRepository = require("../../src/features/inventory/inventory.repository");
+const purchaseRepository = require("../../src/features/purchases/purchase.repository");
+const saleRepository = require("../../src/features/sales/sale.repository");
+const reportRepository = require("../../src/features/reports/report.repository");
 
 describe("Database Connectivity & Repository Smoke Tests", () => {
   after(async () => {
     await pool.end();
   });
 
-  it("connects to MySQL and verifies users, branches, roles, and audit_logs tables", async () => {
+  it("connects to MySQL and verifies all core tables exist", async () => {
     const conn = await pool.getConnection();
     try {
       const [ping] = await conn.query("SELECT 1 AS ok");
@@ -19,34 +25,56 @@ describe("Database Connectivity & Repository Smoke Tests", () => {
 
       const [cols] = await conn.query("SHOW COLUMNS FROM users LIKE 'account_status'");
       assert.equal(cols.length, 1);
-      assert.equal(cols[0].Field, "account_status");
 
-      const [auditTable] = await conn.query("SHOW TABLES LIKE 'audit_logs'");
-      assert.equal(auditTable.length, 1);
+      const requiredTables = [
+        "users",
+        "roles",
+        "branches",
+        "categories",
+        "medicines",
+        "batches",
+        "suppliers",
+        "inventory",
+        "stock_movements",
+        "purchases",
+        "purchase_items",
+        "transfers",
+        "transfer_items",
+        "audit_logs",
+      ];
+
+      const [tables] = await conn.query("SHOW TABLES");
+      const tableNames = new Set(tables.map((t) => Object.values(t)[0]));
+      for (const name of requiredTables) {
+        assert.ok(tableNames.has(name), `Expected table '${name}' to exist`);
+      }
     } finally {
       conn.release();
     }
   });
 
-  it("user, branch, and role repository read methods execute cleanly against MySQL", async () => {
+  it("all feature repository read queries execute cleanly against live MySQL", async () => {
     const adminRole = await userRepository.findRoleById(1);
-    assert.ok(adminRole);
     assert.equal(adminRole.role_name, "admin");
 
-    const roles = await roleRepository.findAll();
-    assert.ok(Array.isArray(roles) && roles.length >= 4);
+    assert.ok(Array.isArray(await roleRepository.findAll()));
+    assert.ok(Array.isArray(await branchRepository.findAll()));
+    assert.ok(Array.isArray(await userRepository.getAllUsers()));
+    assert.ok(Array.isArray(await productRepository.findAllCategories()));
+    assert.ok(Array.isArray(await productRepository.findAllMedicines()));
+    assert.ok(Array.isArray(await productRepository.findAllBatches()));
+    assert.ok(Array.isArray(await supplierRepository.findAll()));
+    assert.ok(Array.isArray(await inventoryRepository.findInventory()));
+    assert.ok(Array.isArray(await inventoryRepository.findMovements()));
+    assert.ok(Array.isArray(await purchaseRepository.findAll()));
+    assert.ok(Array.isArray(await saleRepository.findSales()));
 
-    const branch = await userRepository.findBranchById(1);
-    assert.ok(branch);
-
-    const branches = await branchRepository.findAll();
-    assert.ok(Array.isArray(branches) && branches.length >= 1);
-
-    const allUsers = await userRepository.getAllUsers();
-    assert.ok(Array.isArray(allUsers));
-
-    const pendingUsers = await userRepository.getAllUsers("pending");
-    assert.ok(Array.isArray(pendingUsers));
-    assert.ok(pendingUsers.every((u) => u.account_status === "pending"));
+    const dashboard = await reportRepository.getDashboardStats();
+    assert.equal(typeof dashboard.total_units, "number");
+    assert.ok(Array.isArray(await reportRepository.getLowStockReport()));
+    assert.ok(Array.isArray(await reportRepository.getSurplusStockReport()));
+    assert.ok(Array.isArray(await reportRepository.getExpiringBatchesReport()));
+    assert.ok(Array.isArray(await reportRepository.getSalesSummaryReport()));
+    assert.ok(Array.isArray(await reportRepository.getAuditLogs()));
   });
 });

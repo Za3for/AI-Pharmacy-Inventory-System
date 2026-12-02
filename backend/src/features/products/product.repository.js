@@ -1,0 +1,327 @@
+const pool = require("../../config/db");
+
+// --- Categories ---
+
+const findAllCategories = async () => {
+  const [rows] = await pool.execute(
+    `SELECT c.category_id, c.category_name, c.description, COUNT(m.medicine_id) AS medicine_count
+     FROM categories c
+     LEFT JOIN medicines m ON m.category_id = c.category_id
+     GROUP BY c.category_id
+     ORDER BY c.category_name ASC`,
+  );
+  return rows;
+};
+
+const findCategoryById = async (categoryId) => {
+  const [rows] = await pool.execute(
+    `SELECT category_id, category_name, description
+     FROM categories
+     WHERE category_id = ?
+     LIMIT 1`,
+    [categoryId],
+  );
+  return rows[0] || null;
+};
+
+const findCategoryByName = async (categoryName) => {
+  const [rows] = await pool.execute(
+    `SELECT category_id, category_name
+     FROM categories
+     WHERE category_name = ?
+     LIMIT 1`,
+    [categoryName],
+  );
+  return rows[0] || null;
+};
+
+const createCategory = async ({ category_name, description }) => {
+  const [result] = await pool.execute(
+    `INSERT INTO categories (category_name, description) VALUES (?, ?)`,
+    [category_name, description ?? null],
+  );
+  return result.insertId;
+};
+
+const updateCategory = async (categoryId, fields) => {
+  const allowed = ["category_name", "description"];
+  const setClauses = [];
+  const params = [];
+
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(fields, key)) {
+      setClauses.push(`${key} = ?`);
+      params.push(fields[key]);
+    }
+  }
+  if (setClauses.length === 0) return 0;
+
+  params.push(categoryId);
+  const [result] = await pool.execute(
+    `UPDATE categories SET ${setClauses.join(", ")} WHERE category_id = ?`,
+    params,
+  );
+  return result.affectedRows;
+};
+
+// --- Medicines ---
+
+const findAllMedicines = async ({ search = null, categoryId = null, isActive = null } = {}) => {
+  let sql = `
+    SELECT
+      m.medicine_id,
+      m.category_id,
+      c.category_name,
+      m.medicine_name,
+      m.generic_name,
+      m.barcode,
+      m.manufacturer,
+      m.unit,
+      m.minimum_stock,
+      m.is_active,
+      m.created_at
+    FROM medicines m
+    LEFT JOIN categories c ON m.category_id = c.category_id
+  `;
+  const conditions = [];
+  const params = [];
+
+  if (search) {
+    conditions.push(`(m.medicine_name LIKE ? OR m.generic_name LIKE ? OR m.barcode LIKE ?)`);
+    const like = `%${search}%`;
+    params.push(like, like, like);
+  }
+  if (categoryId) {
+    conditions.push(`m.category_id = ?`);
+    params.push(categoryId);
+  }
+  if (typeof isActive === "boolean") {
+    conditions.push(`m.is_active = ?`);
+    params.push(isActive ? 1 : 0);
+  }
+
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+
+  sql += ` ORDER BY m.medicine_name ASC`;
+
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const findMedicineById = async (medicineId) => {
+  const [rows] = await pool.execute(
+    `SELECT
+       m.medicine_id,
+       m.category_id,
+       c.category_name,
+       m.medicine_name,
+       m.generic_name,
+       m.barcode,
+       m.manufacturer,
+       m.unit,
+       m.minimum_stock,
+       m.is_active,
+       m.created_at
+     FROM medicines m
+     LEFT JOIN categories c ON m.category_id = c.category_id
+     WHERE m.medicine_id = ?
+     LIMIT 1`,
+    [medicineId],
+  );
+  return rows[0] || null;
+};
+
+const findMedicineByBarcode = async (barcode) => {
+  const [rows] = await pool.execute(
+    `SELECT medicine_id, barcode FROM medicines WHERE barcode = ? LIMIT 1`,
+    [barcode],
+  );
+  return rows[0] || null;
+};
+
+const createMedicine = async (data) => {
+  const [result] = await pool.execute(
+    `INSERT INTO medicines
+       (category_id, medicine_name, generic_name, barcode, manufacturer, unit, minimum_stock, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
+    [
+      data.category_id ?? null,
+      data.medicine_name,
+      data.generic_name ?? null,
+      data.barcode ?? null,
+      data.manufacturer ?? null,
+      data.unit || "piece",
+      data.minimum_stock ?? 0,
+    ],
+  );
+  return result.insertId;
+};
+
+const updateMedicine = async (medicineId, fields) => {
+  const allowed = [
+    "category_id",
+    "medicine_name",
+    "generic_name",
+    "barcode",
+    "manufacturer",
+    "unit",
+    "minimum_stock",
+    "is_active",
+  ];
+  const setClauses = [];
+  const params = [];
+
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(fields, key)) {
+      setClauses.push(`${key} = ?`);
+      params.push(
+        key === "is_active" ? (fields[key] ? 1 : 0) : fields[key],
+      );
+    }
+  }
+  if (setClauses.length === 0) return 0;
+
+  params.push(medicineId);
+  const [result] = await pool.execute(
+    `UPDATE medicines SET ${setClauses.join(", ")} WHERE medicine_id = ?`,
+    params,
+  );
+  return result.affectedRows;
+};
+
+// --- Batches ---
+
+const findAllBatches = async ({
+  medicineId = null,
+  expiringBefore = null,
+  includeExpired = true,
+} = {}) => {
+  let sql = `
+    SELECT
+      b.batch_id,
+      b.medicine_id,
+      m.medicine_name,
+      m.unit,
+      b.batch_number,
+      b.expiry_date,
+      b.purchase_price,
+      b.selling_price,
+      b.created_at,
+      (b.expiry_date <= CURDATE()) AS is_expired
+    FROM batches b
+    INNER JOIN medicines m ON b.medicine_id = m.medicine_id
+  `;
+  const conditions = [];
+  const params = [];
+
+  if (medicineId) {
+    conditions.push(`b.medicine_id = ?`);
+    params.push(medicineId);
+  }
+  if (expiringBefore) {
+    conditions.push(`b.expiry_date <= ?`);
+    params.push(expiringBefore);
+  }
+  if (!includeExpired) {
+    conditions.push(`b.expiry_date > CURDATE()`);
+  }
+
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+
+  sql += ` ORDER BY b.expiry_date ASC, b.batch_id ASC`;
+
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const findBatchById = async (batchId) => {
+  const [rows] = await pool.execute(
+    `SELECT
+       b.batch_id,
+       b.medicine_id,
+       m.medicine_name,
+       m.unit,
+       b.batch_number,
+       b.expiry_date,
+       b.purchase_price,
+       b.selling_price,
+       b.created_at,
+       (b.expiry_date <= CURDATE()) AS is_expired
+     FROM batches b
+     INNER JOIN medicines m ON b.medicine_id = m.medicine_id
+     WHERE b.batch_id = ?
+     LIMIT 1`,
+    [batchId],
+  );
+  return rows[0] || null;
+};
+
+const findBatchByMedicineAndNumber = async (medicineId, batchNumber) => {
+  const [rows] = await pool.execute(
+    `SELECT batch_id, medicine_id, batch_number
+     FROM batches
+     WHERE medicine_id = ? AND batch_number = ?
+     LIMIT 1`,
+    [medicineId, batchNumber],
+  );
+  return rows[0] || null;
+};
+
+const createBatch = async (data) => {
+  const [result] = await pool.execute(
+    `INSERT INTO batches
+       (medicine_id, batch_number, expiry_date, purchase_price, selling_price)
+     VALUES (?, ?, ?, ?, ?)`,
+    [
+      data.medicine_id,
+      data.batch_number,
+      data.expiry_date,
+      data.purchase_price ?? 0,
+      data.selling_price ?? 0,
+    ],
+  );
+  return result.insertId;
+};
+
+const updateBatch = async (batchId, fields) => {
+  const allowed = ["expiry_date", "purchase_price", "selling_price"];
+  const setClauses = [];
+  const params = [];
+
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(fields, key)) {
+      setClauses.push(`${key} = ?`);
+      params.push(fields[key]);
+    }
+  }
+  if (setClauses.length === 0) return 0;
+
+  params.push(batchId);
+  const [result] = await pool.execute(
+    `UPDATE batches SET ${setClauses.join(", ")} WHERE batch_id = ?`,
+    params,
+  );
+  return result.affectedRows;
+};
+
+module.exports = {
+  findAllCategories,
+  findCategoryById,
+  findCategoryByName,
+  createCategory,
+  updateCategory,
+  findAllMedicines,
+  findMedicineById,
+  findMedicineByBarcode,
+  createMedicine,
+  updateMedicine,
+  findAllBatches,
+  findBatchById,
+  findBatchByMedicineAndNumber,
+  createBatch,
+  updateBatch,
+};
