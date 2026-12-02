@@ -1,4 +1,5 @@
 import { apiRequest } from './apiClient';
+import { getUser } from './authStore';
 
 export const getInventory = async (params = {}) => {
   const mapped = {};
@@ -30,4 +31,15 @@ export const getInventory = async (params = {}) => {
       isExpired: Boolean(i.is_expired),
     })),
   };
+};
+
+export const getNetworkInventory = async (branches = []) => {
+  const user = getUser();
+  if (user?.role === 'admin' && branches.length > 0) {
+    const results = await Promise.all(
+      branches.map((b) => getInventory({ branchId: b.id }).catch(() => ({ items: [] })))
+    );
+    return { items: results.flatMap((r) => r.items || []) };
+  }
+  return getInventory();
 };

@@ -13,7 +13,7 @@ import {
   getTransferDetail,
   getTransfers,
 } from '../services/pharmacyApi';
-import { getInventory } from '../services/inventoryApi';
+import { getNetworkInventory } from '../services/inventoryApi';
 import { canApprove, getUser } from '../services/authStore';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { formatDateTime } from '../utils/dateUtils';
@@ -37,8 +37,8 @@ export default function Operations() {
 
   const approver = canApprove(getUser());
 
-  const loadLists = () =>
-    Promise.all([getTransfers(), getPurchases(), getInventory().catch(() => ({ items: [] }))])
+  const loadLists = (branchList = branches) =>
+    Promise.all([getTransfers(), getPurchases(), getNetworkInventory(branchList).catch(() => ({ items: [] }))])
       .then(([tr, pu, inv]) => {
         setTransfers(tr.items || []);
         setPurchases(pu.items || []);
@@ -48,8 +48,11 @@ export default function Operations() {
 
   const loadAll = () =>
     Promise.all([
-      loadLists(),
-      getBranches().then((br) => setBranches(br.items || [])),
+      getBranches().then((br) => {
+        const list = br.items || [];
+        setBranches(list);
+        return loadLists(list);
+      }),
       getMedicines({ limit: 100 }).then((med) => setMedicines(med.allItems || med.items || [])),
       getSuppliers().then((sup) => setSuppliers(sup || [])).catch(() => {}),
     ])

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { getInventory } from '../services/inventoryApi';
+import { getInventory, getNetworkInventory } from '../services/inventoryApi';
 import { getBranches } from '../services/pharmacyApi';
 import { AsyncState, Card, PageHeader, StatusBadge } from '../components/ui';
 import { daysUntil } from '../utils/dateUtils';
@@ -23,11 +23,12 @@ export default function Inventory() {
   }, []);
 
   useEffect(() => {
-    getInventory(branchId ? { branchId } : {})
+    const req = branchId ? getInventory({ branchId }) : getNetworkInventory(branches);
+    req
       .then((data) => setItems(data.items || []))
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [branchId]);
+  }, [branchId, branches]);
 
   const filtered = items.filter((i) =>
     i.medicineName.toLowerCase().includes(search.trim().toLowerCase()) ||

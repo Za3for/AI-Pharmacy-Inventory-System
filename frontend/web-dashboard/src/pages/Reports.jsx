@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getInventory } from '../services/inventoryApi';
-import { getAuditLogs, getSalesSummary } from '../services/pharmacyApi';
+import { getNetworkInventory } from '../services/inventoryApi';
+import { getAuditLogs, getBranches, getSalesSummary } from '../services/pharmacyApi';
 import { AsyncState, Card, PageHeader } from '../components/ui';
 import { CapsuleBarChart, DonutChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
@@ -15,7 +15,7 @@ export default function Reports() {
 
   useEffect(() => {
     Promise.all([
-      getInventory(),
+      getBranches().then((br) => getNetworkInventory(br.items || [])),
       getSalesSummary(30),
       getAuditLogs(30).catch((err) => {
         if (err.status === 403) setAuditRestricted(true);

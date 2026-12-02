@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, ArrowLeftRight, Bot, Calendar, Pill, Search, TrendingUp } from 'lucide-react';
-import { getInventory } from '../services/inventoryApi';
-import { getDashboardStats, getRecommendations, getSalesSummary, getTransfers } from '../services/pharmacyApi';
+import { getNetworkInventory } from '../services/inventoryApi';
+import { getBranches, getDashboardStats, getRecommendations, getSalesSummary, getTransfers } from '../services/pharmacyApi';
 import { getUser } from '../services/authStore';
 import { AsyncState, Card, PageHeader, StatCard, StatusBadge } from '../components/ui';
 import { CapsuleBarChart, DonutChart } from '../components/Charts';
@@ -23,7 +23,7 @@ export default function Dashboard() {
   useEffect(() => {
     Promise.all([
       getDashboardStats(),
-      getInventory(),
+      getBranches().then((br) => getNetworkInventory(br.items || [])),
       getSalesSummary(30),
       getTransfers(),
       getRecommendations(),

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Building2, MapPin, Phone, Plus, Users } from 'lucide-react';
 import { createBranch, getBranches } from '../services/pharmacyApi';
-import { getInventory } from '../services/inventoryApi';
+import { getNetworkInventory } from '../services/inventoryApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 
@@ -16,16 +16,20 @@ export default function Branches() {
   const isAdmin = canManageAdmin(getUser());
 
   const loadBranches = () =>
-    Promise.all([getBranches(), getInventory().catch(() => ({ items: [] }))])
-      .then(([res, inv]) => {
+    getBranches()
+      .then(async (res) => {
+        const list = res.items || [];
+        const inv = await getNetworkInventory(list).catch(() => ({ items: [] }));
         const invItems = inv.items || [];
-        const enriched = (res.items || []).map((b) => {
+        const enriched = list.map((b) => {
           const rows = invItems.filter((i) => i.branchId === b.id);
           return {
             ...b,
-            totalUnits: b.totalUnits ?? rows.reduce((s, r) => s + r.quantity, 0),
-            medicineLines: b.medicineLines ?? rows.length,
-            lowStockCount: b.lowStockCount ?? rows.filter((r) => r.availableQuantity <= r.minThreshold).length,
+            totalUnits: rows.length > 0 ? rows.reduce((s, r) => s + r.quantity, 0) : b.totalUnits ?? 0,
+            medicineLines: rows.length > 0 ? rows.length : b.medicineLines ?? 0,
+            lowStockCount: rows.length > 0
+              ? rows.filter((r) => r.availableQuantity <= r.minThreshold).length
+              : b.lowStockCount ?? 0,
           };
         });
         setBranches(enriched);
