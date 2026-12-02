@@ -11,18 +11,7 @@ import {
   getTransfers,
 } from '../services/pharmacyApi';
 import { canApprove, getUser } from '../services/authStore';
-import {
-  AsyncState,
-  Button,
-  Card,
-  PageHeader,
-  StatusBadge,
-} from '../components/ui';
-import {
-  fieldInputStyle,
-  tableCellStyle,
-  tableHeaderStyle,
-} from '../components/uiStyles';
+import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { formatDateTime } from '../utils/dateUtils';
 
 export default function Operations() {
@@ -104,64 +93,63 @@ export default function Operations() {
   return (
     <div>
       <PageHeader
-        title="Transfers & Purchases"
-        subtitle="Create, review, and approve stock transfers between branches or external purchase orders"
+        title="Transfers & Orders"
         action={
           <Button onClick={() => setShowForm((v) => !v)}>
-            <Plus size={16} /> {showForm ? 'Close Form' : tab === 'transfers' ? 'New Transfer' : 'New Purchase'}
+            <Plus size={16} /> {showForm ? 'Close' : tab === 'transfers' ? 'New Transfer' : 'New Purchase'}
           </Button>
         }
       />
 
       <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
         <Button variant={tab === 'transfers' ? 'primary' : 'secondary'} onClick={() => { setTab('transfers'); setSelected(null); }}>
-          <ArrowLeftRight size={16} /> Transfers ({transfers.length})
+          <ArrowLeftRight size={15} /> Transfers ({transfers.length})
         </Button>
         <Button variant={tab === 'purchases' ? 'primary' : 'secondary'} onClick={() => { setTab('purchases'); setSelected(null); }}>
-          <ShoppingCart size={16} /> Purchases ({purchases.length})
+          <ShoppingCart size={15} /> Purchases ({purchases.length})
         </Button>
       </div>
 
       {showForm && (
-        <Card style={{ marginBottom: '20px' }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: '16px', color: '#0f172a' }}>
-            {tab === 'transfers' ? 'Create Branch Transfer Request' : 'Create Purchase Order'}
+        <Card style={{ marginBottom: '16px' }}>
+          <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>
+            {tab === 'transfers' ? 'New Transfer' : 'New Purchase Order'}
           </h3>
           {tab === 'transfers' ? (
             <form onSubmit={handleCreateTransfer} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-              <select required value={transferForm.medicineId} onChange={(e) => setTransferForm({ ...transferForm, medicineId: e.target.value })} style={fieldInputStyle}>
-                <option value="">Select medicine *</option>
+              <select required value={transferForm.medicineId} onChange={(e) => setTransferForm({ ...transferForm, medicineId: e.target.value })} className="pill-input">
+                <option value="">Medicine *</option>
                 {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
-              <select required value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} style={fieldInputStyle}>
+              <select required value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} className="pill-input">
                 <option value="">From branch *</option>
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
-              <select required value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} style={fieldInputStyle}>
+              <select required value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} className="pill-input">
                 <option value="">To branch *</option>
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
-              <input type="number" min="1" required value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} placeholder="Quantity" style={fieldInputStyle} />
-              <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder="Reason / Notes" style={fieldInputStyle} />
+              <input type="number" min="1" required value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} placeholder="Quantity" className="pill-input" />
+              <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder="Notes" className="pill-input" />
               <div>
-                <Button type="submit">Submit Transfer</Button>
+                <Button type="submit">Submit</Button>
               </div>
             </form>
           ) : (
             <form onSubmit={handleCreatePurchase} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-              <select required value={purchaseForm.medicineId} onChange={(e) => setPurchaseForm({ ...purchaseForm, medicineId: e.target.value })} style={fieldInputStyle}>
-                <option value="">Select medicine *</option>
+              <select required value={purchaseForm.medicineId} onChange={(e) => setPurchaseForm({ ...purchaseForm, medicineId: e.target.value })} className="pill-input">
+                <option value="">Medicine *</option>
                 {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
-              <select required value={purchaseForm.branchId} onChange={(e) => setPurchaseForm({ ...purchaseForm, branchId: e.target.value })} style={fieldInputStyle}>
-                <option value="">Target branch *</option>
+              <select required value={purchaseForm.branchId} onChange={(e) => setPurchaseForm({ ...purchaseForm, branchId: e.target.value })} className="pill-input">
+                <option value="">Branch *</option>
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
-              <input value={purchaseForm.supplier} onChange={(e) => setPurchaseForm({ ...purchaseForm, supplier: e.target.value })} placeholder="Supplier" style={fieldInputStyle} />
-              <input type="number" min="1" required value={purchaseForm.quantity} onChange={(e) => setPurchaseForm({ ...purchaseForm, quantity: e.target.value })} placeholder="Quantity" style={fieldInputStyle} />
-              <input value={purchaseForm.notes} onChange={(e) => setPurchaseForm({ ...purchaseForm, notes: e.target.value })} placeholder="Reason / Notes" style={fieldInputStyle} />
+              <input value={purchaseForm.supplier} onChange={(e) => setPurchaseForm({ ...purchaseForm, supplier: e.target.value })} placeholder="Supplier" className="pill-input" />
+              <input type="number" min="1" required value={purchaseForm.quantity} onChange={(e) => setPurchaseForm({ ...purchaseForm, quantity: e.target.value })} placeholder="Quantity" className="pill-input" />
+              <input value={purchaseForm.notes} onChange={(e) => setPurchaseForm({ ...purchaseForm, notes: e.target.value })} placeholder="Notes" className="pill-input" />
               <div>
-                <Button type="submit">Submit Purchase</Button>
+                <Button type="submit">Submit</Button>
               </div>
             </form>
           )}
@@ -172,51 +160,51 @@ export default function Operations() {
         <Card>
           <AsyncState loading={loading} error={error} empty={!loading && rows.length === 0}>
             <div className="table-scroll">
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <table className="clean-table">
                 <thead>
                   <tr>
-                    <th style={tableHeaderStyle}>ID</th>
-                    <th style={tableHeaderStyle}>Medicine</th>
-                    <th style={tableHeaderStyle}>{tab === 'transfers' ? 'Route' : 'Branch / Supplier'}</th>
-                    <th style={tableHeaderStyle}>Qty</th>
-                    <th style={tableHeaderStyle}>Status</th>
-                    <th style={tableHeaderStyle}>Actions</th>
+                    <th>ID</th>
+                    <th>Medicine</th>
+                    <th>{tab === 'transfers' ? 'Route' : 'Branch / Supplier'}</th>
+                    <th>Qty</th>
+                    <th>Status</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((row) => (
                     <tr key={row.id} onClick={() => setSelected(row)} style={{ cursor: 'pointer' }}>
-                      <td style={tableCellStyle}>#{row.id}</td>
-                      <td style={{ ...tableCellStyle, fontWeight: 600 }}>{row.medicineName}</td>
-                      <td style={tableCellStyle}>
+                      <td>#{row.id}</td>
+                      <td style={{ fontWeight: 600 }}>{row.medicineName}</td>
+                      <td>
                         {tab === 'transfers'
-                          ? `${row.fromBranchName} -> ${row.toBranchName}`
+                          ? `${row.fromBranchName} → ${row.toBranchName}`
                           : `${row.branchName} (${row.supplier})`}
                       </td>
-                      <td style={tableCellStyle}>{row.quantity}</td>
-                      <td style={tableCellStyle}><StatusBadge status={row.status} /></td>
-                      <td style={tableCellStyle} onClick={(e) => e.stopPropagation()}>
+                      <td>{row.quantity}</td>
+                      <td><StatusBadge status={row.status} /></td>
+                      <td onClick={(e) => e.stopPropagation()}>
                         {row.status === 'pending' && approver ? (
                           <div style={{ display: 'flex', gap: '6px' }}>
                             <Button
                               variant="success"
-                              style={{ padding: '4px 8px', fontSize: '12px' }}
+                              style={{ padding: '5px 10px', fontSize: '12px' }}
                               disabled={busyId === `${tab}-${row.id}`}
                               onClick={() => handleDecision(tab, row.id, 'approve')}
                             >
-                              <Check size={14} /> Approve
+                              <Check size={13} /> Approve
                             </Button>
                             <Button
                               variant="danger"
-                              style={{ padding: '4px 8px', fontSize: '12px' }}
+                              style={{ padding: '5px 10px', fontSize: '12px' }}
                               disabled={busyId === `${tab}-${row.id}`}
                               onClick={() => handleDecision(tab, row.id, 'reject')}
                             >
-                              <X size={14} /> Reject
+                              <X size={13} /> Reject
                             </Button>
                           </div>
                         ) : (
-                          <Button variant="secondary" style={{ padding: '4px 10px', fontSize: '12px' }} onClick={() => setSelected(row)}>
+                          <Button variant="secondary" style={{ padding: '5px 12px', fontSize: '12px' }} onClick={() => setSelected(row)}>
                             Details
                           </Button>
                         )}
@@ -232,28 +220,28 @@ export default function Operations() {
         {selected && (
           <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>Request #{selected.id}</h3>
+              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>Request #{selected.id}</h3>
               <StatusBadge status={selected.status} />
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '14px', color: '#334155' }}>
-              <div><strong>Medicine:</strong> {selected.medicineName}</div>
-              <div><strong>Quantity:</strong> {selected.quantity} units</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
+              <div><strong style={{ color: 'var(--text-primary)' }}>Medicine:</strong> {selected.medicineName}</div>
+              <div><strong style={{ color: 'var(--text-primary)' }}>Quantity:</strong> {selected.quantity} units</div>
               {tab === 'transfers' ? (
                 <>
-                  <div><strong>From:</strong> {selected.fromBranchName}</div>
-                  <div><strong>To:</strong> {selected.toBranchName}</div>
-                  <div><strong>Batch:</strong> {selected.batchNumber || '-'}</div>
+                  <div><strong style={{ color: 'var(--text-primary)' }}>From:</strong> {selected.fromBranchName}</div>
+                  <div><strong style={{ color: 'var(--text-primary)' }}>To:</strong> {selected.toBranchName}</div>
+                  <div><strong style={{ color: 'var(--text-primary)' }}>Batch:</strong> {selected.batchNumber || '-'}</div>
                 </>
               ) : (
                 <>
-                  <div><strong>Branch:</strong> {selected.branchName}</div>
-                  <div><strong>Supplier:</strong> {selected.supplier}</div>
-                  <div><strong>Estimated Cost:</strong> EGP {selected.estimatedCostEgp?.toLocaleString()}</div>
+                  <div><strong style={{ color: 'var(--text-primary)' }}>Branch:</strong> {selected.branchName}</div>
+                  <div><strong style={{ color: 'var(--text-primary)' }}>Supplier:</strong> {selected.supplier}</div>
+                  <div><strong style={{ color: 'var(--text-primary)' }}>Est. Cost:</strong> EGP {selected.estimatedCostEgp?.toLocaleString()}</div>
                 </>
               )}
-              <div><strong>Requested By:</strong> {selected.requestedBy}</div>
-              <div><strong>Created:</strong> {formatDateTime(selected.createdAt)}</div>
-              <div><strong>Notes:</strong> {selected.notes || 'None'}</div>
+              <div><strong style={{ color: 'var(--text-primary)' }}>Requested By:</strong> {selected.requestedBy}</div>
+              <div><strong style={{ color: 'var(--text-primary)' }}>Created:</strong> {formatDateTime(selected.createdAt)}</div>
+              <div><strong style={{ color: 'var(--text-primary)' }}>Notes:</strong> {selected.notes || 'None'}</div>
             </div>
           </Card>
         )}

@@ -2,17 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { createMedicine, getMedicines } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
-import {
-  AsyncState,
-  Button,
-  Card,
-  PageHeader,
-} from '../components/ui';
-import {
-  fieldInputStyle,
-  tableCellStyle,
-  tableHeaderStyle,
-} from '../components/uiStyles';
+import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 
 const PAGE_LIMIT = 5;
 
@@ -66,8 +56,7 @@ export default function Medicines() {
   return (
     <div>
       <PageHeader
-        title="Medicines Catalog"
-        subtitle="Master drug catalog, safety thresholds, and network stock totals"
+        title="Medicines"
         action={
           isAdmin && (
             <Button onClick={() => setShowForm((v) => !v)}>
@@ -78,15 +67,15 @@ export default function Medicines() {
       />
 
       {showForm && (
-        <Card style={{ marginBottom: '20px' }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: '16px', color: '#0f172a' }}>New Medicine</h3>
+        <Card style={{ marginBottom: '16px' }}>
+          <h3 style={{ margin: '0 0 14px', fontSize: '16px', fontWeight: 700 }}>New Medicine</h3>
           <form onSubmit={handleAdd} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-            <input placeholder="Brand name *" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} style={fieldInputStyle} />
-            <input placeholder="Generic name" value={form.genericName} onChange={(e) => setForm({ ...form, genericName: e.target.value })} style={fieldInputStyle} />
-            <input placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} style={fieldInputStyle} />
-            <input placeholder="Unit (Box/Pen)" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} style={fieldInputStyle} />
-            <input type="number" min="1" placeholder="Min threshold" value={form.minThreshold} onChange={(e) => setForm({ ...form, minThreshold: e.target.value })} style={fieldInputStyle} />
-            <input type="number" min="1" placeholder="Unit price (EGP)" value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} style={fieldInputStyle} />
+            <input placeholder="Brand name *" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="pill-input" />
+            <input placeholder="Generic name" value={form.genericName} onChange={(e) => setForm({ ...form, genericName: e.target.value })} className="pill-input" />
+            <input placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="pill-input" />
+            <input placeholder="Unit (Box/Pen)" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="pill-input" />
+            <input type="number" min="1" placeholder="Min threshold" value={form.minThreshold} onChange={(e) => setForm({ ...form, minThreshold: e.target.value })} className="pill-input" />
+            <input type="number" min="1" placeholder="Unit price (EGP)" value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} className="pill-input" />
             <div>
               <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Medicine'}</Button>
             </div>
@@ -97,8 +86,8 @@ export default function Medicines() {
       <Card>
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
           <div style={{ flex: '1 1 240px', maxWidth: '320px' }}>
-            <label htmlFor="med-search" style={{ display: 'block', marginBottom: '6px', color: '#475569', fontSize: '13px', fontWeight: 600 }}>
-              Search brand or generic name
+            <label htmlFor="med-search" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
+              Search brand or generic
             </label>
             <input
               id="med-search"
@@ -110,12 +99,12 @@ export default function Medicines() {
                 setSearch(e.target.value);
               }}
               placeholder="e.g. Paracetamol or Panadol"
-              style={fieldInputStyle}
+              className="pill-input"
             />
           </div>
 
           <div style={{ flex: '0 1 220px' }}>
-            <label htmlFor="med-cat" style={{ display: 'block', marginBottom: '6px', color: '#475569', fontSize: '13px', fontWeight: 600 }}>
+            <label htmlFor="med-cat" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
               Category
             </label>
             <select
@@ -126,7 +115,7 @@ export default function Medicines() {
                 setPage(1);
                 setCategory(e.target.value);
               }}
-              style={fieldInputStyle}
+              className="pill-input"
             >
               <option value="">All Categories</option>
               {categories.map((cat) => (
@@ -138,26 +127,26 @@ export default function Medicines() {
 
         <AsyncState loading={loading} error={error} empty={!loading && items.length === 0} emptyMessage="No medicines match your filters.">
           <div className="table-scroll">
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table className="clean-table">
               <thead>
                 <tr>
-                  <th style={tableHeaderStyle}>Medicine</th>
-                  <th style={tableHeaderStyle}>Generic</th>
-                  <th style={tableHeaderStyle}>Category</th>
-                  <th style={tableHeaderStyle}>Unit Price</th>
-                  <th style={tableHeaderStyle}>Min Threshold</th>
-                  <th style={tableHeaderStyle}>Network Stock</th>
+                  <th>Medicine</th>
+                  <th>Generic</th>
+                  <th>Category</th>
+                  <th>Unit Price</th>
+                  <th>Min Threshold</th>
+                  <th>Network Stock</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((m) => (
                   <tr key={m.id}>
-                    <td style={{ ...tableCellStyle, fontWeight: 600 }}>{m.name}</td>
-                    <td style={{ ...tableCellStyle, color: '#475569' }}>{m.genericName}</td>
-                    <td style={tableCellStyle}>{m.category}</td>
-                    <td style={tableCellStyle}>EGP {m.unitPrice}</td>
-                    <td style={tableCellStyle}>{m.minThreshold} {m.unit}</td>
-                    <td style={tableCellStyle}>{m.totalStock} ({m.branchCount} branches)</td>
+                    <td style={{ fontWeight: 600 }}>{m.name}</td>
+                    <td style={{ color: 'var(--text-secondary)' }}>{m.genericName}</td>
+                    <td>{m.category}</td>
+                    <td>EGP {m.unitPrice}</td>
+                    <td>{m.minThreshold} {m.unit}</td>
+                    <td>{m.totalStock} ({m.branchCount} branches)</td>
                   </tr>
                 ))}
               </tbody>
@@ -165,8 +154,8 @@ export default function Medicines() {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '8px' }}>
-            <span style={{ fontSize: '13px', color: '#64748b' }}>
-              Showing page {pagination.page} of {pagination.totalPages} ({pagination.total} medicines)
+            <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+              Page {pagination.page} of {pagination.totalPages} ({pagination.total} medicines)
             </span>
             <div style={{ display: 'flex', gap: '8px' }}>
               <Button

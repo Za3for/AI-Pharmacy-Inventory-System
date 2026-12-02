@@ -120,9 +120,9 @@ let recommendations = [
     status: 'pending',
     createdAt: '2026-12-02T00:30:00Z',
     agentNotes: {
-      monitoring: 'Agent 1 detected Nasr City Main at 5 boxes (< threshold 15) and batch A-2026-12 expiring in 18 days.',
-      decision: 'Agent 2 calculated Maadi Degla holds 64 usable boxes (35 days cover) and can safely transfer 20 boxes.',
-      validation: 'Agent 3 verified batch A-2027-05 expiry > 150 days and confirmed transfer complies with branch reserve rules.',
+      monitoring: 'Nasr City has 5 boxes left (min is 15), and batch A-2026-12 expires in 18 days.',
+      decision: 'Maadi has 64 boxes in stock and can transfer 20 boxes safely.',
+      validation: 'Batch A-2027-05 expires in May 2027 and passes branch reserve check.',
     },
   },
   {
@@ -142,9 +142,9 @@ let recommendations = [
     status: 'pending',
     createdAt: '2026-12-02T00:45:00Z',
     agentNotes: {
-      monitoring: 'Agent 1 flagged Maadi Degla Brufen 400mg at 3 boxes with batch B-2026-12 expiring in 8 days.',
-      decision: 'Agent 2 proposed transferring 24 boxes from Zamalek Nile (78 boxes in stock, avg demand 2.0/day).',
-      validation: 'Agent 3 confirmed Zamalek batch B-2027-07 is valid through 2027-07-22 with zero safety deficit.',
+      monitoring: 'Maadi is down to 3 boxes, with batch B-2026-12 expiring in 8 days.',
+      decision: 'Zamalek holds 78 boxes and can cover a 24-box transfer.',
+      validation: 'Zamalek batch B-2027-07 is valid until July 2027.',
     },
   },
   {
@@ -164,9 +164,9 @@ let recommendations = [
     status: 'pending',
     createdAt: '2026-12-02T01:10:00Z',
     agentNotes: {
-      monitoring: 'Agent 1 detected expired batch I-2026-11 (4 pens) at Nasr City Main; usable stock is effectively 0.',
-      decision: 'Agent 2 checked all branches (0 transferable pens available) and recommended purchasing 25 pens.',
-      validation: 'Agent 3 verified no other branch holds surplus Insulin Lantus and flagged urgent cold-chain order.',
+      monitoring: 'Batch I-2026-11 (4 pens) at Nasr City is expired, so usable stock is 0.',
+      decision: 'No other branch has surplus pens; recommend ordering 25 pens.',
+      validation: 'Verified zero transferable stock across connected branches.',
     },
   },
 ];
@@ -243,26 +243,26 @@ function answerChatbot(question) {
   const alerts = buildAlerts();
 
   if (q.includes('low') || q.includes('shortage') || q.includes('نواقص') || q.includes('ناقص')) {
-    const list = alerts.lowStock.map((i) => `${i.medicineName} (${i.branchName}: ${i.quantity} left, threshold ${i.minThreshold})`).join('; ');
+    const list = alerts.lowStock.map((i) => `${i.medicineName} (${i.branchName}: ${i.quantity} left, min ${i.minThreshold})`).join('; ');
     return {
-      reply: `Agent 3 (Read-only): Currently ${alerts.lowStock.length} inventory lines are below threshold: ${list || 'None'}.`,
+      reply: `There are ${alerts.lowStock.length} low-stock items right now: ${list || 'None'}.`,
       sources: ['inventory', 'alerts'],
     };
   }
 
   if (q.includes('expir') || q.includes('صلاحية') || q.includes('منتهي')) {
-    const list = alerts.expiringBatches.map((i) => `${i.medicineName} [${i.batchNumber}] at ${i.branchName}: ${i.daysToExpiry < 0 ? 'EXPIRED' : `${i.daysToExpiry} days left`}`).join('; ');
+    const list = alerts.expiringBatches.map((i) => `${i.medicineName} [${i.batchNumber}] at ${i.branchName}: ${i.daysToExpiry < 0 ? 'Expired' : `${i.daysToExpiry} days left`}`).join('; ');
     return {
-      reply: `Agent 3 (Read-only): Found ${alerts.expiringBatches.length} batches expiring within 30 days or expired: ${list || 'None'}.`,
+      reply: `Found ${alerts.expiringBatches.length} batches expiring within 30 days or already expired: ${list || 'None'}.`,
       sources: ['inventory', 'batches'],
     };
   }
 
   if (q.includes('recommend') || q.includes('ai') || q.includes('توصي')) {
     const pending = recommendations.filter((r) => r.status === 'pending');
-    const list = pending.map((r) => `${r.medicineName}: ${r.type} ${r.suggestedQty} units -> ${r.toBranchName}`).join('; ');
+    const list = pending.map((r) => `${r.medicineName}: ${r.type} ${r.suggestedQty} units to ${r.toBranchName}`).join('; ');
     return {
-      reply: `Agent 3 (Read-only): There are ${pending.length} pending AI recommendations awaiting human approval: ${list || 'All caught up!'}.`,
+      reply: `You have ${pending.length} pending recommendations waiting for review: ${list || 'None'}.`,
       sources: ['recommendations'],
     };
   }
@@ -270,10 +270,10 @@ function answerChatbot(question) {
   if (q.includes('branch') || q.includes('فرع') || q.includes('فروع')) {
     const summary = branches.map((b) => {
       const units = inventory.filter((i) => i.branchId === b.id).reduce((s, i) => s + i.quantity, 0);
-      return `${b.name} (${b.code}): ${units} total units`;
+      return `${b.name} (${b.code}): ${units} units`;
     }).join(' | ');
     return {
-      reply: `Agent 3 (Read-only): Active branches overview — ${summary}.`,
+      reply: `Branch stock summary: ${summary}.`,
       sources: ['branches', 'inventory'],
     };
   }
@@ -283,13 +283,13 @@ function answerChatbot(question) {
     const lines = inventory.filter((i) => i.medicineId === matchedMed.id);
     const details = lines.map((l) => `${branchNameOf(l.branchId)}: ${l.quantity} units (batch ${l.batchNumber}, exp ${l.expiryDate})`).join('; ');
     return {
-      reply: `Agent 3 (Read-only): ${matchedMed.name} (${matchedMed.genericName}) — ${details || 'No stock found across branches.'}`,
+      reply: `${matchedMed.name} (${matchedMed.genericName}) — ${details || 'No stock found across branches.'}`,
       sources: ['medicines', 'inventory'],
     };
   }
 
   return {
-    reply: `Agent 3 (Read-only): I can answer questions about stock levels, low-stock alerts (${alerts.lowStock.length} active), expiring batches (${alerts.expiringBatches.length} flagged), branches (${branches.length}), specific medicines (e.g. Panadol, Augmentin, Insulin), or pending AI recommendations (${recommendations.filter((r) => r.status === 'pending').length}). I cannot modify inventory directly.`,
+    reply: `You can ask about low stock (${alerts.lowStock.length} active), expiring batches (${alerts.expiringBatches.length}), branches (${branches.length}), specific medicines like Panadol or Insulin, or pending recommendations (${recommendations.filter((r) => r.status === 'pending').length}).`,
     sources: ['system'],
   };
 }

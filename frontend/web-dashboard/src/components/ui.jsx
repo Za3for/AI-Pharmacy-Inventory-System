@@ -1,25 +1,25 @@
 const STATUS_VARIANTS = {
-  pending: { bg: '#fef3c7', color: '#b45309', label: 'Pending' },
-  approved: { bg: '#dcfce7', color: '#15803d', label: 'Approved' },
-  completed: { bg: '#dcfce7', color: '#15803d', label: 'Completed' },
-  active: { bg: '#dcfce7', color: '#15803d', label: 'Active' },
-  rejected: { bg: '#fee2e2', color: '#b91c1c', label: 'Rejected' },
-  expired: { bg: '#fee2e2', color: '#b91c1c', label: 'Expired' },
-  warning: { bg: '#fef3c7', color: '#b45309', label: 'Expiring Soon' },
-  transfer: { bg: '#e0f2fe', color: '#0369a1', label: 'Transfer' },
-  purchase: { bg: '#f3e8ff', color: '#7e22ce', label: 'Purchase' },
+  pending: { bg: '#f2cf9b', color: '#4d3206', label: 'Pending' },
+  approved: { bg: '#d8ef9f', color: '#1b380b', label: 'Approved' },
+  completed: { bg: '#9fe0d3', color: '#0a2d28', label: 'Completed' },
+  active: { bg: '#9fe0d3', color: '#0a2d28', label: 'Active' },
+  rejected: { bg: '#f5b7b9', color: '#5c1419', label: 'Rejected' },
+  expired: { bg: '#f5b7b9', color: '#5c1419', label: 'Expired' },
+  warning: { bg: '#f2cf9b', color: '#4d3206', label: 'Expiring Soon' },
+  transfer: { bg: '#9fe0d3', color: '#0a2d28', label: 'Transfer' },
+  purchase: { bg: '#c5caf8', color: '#1e2257', label: 'Purchase' },
 };
 
 export function StatusBadge({ status, label }) {
   const key = String(status || '').toLowerCase();
-  const variant = STATUS_VARIANTS[key] || { bg: '#f1f5f9', color: '#334155', label: status };
+  const variant = STATUS_VARIANTS[key] || { bg: '#e6f0ee', color: '#0f2421', label: status };
   return (
     <span
       style={{
         display: 'inline-block',
-        padding: '4px 10px',
+        padding: '4px 11px',
         borderRadius: '999px',
-        fontSize: '12px',
+        fontSize: '11.5px',
         fontWeight: 700,
         backgroundColor: variant.bg,
         color: variant.color,
@@ -37,16 +37,18 @@ export function PageHeader({ title, subtitle, action }) {
       style={{
         display: 'flex',
         justifyContent: 'space-between',
-        alignItems: 'flex-start',
+        alignItems: 'center',
         gap: '16px',
         flexWrap: 'wrap',
-        marginBottom: '20px',
+        marginBottom: '18px',
       }}
     >
       <div>
-        <h2 style={{ margin: 0, color: '#0f172a', fontSize: '22px' }}>{title}</h2>
+        <h1 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '26px', fontWeight: 700, letterSpacing: '-0.4px' }}>
+          {title}
+        </h1>
         {subtitle && (
-          <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '14px' }}>{subtitle}</p>
+          <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)', fontSize: '13.5px' }}>{subtitle}</p>
         )}
       </div>
       {action}
@@ -56,66 +58,51 @@ export function PageHeader({ title, subtitle, action }) {
 
 export function Card({ children, style = {} }) {
   return (
-    <div
-      style={{
-        backgroundColor: '#ffffff',
-        padding: '20px',
-        borderRadius: '12px',
-        border: '1px solid #e2e8f0',
-        ...style,
-      }}
-    >
+    <div className="surface-card" style={style}>
       {children}
     </div>
   );
 }
 
-export function StatCard({ title, value, subtitle, icon }) {
+export function StatCard({ title, value, subtitle, icon, tone = '#d8ef9f', bars = [20, 34, 44, 28, 16] }) {
   return (
-    <Card
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: '12px',
-      }}
-    >
-      <div>
-        <p style={{ margin: 0, color: '#64748b', fontSize: '14px' }}>{title}</p>
-        <h3 style={{ margin: '6px 0 0', fontSize: '24px', color: '#0f172a' }}>{value}</h3>
-        {subtitle && (
-          <p style={{ margin: '4px 0 0', color: '#64748b', fontSize: '12px' }}>{subtitle}</p>
-        )}
+    <div className="pastel-kpi" style={{ backgroundColor: tone }}>
+      <div className="pastel-kpi-top">
+        <span className="pastel-kpi-icon">{icon}</span>
+        <span className="pastel-kpi-dots">•••</span>
       </div>
-      {icon}
-    </Card>
+
+      <div className="pastel-kpi-label">{title}</div>
+
+      <div className="pastel-kpi-bottom">
+        <div>
+          <div className="pastel-kpi-value">{value}</div>
+          {subtitle && <div className="pastel-kpi-sub">{subtitle}</div>}
+        </div>
+        <div className="mini-bars" aria-hidden="true">
+          {bars.map((height, idx) => (
+            <span key={idx} className="mini-bar" style={{ height: `${height}px` }} />
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }
 
-export function Button({ children, variant = 'primary', style = {}, ...props }) {
-  const variants = {
-    primary: { backgroundColor: '#0ea5e9', color: '#ffffff', border: '1px solid #0ea5e9' },
-    secondary: { backgroundColor: '#ffffff', color: '#0f172a', border: '1px solid #cbd5e1' },
-    success: { backgroundColor: '#16a34a', color: '#ffffff', border: '1px solid #16a34a' },
-    danger: { backgroundColor: '#dc2626', color: '#ffffff', border: '1px solid #dc2626' },
-  };
+export function Button({ children, variant = 'primary', className = '', style = {}, ...props }) {
+  const variantClass = {
+    primary: 'btn-pill-dark',
+    secondary: 'btn-pill-soft',
+    success: 'btn-pill-success',
+    danger: 'btn-pill-danger',
+  }[variant] || 'btn-pill-dark';
+
   return (
     <button
       type="button"
       {...props}
-      style={{
-        padding: '8px 14px',
-        borderRadius: '8px',
-        fontWeight: 600,
-        fontSize: '14px',
-        cursor: props.disabled ? 'not-allowed' : 'pointer',
-        opacity: props.disabled ? 0.6 : 1,
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '6px',
-        ...variants[variant],
-        ...style,
-      }}
+      className={`btn-pill ${variantClass} ${className}`}
+      style={style}
     >
       {children}
     </button>
@@ -123,8 +110,8 @@ export function Button({ children, variant = 'primary', style = {}, ...props }) 
 }
 
 export function AsyncState({ loading, error, empty, emptyMessage, children }) {
-  if (loading) return <p style={{ color: '#64748b', margin: 0 }}>Loading...</p>;
+  if (loading) return <p style={{ color: 'var(--text-secondary)', margin: 0 }}>Loading...</p>;
   if (error) return <p role="alert" style={{ color: '#dc2626', margin: 0 }}>{error}</p>;
-  if (empty) return <p style={{ color: '#64748b', margin: 0 }}>{emptyMessage || 'No records found.'}</p>;
+  if (empty) return <p style={{ color: 'var(--text-secondary)', margin: 0 }}>{emptyMessage || 'No records found.'}</p>;
   return children;
 }
