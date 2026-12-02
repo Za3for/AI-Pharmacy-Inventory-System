@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { login } from '../services/authApi';
 import { setSession } from '../services/authStore';
 
@@ -51,28 +51,59 @@ export default function Login() {
   const errorStyle = { color: '#dc2626', fontSize: '14px', margin: '4px 0 0' };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: '#0f172a', padding: '16px' }}>
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: '#0f172a',
+        padding: '16px',
+      }}
+    >
       <form
         onSubmit={handleSubmit}
         noValidate
-        style={{ width: '100%', maxWidth: '380px', backgroundColor: '#fff', padding: '28px', borderRadius: '12px' }}
+        style={{
+          width: '100%',
+          maxWidth: '380px',
+          backgroundColor: '#fff',
+          padding: '28px',
+          borderRadius: '12px',
+        }}
       >
         <h1 style={{ margin: '0 0 4px', color: '#0f172a', fontSize: '24px' }}>AI Pharmacy</h1>
         <p style={{ margin: '0 0 20px', color: '#64748b' }}>Sign in to your account</p>
 
         {error && (
-          <p role="alert" style={{ ...errorStyle, marginBottom: '12px', fontSize: '15px' }}>{error}</p>
+          <p role="alert" style={{ ...errorStyle, marginBottom: '12px', fontSize: '15px' }}>
+            {error}
+          </p>
         )}
 
         <div style={{ marginBottom: '16px' }}>
           <label htmlFor="email" style={labelStyle}>Email</label>
-          <input id="email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} style={inputStyle} autoComplete="username" />
+          <input
+            id="email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            style={inputStyle}
+            autoComplete="username"
+          />
           {fieldErrors.email && <p style={errorStyle}>{fieldErrors.email}</p>}
         </div>
 
         <div style={{ marginBottom: '20px' }}>
           <label htmlFor="password" style={labelStyle}>Password</label>
-          <input id="password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} style={inputStyle} autoComplete="current-password" />
+          <input
+            id="password"
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            style={inputStyle}
+            autoComplete="current-password"
+          />
           {fieldErrors.password && <p style={errorStyle}>{fieldErrors.password}</p>}
         </div>
 
@@ -92,7 +123,11 @@ export default function Login() {
         >
           {submitting ? 'Signing in...' : 'Sign in'}
         </button>
+
+        <p style={{ margin: '16px 0 0', textAlign: 'center', color: '#64748b' }}>
+          No account? <Link to="/register" style={{ color: '#0ea5e9' }}>Create one</Link>
+        </p>
       </form>
     </div>
   );
-} 
+}
