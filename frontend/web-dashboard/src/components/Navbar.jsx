@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Bell, LogOut, Menu, Search } from 'lucide-react';
 import { ROLE_LABELS, clearSession, getUser } from '../services/authStore';
 import { getNotifications } from '../services/pharmacyApi';
+import ThemeSwitcher from './ThemeSwitcher';
 
 export default function Navbar({ onToggleMenu }) {
   const navigate = useNavigate();
@@ -60,6 +61,8 @@ export default function Navbar({ onToggleMenu }) {
       </div>
 
       <div className="topbar-actions">
+        <ThemeSwitcher />
+
         <Link
           to="/recommendations"
           className="topbar-pill"

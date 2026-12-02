@@ -1,12 +1,17 @@
 import { useState } from 'react';
 
-const SLICE_COLORS = ['#d8ef9f', '#9fe0d3', '#f5b7b9', '#c5caf8'];
+const SLICE_COLORS = [
+  'var(--pastel-lime)',
+  'var(--pastel-mint)',
+  'var(--pastel-coral)',
+  'var(--pastel-lavender)',
+];
 const BAR_COLORS = [
-  ['#f2cf9b', '#e7bc7d'],
-  ['#c5caf8', '#aeb5f3'],
-  ['#d8ef9f', '#c2e17e'],
-  ['#9fe0d3', '#84d1c2'],
-  ['#f5b7b9', '#ea9d9f'],
+  ['var(--pastel-amber)', 'rgba(242, 207, 155, 0.72)'],
+  ['var(--pastel-lavender)', 'rgba(197, 202, 248, 0.72)'],
+  ['var(--pastel-lime)', 'rgba(216, 239, 159, 0.72)'],
+  ['var(--pastel-mint)', 'rgba(159, 224, 211, 0.72)'],
+  ['var(--pastel-coral)', 'rgba(245, 183, 185, 0.72)'],
   ['#a8d5f7', '#89c3f0'],
 ];
 
@@ -37,7 +42,7 @@ export function DonutChart({ segments = [], centerLabel = 'Total', centerValue =
       <div style={{ display: 'flex', justifyContent: 'center', padding: '8px 0 14px' }}>
         <div style={{ position: 'relative', width: '170px', height: '170px' }}>
           <svg viewBox="0 0 150 150" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
-            <circle cx="75" cy="75" r={radius} fill="none" stroke="#eef4f3" strokeWidth="20" />
+            <circle cx="75" cy="75" r={radius} fill="none" stroke="var(--bg-soft)" strokeWidth="20" />
             {arcs.map((arc) => (
               <circle
                 key={arc.label}

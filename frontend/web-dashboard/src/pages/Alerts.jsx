@@ -27,7 +27,7 @@ export default function Alerts() {
             title="Low Stock Lines"
             value={summary?.lowStockCount ?? 0}
             subtitle="At or below min stock"
-            tone="#f5b7b9"
+            tone="var(--pastel-coral)"
             bars={[34, 42, 28, 22, 14]}
             icon={<AlertTriangle size={17} />}
           />
@@ -35,7 +35,7 @@ export default function Alerts() {
             title="Expiring in 30 Days"
             value={summary?.expiringCount ?? 0}
             subtitle="Prioritize sale or transfer"
-            tone="#f2cf9b"
+            tone="var(--pastel-amber)"
             bars={[20, 32, 40, 26, 18]}
             icon={<Clock size={17} />}
           />
@@ -43,7 +43,7 @@ export default function Alerts() {
             title="Expired Batches"
             value={summary?.expiredCount ?? 0}
             subtitle="Excluded from transfers"
-            tone="#c5caf8"
+            tone="var(--pastel-lavender)"
             bars={[14, 24, 34, 18, 12]}
             icon={<AlertTriangle size={17} />}
           />

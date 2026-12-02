@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getSetupStatus, login, register, setupAdmin } from '../services/authApi';
 import { setSession } from '../services/authStore';
+import ThemeSwitcher from '../components/ThemeSwitcher';
 
 export default function AuthPage() {
   const location = useLocation();
@@ -104,6 +105,7 @@ export default function AuthPage() {
 
   return (
     <div className="auth-backdrop">
+      <ThemeSwitcher />
       <div className={`auth-card ${isSignUp ? 'right-panel-active' : ''}`}>
         <div className="auth-form-container auth-sign-up-container">
           <form onSubmit={handleRegisterSubmit} noValidate className="auth-form">

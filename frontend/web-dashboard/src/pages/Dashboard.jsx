@@ -88,7 +88,7 @@ export default function Dashboard() {
                 title="Today's Sales"
                 value={`EGP ${stats.todaySalesEgp.toLocaleString()}`}
                 subtitle={`${stats.unitsSoldToday} units sold today`}
-                tone="#d8ef9f"
+                tone="var(--pastel-lime)"
                 bars={[18, 28, 42, 34, 22]}
                 icon={<TrendingUp size={17} />}
               />
@@ -96,7 +96,7 @@ export default function Dashboard() {
                 title="Available Stock"
                 value={`${stats.availableUnits} Units`}
                 subtitle={`${stats.trackedMedicines} Medicines`}
-                tone="#9fe0d3"
+                tone="var(--pastel-mint)"
                 bars={[24, 38, 46, 30, 18]}
                 icon={<Pill size={17} />}
               />
@@ -104,7 +104,7 @@ export default function Dashboard() {
                 title="Expiry Alerts"
                 value={stats.expiringSoonCount + stats.expiredBatchesCount}
                 subtitle={`${stats.expiringSoonCount} soon • ${stats.expiredBatchesCount} expired`}
-                tone="#f5b7b9"
+                tone="var(--pastel-coral)"
                 bars={[34, 44, 26, 20, 14]}
                 icon={<AlertTriangle size={17} />}
               />
@@ -112,7 +112,7 @@ export default function Dashboard() {
                 title="Pending Suggestions"
                 value={pendingRecs}
                 subtitle={`${stats.pendingTransfers + stats.pendingPurchases} open orders`}
-                tone="#c5caf8"
+                tone="var(--pastel-lavender)"
                 bars={[16, 30, 40, 36, 24]}
                 icon={<Bot size={17} />}
               />
