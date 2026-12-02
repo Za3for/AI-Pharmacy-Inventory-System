@@ -1,25 +1,48 @@
 import { useEffect, useState } from 'react';
-import { getReportsOverview } from '../services/pharmacyApi';
+import { getInventory } from '../services/inventoryApi';
+import { getAuditLogs, getSalesSummary } from '../services/pharmacyApi';
 import { AsyncState, Card, PageHeader } from '../components/ui';
 import { CapsuleBarChart, DonutChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
 
 export default function Reports() {
-  const [data, setData] = useState(null);
+  const [inventoryItems, setInventoryItems] = useState([]);
+  const [salesSummary, setSalesSummary] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditRestricted, setAuditRestricted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getReportsOverview()
-      .then(setData)
+    Promise.all([
+      getInventory(),
+      getSalesSummary(30),
+      getAuditLogs(30).catch((err) => {
+        if (err.status === 403) setAuditRestricted(true);
+        return [];
+      }),
+    ])
+      .then(([inv, sales, logs]) => {
+        setInventoryItems(inv.items || []);
+        setSalesSummary(sales || []);
+        setAuditLogs(logs || []);
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const totalUnits = (data?.branchStock || []).reduce((s, b) => s + b.units, 0);
-  const segments = (data?.branchStock || []).map((b) => ({
-    label: b.branchName.split(' ')[0],
-    value: b.units,
+  const branchTotals = inventoryItems.reduce((acc, item) => {
+    const label = (item.branchName || `Branch #${item.branchId}`).split(' ')[0];
+    acc[label] = (acc[label] || 0) + item.quantity;
+    return acc;
+  }, {});
+
+  const segments = Object.entries(branchTotals).map(([label, value]) => ({ label, value }));
+  const totalUnits = segments.reduce((s, b) => s + b.value, 0);
+
+  const chartItems = salesSummary.slice(0, 6).map((s) => ({
+    label: s.name.split(' ')[0],
+    units: s.totalUnitsSold,
   }));
 
   return (
@@ -34,8 +57,8 @@ export default function Reports() {
           </Card>
 
           <Card>
-            <h3 style={{ margin: '0 0 10px', fontSize: '16px', fontWeight: 700 }}>Monthly Sales Volume</h3>
-            <CapsuleBarChart items={data?.monthlyTrend || []} />
+            <h3 style={{ margin: '0 0 10px', fontSize: '16px', fontWeight: 700 }}>30-Day Sales Volume</h3>
+            <CapsuleBarChart items={chartItems} valueKey="units" labelKey="label" unitSuffix="sold" />
           </Card>
         </div>
 
@@ -47,16 +70,18 @@ export default function Reports() {
                 <thead>
                   <tr>
                     <th>Medicine</th>
+                    <th>Branch</th>
                     <th>Avg Demand</th>
-                    <th>Current Stock</th>
+                    <th>30d Sold</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data?.demandByMedicine?.map((m) => (
-                    <tr key={m.medicineId}>
+                  {salesSummary.map((m) => (
+                    <tr key={`${m.branchId}-${m.medicineId}`}>
                       <td style={{ fontWeight: 600 }}>{m.name}</td>
+                      <td>{m.branchName}</td>
                       <td>{m.dailyDemand} / day</td>
-                      <td>{m.currentStock} units</td>
+                      <td>{m.totalUnitsSold} units</td>
                     </tr>
                   ))}
                 </tbody>
@@ -66,28 +91,34 @@ export default function Reports() {
 
           <Card>
             <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>Activity Log</h3>
-            <div className="table-scroll">
-              <table className="clean-table">
-                <thead>
-                  <tr>
-                    <th>Event</th>
-                    <th>Actor</th>
-                    <th>Details</th>
-                    <th>Time</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data?.auditLogs?.map((log) => (
-                    <tr key={log.id}>
-                      <td style={{ fontWeight: 600, fontSize: '12px' }}>{log.action}</td>
-                      <td>{log.actor}</td>
-                      <td>{log.target}</td>
-                      <td style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{formatDateTime(log.timestamp)}</td>
+            {auditRestricted ? (
+              <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '13.5px' }}>
+                Audit logs are restricted to System Admin accounts.
+              </p>
+            ) : (
+              <div className="table-scroll">
+                <table className="clean-table">
+                  <thead>
+                    <tr>
+                      <th>Event</th>
+                      <th>Actor</th>
+                      <th>Target</th>
+                      <th>Time</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {auditLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td style={{ fontWeight: 600, fontSize: '12px' }}>{log.action}</td>
+                        <td>{log.actor}</td>
+                        <td>{log.target}</td>
+                        <td style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{formatDateTime(log.timestamp)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </Card>
         </div>
       </AsyncState>

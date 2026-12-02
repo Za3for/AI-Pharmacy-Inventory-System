@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, XCircle } from 'lucide-react';
-import { decideRecommendation, getRecommendations } from '../services/pharmacyApi';
+import { approveRecommendation, getRecommendations, rejectRecommendation } from '../services/pharmacyApi';
 import { canApprove, getUser } from '../services/authStore';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 
@@ -11,8 +11,7 @@ export default function Recommendations() {
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
 
-  const user = getUser();
-  const approver = canApprove(user);
+  const approver = canApprove(getUser());
 
   const load = () =>
     getRecommendations()
@@ -26,8 +25,13 @@ export default function Recommendations() {
 
   const handleDecision = async (id, action) => {
     setBusyId(id);
+    setError('');
     try {
-      await decideRecommendation(id, action, user?.name);
+      if (action === 'approve') {
+        await approveRecommendation(id);
+      } else {
+        await rejectRecommendation(id);
+      }
       await load();
     } catch (err) {
       setError(err.message);
@@ -36,6 +40,7 @@ export default function Recommendations() {
     }
   };
 
+  const isActionable = (status) => ['pending', 'needs_approval'].includes(status);
   const filtered = filter === 'all' ? items : items.filter((r) => r.status === filter);
 
   return (
@@ -44,7 +49,7 @@ export default function Recommendations() {
         title="Recommendations"
         action={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {['all', 'pending', 'approved', 'rejected'].map((status) => (
+            {['all', 'pending', 'executed', 'rejected'].map((status) => (
               <Button
                 key={status}
                 variant={filter === status ? 'primary' : 'secondary'}
@@ -60,7 +65,7 @@ export default function Recommendations() {
 
       {!approver && (
         <p style={{ margin: '0 0 14px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-          Read-only view: manager approval is required to execute suggestions.
+          Read-only view: manager or admin approval is required to execute suggestions.
         </p>
       )}
 
@@ -76,15 +81,17 @@ export default function Recommendations() {
                     <StatusBadge status={rec.status} />
                   </div>
                   <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
-                    {rec.suggestedQty} units from <strong style={{ color: 'var(--text-primary)' }}>{rec.fromBranchName}</strong> to{' '}
+                    {rec.suggestedQty} {rec.unit} from <strong style={{ color: 'var(--text-primary)' }}>{rec.fromBranchName}</strong> to{' '}
                     <strong style={{ color: 'var(--text-primary)' }}>{rec.toBranchName}</strong>
-                    {rec.batchNumber ? ` (Batch ${rec.batchNumber})` : ''}
                   </p>
                 </div>
 
                 <div style={{ textAlign: 'right', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-                  <div>Avg demand: {rec.avgDailyDemand}/day</div>
-                  <div>Cover: {rec.daysOfCover} days • {Math.round(rec.confidence * 100)}% match</div>
+                  <div>Avg demand: {rec.avgDailyDemand}/day • Snapshot: {rec.currentStockSnapshot}</div>
+                  <div>
+                    {rec.confidence !== null ? `${Math.round(rec.confidence)}% confidence • ` : ''}
+                    {rec.agentName}
+                  </div>
                 </div>
               </div>
 
@@ -99,15 +106,16 @@ export default function Recommendations() {
                   gap: '6px',
                   fontSize: '13px',
                   color: 'var(--text-secondary)',
-                  marginBottom: rec.status === 'pending' && approver ? '14px' : 0,
+                  marginBottom: isActionable(rec.status) && approver ? '14px' : 0,
                 }}
               >
-                <div><strong style={{ color: 'var(--text-primary)' }}>Stock check:</strong> {rec.agentNotes.monitoring}</div>
-                <div><strong style={{ color: 'var(--text-primary)' }}>Plan:</strong> {rec.agentNotes.decision}</div>
-                <div><strong style={{ color: 'var(--text-primary)' }}>Validation:</strong> {rec.agentNotes.validation}</div>
+                <div><strong style={{ color: 'var(--text-primary)' }}>Reason:</strong> {rec.reason}</div>
+                {rec.validationNotes && (
+                  <div><strong style={{ color: 'var(--text-primary)' }}>Validation:</strong> {rec.validationNotes}</div>
+                )}
               </div>
 
-              {rec.status === 'pending' && approver && (
+              {isActionable(rec.status) && approver && (
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
                   <Button
                     variant="danger"

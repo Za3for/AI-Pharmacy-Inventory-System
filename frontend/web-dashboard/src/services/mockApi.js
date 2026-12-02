@@ -1,297 +1,221 @@
-const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms));
+const delay = (ms = 220) => new Promise((r) => setTimeout(r, ms));
 
 const USERS = [
-  { id: 1, name: 'Salah', email: 'admin@test.com', password: '123456', role: 'branch_manager', branchId: 1 },
-  { id: 2, name: 'Mona Adel', email: 'staff@test.com', password: '123456', role: 'branch_employee', branchId: 1 },
-  { id: 3, name: 'Karim Nabil', email: 'central@test.com', password: '123456', role: 'central_management', branchId: null },
-  { id: 4, name: 'Omar Hassan', email: 'sysadmin@test.com', password: '123456', role: 'system_admin', branchId: null },
+  { user_id: 1, full_name: 'Salah', email: 'admin@test.com', password: '123456', role_id: 1, role_name: 'admin', branch_id: 1, account_status: 'active' },
+  { user_id: 2, full_name: 'Mona Adel', email: 'staff@test.com', password: '123456', role_id: 3, role_name: 'pharmacist', branch_id: 1, account_status: 'active' },
+  { user_id: 3, full_name: 'Karim Nabil', email: 'manager@test.com', password: '123456', role_id: 2, role_name: 'manager', branch_id: 2, account_status: 'active' },
 ];
 
 let branches = [
-  { id: 1, name: 'Nasr City Main', code: 'BR-01', city: 'Cairo', address: '14 Abbas El Akkad St', managerName: 'Salah', phone: '01012345671', status: 'active' },
-  { id: 2, name: 'Maadi Degla', code: 'BR-02', city: 'Cairo', address: '8 Road 233, Degla', managerName: 'Nourhan Tarek', phone: '01012345672', status: 'active' },
-  { id: 3, name: 'Zamalek Nile', code: 'BR-03', city: 'Cairo', address: '22 Brazil St, Zamalek', managerName: 'Youssef Samir', phone: '01012345673', status: 'active' },
+  { branch_id: 1, branch_name: 'Nasr City Main', branch_code: 'BR-01', address: '14 Abbas El Akkad St', phone: '01012345671', is_active: true, user_count: 2 },
+  { branch_id: 2, branch_name: 'Maadi Degla', branch_code: 'BR-02', address: '8 Road 233, Degla', phone: '01012345672', is_active: true, user_count: 1 },
+  { branch_id: 3, branch_name: 'Zamalek Nile', branch_code: 'BR-03', address: '22 Brazil St, Zamalek', phone: '01012345673', is_active: true, user_count: 1 },
+];
+
+const categories = [
+  { category_id: 1, category_name: 'Analgesics' },
+  { category_id: 2, category_name: 'Antibiotics' },
+  { category_id: 3, category_name: 'Cardiovascular' },
+  { category_id: 4, category_name: 'Diabetes' },
+  { category_id: 5, category_name: 'Gastrointestinal' },
+];
+
+const suppliers = [
+  { supplier_id: 1, supplier_name: 'Ibnsina Pharma', contact_person: 'Hany Samir', phone: '0122000111', email: 'orders@ibnsina.test' },
+  { supplier_id: 2, supplier_name: 'PharmaOverseas Egypt', contact_person: 'Salma Adel', phone: '0122000222', email: 'sales@pharmaoverseas.test' },
 ];
 
 let medicines = [
-  { id: 18, name: 'Panadol Extra', genericName: 'Paracetamol / Caffeine', category: 'Analgesics', unit: 'Box', minThreshold: 20, unitPrice: 48 },
-  { id: 21, name: 'Augmentin 1g', genericName: 'Amoxicillin / Clavulanate', category: 'Antibiotics', unit: 'Box', minThreshold: 15, unitPrice: 135 },
-  { id: 30, name: 'Brufen 400mg', genericName: 'Ibuprofen', category: 'Anti-inflammatory', unit: 'Box', minThreshold: 15, unitPrice: 52 },
-  { id: 42, name: 'Concor 5mg', genericName: 'Bisoprolol', category: 'Cardiovascular', unit: 'Box', minThreshold: 20, unitPrice: 74 },
-  { id: 55, name: 'Insulin Lantus', genericName: 'Insulin Glargine', category: 'Diabetes', unit: 'Pen', minThreshold: 10, unitPrice: 410 },
-  { id: 63, name: 'Antinal 200mg', genericName: 'Nifuroxazide', category: 'Gastrointestinal', unit: 'Box', minThreshold: 18, unitPrice: 36 },
-  { id: 71, name: 'Zyrtec 10mg', genericName: 'Cetirizine', category: 'Antihistamine', unit: 'Box', minThreshold: 15, unitPrice: 44 },
-  { id: 84, name: 'Nexium 40mg', genericName: 'Esomeprazole', category: 'Gastrointestinal', unit: 'Box', minThreshold: 12, unitPrice: 195 },
+  { medicine_id: 18, category_id: 1, category_name: 'Analgesics', medicine_name: 'Panadol Extra', generic_name: 'Paracetamol / Caffeine', unit: 'Box', minimum_stock: 20, is_controlled: false, is_active: true },
+  { medicine_id: 21, category_id: 2, category_name: 'Antibiotics', medicine_name: 'Augmentin 1g', generic_name: 'Amoxicillin / Clavulanate', unit: 'Box', minimum_stock: 15, is_controlled: false, is_active: true },
+  { medicine_id: 30, category_id: 1, category_name: 'Analgesics', medicine_name: 'Brufen 400mg', generic_name: 'Ibuprofen', unit: 'Box', minimum_stock: 15, is_controlled: false, is_active: true },
+  { medicine_id: 42, category_id: 3, category_name: 'Cardiovascular', medicine_name: 'Concor 5mg', generic_name: 'Bisoprolol', unit: 'Box', minimum_stock: 20, is_controlled: false, is_active: true },
+  { medicine_id: 55, category_id: 4, category_name: 'Diabetes', medicine_name: 'Insulin Lantus', generic_name: 'Insulin Glargine', unit: 'Pen', minimum_stock: 10, is_controlled: false, is_active: true },
+  { medicine_id: 63, category_id: 5, category_name: 'Gastrointestinal', medicine_name: 'Antinal 200mg', generic_name: 'Nifuroxazide', unit: 'Box', minimum_stock: 18, is_controlled: false, is_active: true },
+  { medicine_id: 71, category_id: 1, category_name: 'Analgesics', medicine_name: 'Zyrtec 10mg', generic_name: 'Cetirizine', unit: 'Box', minimum_stock: 15, is_controlled: false, is_active: true },
+  { medicine_id: 84, category_id: 5, category_name: 'Gastrointestinal', medicine_name: 'Nexium 40mg', generic_name: 'Esomeprazole', unit: 'Box', minimum_stock: 12, is_controlled: false, is_active: true },
 ];
 
 let inventory = [
-  { branchId: 1, medicineId: 18, medicineName: 'Panadol Extra', batchNumber: 'P-2027-04', expiryDate: '2027-04-30', quantity: 42, avgDailyDemand: 4.5 },
-  { branchId: 1, medicineId: 21, medicineName: 'Augmentin 1g', batchNumber: 'A-2026-12', expiryDate: '2026-12-20', quantity: 5, avgDailyDemand: 3.2 },
-  { branchId: 1, medicineId: 42, medicineName: 'Concor 5mg', batchNumber: 'C-2027-08', expiryDate: '2027-08-15', quantity: 28, avgDailyDemand: 2.0 },
-  { branchId: 1, medicineId: 55, medicineName: 'Insulin Lantus', batchNumber: 'I-2026-11', expiryDate: '2026-11-25', quantity: 4, avgDailyDemand: 1.5 },
-  { branchId: 2, medicineId: 18, medicineName: 'Panadol Extra', batchNumber: 'P-2027-06', expiryDate: '2027-06-15', quantity: 120, avgDailyDemand: 3.0 },
-  { branchId: 2, medicineId: 21, medicineName: 'Augmentin 1g', batchNumber: 'A-2027-05', expiryDate: '2027-05-10', quantity: 64, avgDailyDemand: 1.8 },
-  { branchId: 2, medicineId: 30, medicineName: 'Brufen 400mg', batchNumber: 'B-2026-12', expiryDate: '2026-12-10', quantity: 3, avgDailyDemand: 2.4 },
-  { branchId: 2, medicineId: 63, medicineName: 'Antinal 200mg', batchNumber: 'N-2027-09', expiryDate: '2027-09-01', quantity: 52, avgDailyDemand: 2.1 },
-  { branchId: 3, medicineId: 30, medicineName: 'Brufen 400mg', batchNumber: 'B-2027-07', expiryDate: '2027-07-22', quantity: 78, avgDailyDemand: 2.0 },
-  { branchId: 3, medicineId: 71, medicineName: 'Zyrtec 10mg', batchNumber: 'Z-2026-12', expiryDate: '2026-12-28', quantity: 9, avgDailyDemand: 2.8 },
-  { branchId: 3, medicineId: 84, medicineName: 'Nexium 40mg', batchNumber: 'X-2027-10', expiryDate: '2027-10-12', quantity: 34, avgDailyDemand: 1.9 },
+  { inventory_id: 1, branch_id: 1, batch_id: 1001, medicine_id: 18, batch_number: 'P-2027-04', expiry_date: '2027-04-30', quantity: 42, reserved_quantity: 0, selling_price: 48 },
+  { inventory_id: 2, branch_id: 1, batch_id: 1002, medicine_id: 21, batch_number: 'A-2026-12', expiry_date: '2026-12-20', quantity: 5, reserved_quantity: 0, selling_price: 135 },
+  { inventory_id: 3, branch_id: 1, batch_id: 1003, medicine_id: 42, batch_number: 'C-2027-08', expiry_date: '2027-08-15', quantity: 28, reserved_quantity: 0, selling_price: 74 },
+  { inventory_id: 4, branch_id: 1, batch_id: 1004, medicine_id: 55, batch_number: 'I-2026-11', expiry_date: '2026-11-25', quantity: 4, reserved_quantity: 0, selling_price: 410 },
+  { inventory_id: 5, branch_id: 2, batch_id: 1005, medicine_id: 18, batch_number: 'P-2027-06', expiry_date: '2027-06-15', quantity: 120, reserved_quantity: 0, selling_price: 48 },
+  { inventory_id: 6, branch_id: 2, batch_id: 1006, medicine_id: 21, batch_number: 'A-2027-05', expiry_date: '2027-05-10', quantity: 64, reserved_quantity: 18, selling_price: 135 },
+  { inventory_id: 7, branch_id: 2, batch_id: 1007, medicine_id: 30, batch_number: 'B-2026-12', expiry_date: '2026-12-10', quantity: 3, reserved_quantity: 0, selling_price: 52 },
+  { inventory_id: 8, branch_id: 2, batch_id: 1008, medicine_id: 63, batch_number: 'N-2027-09', expiry_date: '2027-09-01', quantity: 52, reserved_quantity: 0, selling_price: 36 },
+  { inventory_id: 9, branch_id: 3, batch_id: 1009, medicine_id: 30, batch_number: 'B-2027-07', expiry_date: '2027-07-22', quantity: 78, reserved_quantity: 0, selling_price: 52 },
+  { inventory_id: 10, branch_id: 3, batch_id: 1010, medicine_id: 71, batch_number: 'Z-2026-12', expiry_date: '2026-12-28', quantity: 9, reserved_quantity: 0, selling_price: 44 },
+  { inventory_id: 11, branch_id: 3, batch_id: 1011, medicine_id: 84, batch_number: 'X-2027-10', expiry_date: '2027-10-12', quantity: 34, reserved_quantity: 0, selling_price: 195 },
 ];
 
 let transfers = [
   {
-    id: 101,
-    medicineId: 18,
-    medicineName: 'Panadol Extra',
-    batchNumber: 'P-2027-06',
-    fromBranchId: 2,
-    fromBranchName: 'Maadi Degla',
-    toBranchId: 1,
-    toBranchName: 'Nasr City Main',
-    quantity: 25,
+    transfer_id: 101,
+    source_branch_id: 2,
+    source_branch_name: 'Maadi Degla',
+    destination_branch_id: 1,
+    destination_branch_name: 'Nasr City Main',
+    requested_by_name: 'Salah',
     status: 'completed',
-    requestedBy: 'Salah',
-    createdAt: '2026-11-30T10:15:00Z',
-    notes: 'Rebalancing surplus stock before weekend rush.',
+    notes: 'Rebalancing surplus Panadol stock.',
+    requested_at: '2026-11-30T10:15:00Z',
+    items: [{ batch_id: 1005, batch_number: 'P-2027-06', medicine_name: 'Panadol Extra', quantity: 25 }],
   },
   {
-    id: 102,
-    medicineId: 21,
-    medicineName: 'Augmentin 1g',
-    batchNumber: 'A-2027-05',
-    fromBranchId: 2,
-    fromBranchName: 'Maadi Degla',
-    toBranchId: 1,
-    toBranchName: 'Nasr City Main',
-    quantity: 18,
+    transfer_id: 102,
+    source_branch_id: 2,
+    source_branch_name: 'Maadi Degla',
+    destination_branch_id: 1,
+    destination_branch_name: 'Nasr City Main',
+    requested_by_name: 'Mona Adel',
     status: 'pending',
-    requestedBy: 'Mona Adel',
-    createdAt: '2026-12-01T14:30:00Z',
     notes: 'Nasr City running low on Augmentin 1g.',
+    requested_at: '2026-12-01T14:30:00Z',
+    items: [{ batch_id: 1006, batch_number: 'A-2027-05', medicine_name: 'Augmentin 1g', quantity: 18 }],
   },
 ];
 
 let purchases = [
   {
-    id: 201,
-    medicineId: 55,
-    medicineName: 'Insulin Lantus',
-    branchId: 1,
-    branchName: 'Nasr City Main',
-    supplier: 'PharmaOverseas Egypt',
-    quantity: 20,
-    estimatedCostEgp: 8200,
+    purchase_id: 201,
+    branch_id: 1,
+    branch_name: 'Nasr City Main',
+    supplier_id: 2,
+    supplier_name: 'PharmaOverseas Egypt',
+    requested_by_name: 'Salah',
     status: 'pending',
-    requestedBy: 'Salah',
-    createdAt: '2026-12-01T16:00:00Z',
+    total_amount: 8200,
     notes: 'Cold-chain replenishment; current batch expired.',
+    created_at: '2026-12-01T16:00:00Z',
+    items: [{ medicine_id: 55, medicine_name: 'Insulin Lantus', quantity: 20, unit_cost: 410 }],
   },
   {
-    id: 202,
-    medicineId: 71,
-    medicineName: 'Zyrtec 10mg',
-    branchId: 3,
-    branchName: 'Zamalek Nile',
-    supplier: 'Ibnsina Pharma',
-    quantity: 30,
-    estimatedCostEgp: 1320,
+    purchase_id: 202,
+    branch_id: 3,
+    branch_name: 'Zamalek Nile',
+    supplier_id: 1,
+    supplier_name: 'Ibnsina Pharma',
+    requested_by_name: 'Karim Nabil',
     status: 'approved',
-    requestedBy: 'Youssef Samir',
-    createdAt: '2026-11-29T09:40:00Z',
+    total_amount: 1320,
     notes: 'Seasonal allergy demand surge.',
+    created_at: '2026-11-29T09:40:00Z',
+    items: [{ medicine_id: 71, medicine_name: 'Zyrtec 10mg', quantity: 30, unit_cost: 44 }],
   },
 ];
 
 let recommendations = [
   {
-    id: 301,
-    type: 'transfer',
-    medicineId: 21,
-    medicineName: 'Augmentin 1g',
-    batchNumber: 'A-2027-05',
-    fromBranchId: 2,
-    fromBranchName: 'Maadi Degla',
-    toBranchId: 1,
-    toBranchName: 'Nasr City Main',
-    suggestedQty: 20,
-    avgDailyDemand: 3.2,
-    daysOfCover: 1.6,
-    confidence: 0.94,
+    recommendation_id: 301,
+    recommendation_type: 'transfer',
+    target_branch_id: 1,
+    target_branch_name: 'Nasr City Main',
+    source_branch_id: 2,
+    source_branch_name: 'Maadi Degla',
+    medicine_id: 21,
+    medicine_name: 'Augmentin 1g',
+    unit: 'Box',
+    recommended_quantity: 20,
+    estimated_daily_demand: 3.2,
+    current_stock_snapshot: 5,
+    confidence_score: 94,
+    reason: 'Nasr City has 5 boxes left (min 15) and Maadi holds 64 boxes with valid expiry.',
+    validation_notes: 'Batch A-2027-05 valid until May 2027; passes branch reserve rules.',
+    agent_name: 'Agent 3 - Validation',
     status: 'pending',
-    createdAt: '2026-12-02T00:30:00Z',
-    agentNotes: {
-      monitoring: 'Nasr City has 5 boxes left (min is 15), and batch A-2026-12 expires in 18 days.',
-      decision: 'Maadi has 64 boxes in stock and can transfer 20 boxes safely.',
-      validation: 'Batch A-2027-05 expires in May 2027 and passes branch reserve check.',
-    },
+    created_at: '2026-12-02T00:30:00Z',
   },
   {
-    id: 302,
-    type: 'transfer',
-    medicineId: 30,
-    medicineName: 'Brufen 400mg',
-    batchNumber: 'B-2027-07',
-    fromBranchId: 3,
-    fromBranchName: 'Zamalek Nile',
-    toBranchId: 2,
-    toBranchName: 'Maadi Degla',
-    suggestedQty: 24,
-    avgDailyDemand: 2.4,
-    daysOfCover: 1.2,
-    confidence: 0.91,
+    recommendation_id: 302,
+    recommendation_type: 'transfer',
+    target_branch_id: 2,
+    target_branch_name: 'Maadi Degla',
+    source_branch_id: 3,
+    source_branch_name: 'Zamalek Nile',
+    medicine_id: 30,
+    medicine_name: 'Brufen 400mg',
+    unit: 'Box',
+    recommended_quantity: 24,
+    estimated_daily_demand: 2.4,
+    current_stock_snapshot: 3,
+    confidence_score: 91,
+    reason: 'Maadi is down to 3 boxes with batch B-2026-12 expiring soon; Zamalek has 78 boxes.',
+    validation_notes: 'Zamalek batch B-2027-07 valid until July 2027.',
+    agent_name: 'Agent 3 - Validation',
     status: 'pending',
-    createdAt: '2026-12-02T00:45:00Z',
-    agentNotes: {
-      monitoring: 'Maadi is down to 3 boxes, with batch B-2026-12 expiring in 8 days.',
-      decision: 'Zamalek holds 78 boxes and can cover a 24-box transfer.',
-      validation: 'Zamalek batch B-2027-07 is valid until July 2027.',
-    },
+    created_at: '2026-12-02T00:45:00Z',
   },
   {
-    id: 303,
-    type: 'purchase',
-    medicineId: 55,
-    medicineName: 'Insulin Lantus',
-    batchNumber: null,
-    fromBranchId: null,
-    fromBranchName: 'External Supplier',
-    toBranchId: 1,
-    toBranchName: 'Nasr City Main',
-    suggestedQty: 25,
-    avgDailyDemand: 1.5,
-    daysOfCover: 0,
-    confidence: 0.97,
+    recommendation_id: 303,
+    recommendation_type: 'purchase',
+    target_branch_id: 1,
+    target_branch_name: 'Nasr City Main',
+    source_branch_id: null,
+    source_branch_name: null,
+    medicine_id: 55,
+    medicine_name: 'Insulin Lantus',
+    unit: 'Pen',
+    recommended_quantity: 25,
+    estimated_daily_demand: 1.5,
+    current_stock_snapshot: 0,
+    confidence_score: 97,
+    reason: 'Batch I-2026-11 (4 pens) at Nasr City is expired and no other branch holds surplus.',
+    validation_notes: 'Verified zero transferable stock across branches; supplier order recommended.',
+    agent_name: 'Agent 3 - Validation',
     status: 'pending',
-    createdAt: '2026-12-02T01:10:00Z',
-    agentNotes: {
-      monitoring: 'Batch I-2026-11 (4 pens) at Nasr City is expired, so usable stock is 0.',
-      decision: 'No other branch has surplus pens; recommend ordering 25 pens.',
-      validation: 'Verified zero transferable stock across connected branches.',
-    },
+    created_at: '2026-12-02T01:10:00Z',
   },
+];
+
+let notifications = [
+  { notification_id: 1, title: 'Low Stock Alert', message: 'Augmentin 1g at Nasr City Main dropped to 5 boxes.', is_read: false, created_at: '2026-12-02T01:05:00Z' },
+  { notification_id: 2, title: 'New AI Recommendation', message: 'Transfer 20 boxes of Augmentin 1g from Maadi Degla.', is_read: false, created_at: '2026-12-02T01:10:00Z' },
 ];
 
 let auditLogs = [
-  { id: 1, action: 'TRANSFER_COMPLETED', actor: 'Salah', target: 'Panadol Extra (25 units: Maadi -> Nasr City)', timestamp: '2026-11-30T11:00:00Z' },
-  { id: 2, action: 'PURCHASE_APPROVED', actor: 'Karim Nabil', target: 'Zyrtec 10mg (30 units for Zamalek Nile)', timestamp: '2026-11-29T12:20:00Z' },
-  { id: 3, action: 'AI_ALERT_RAISED', actor: 'Agent 1 (Monitoring)', target: 'Expired batch I-2026-11 detected at Nasr City Main', timestamp: '2026-12-02T01:05:00Z' },
+  { log_id: 1, user_name: 'Salah', action: 'TRANSFER_COMPLETED', entity_type: 'transfer', entity_id: 101, created_at: '2026-11-30T11:00:00Z' },
+  { log_id: 2, user_name: 'Karim Nabil', action: 'PURCHASE_APPROVED', entity_type: 'purchase', entity_id: 202, created_at: '2026-11-29T12:20:00Z' },
+  { log_id: 3, user_name: 'System', action: 'RECOMMENDATION_SUBMITTED', entity_type: 'ai_recommendation', entity_id: 303, created_at: '2026-12-02T01:10:00Z' },
 ];
 
-let nextId = 400;
+let nextId = 500;
 
-const branchNameOf = (id) => branches.find((b) => b.id === Number(id))?.name || `Branch #${id}`;
+const branchNameOf = (id) => branches.find((b) => b.branch_id === Number(id))?.branch_name || `Branch #${id}`;
+const medicineOf = (id) => medicines.find((m) => m.medicine_id === Number(id));
 
 function daysUntil(dateString) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const target = new Date(dateString);
-  return Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+  return Math.ceil((new Date(dateString) - today) / (1000 * 60 * 60 * 24));
 }
 
-function enrichInventoryItem(item) {
-  const med = medicines.find((m) => m.id === item.medicineId);
+function enrichInv(i) {
+  const med = medicineOf(i.medicine_id);
+  const days = daysUntil(i.expiry_date);
   return {
-    ...item,
-    branchName: branchNameOf(item.branchId),
-    minThreshold: med?.minThreshold ?? 10,
-    unitPrice: med?.unitPrice ?? 50,
-    daysToExpiry: daysUntil(item.expiryDate),
+    ...i,
+    branch_name: branchNameOf(i.branch_id),
+    medicine_name: med?.medicine_name || 'Medicine',
+    generic_name: med?.generic_name || '',
+    unit: med?.unit || 'Box',
+    minimum_stock: med?.minimum_stock ?? 10,
+    available_quantity: Math.max(0, i.quantity - (i.reserved_quantity || 0)),
+    is_expired: days <= 0,
+    days_until_expiry: days,
   };
 }
 
-function adjustInventory(branchId, medicineId, medicineName, batchNumber, delta) {
-  const existing = inventory.find(
-    (i) => i.branchId === Number(branchId) && i.medicineId === Number(medicineId) && (!batchNumber || i.batchNumber === batchNumber)
-  );
-  if (existing) {
-    existing.quantity = Math.max(0, existing.quantity + delta);
-    return;
-  }
-  if (delta > 0) {
-    inventory.push({
-      branchId: Number(branchId),
-      medicineId: Number(medicineId),
-      medicineName,
-      batchNumber: batchNumber || `NEW-${new Date().getFullYear()}`,
-      expiryDate: '2027-11-30',
-      quantity: delta,
-      avgDailyDemand: 2.0,
-    });
-  }
-}
-
-function buildAlerts() {
-  const enriched = inventory.map(enrichInventoryItem);
-  const lowStock = enriched.filter((i) => i.quantity < i.minThreshold);
-  const expiringBatches = enriched
-    .filter((i) => i.daysToExpiry <= 30)
-    .sort((a, b) => a.daysToExpiry - b.daysToExpiry);
-
-  return {
-    lowStock,
-    expiringBatches,
-    summary: {
-      lowStockCount: lowStock.length,
-      expiringCount: expiringBatches.filter((i) => i.daysToExpiry >= 0).length,
-      expiredCount: expiringBatches.filter((i) => i.daysToExpiry < 0).length,
-    },
-  };
-}
-
-function answerChatbot(question) {
-  const q = (question || '').toLowerCase();
-  const alerts = buildAlerts();
-
-  if (q.includes('low') || q.includes('shortage') || q.includes('نواقص') || q.includes('ناقص')) {
-    const list = alerts.lowStock.map((i) => `${i.medicineName} (${i.branchName}: ${i.quantity} left, min ${i.minThreshold})`).join('; ');
-    return {
-      reply: `There are ${alerts.lowStock.length} low-stock items right now: ${list || 'None'}.`,
-      sources: ['inventory', 'alerts'],
-    };
-  }
-
-  if (q.includes('expir') || q.includes('صلاحية') || q.includes('منتهي')) {
-    const list = alerts.expiringBatches.map((i) => `${i.medicineName} [${i.batchNumber}] at ${i.branchName}: ${i.daysToExpiry < 0 ? 'Expired' : `${i.daysToExpiry} days left`}`).join('; ');
-    return {
-      reply: `Found ${alerts.expiringBatches.length} batches expiring within 30 days or already expired: ${list || 'None'}.`,
-      sources: ['inventory', 'batches'],
-    };
-  }
-
-  if (q.includes('recommend') || q.includes('ai') || q.includes('توصي')) {
-    const pending = recommendations.filter((r) => r.status === 'pending');
-    const list = pending.map((r) => `${r.medicineName}: ${r.type} ${r.suggestedQty} units to ${r.toBranchName}`).join('; ');
-    return {
-      reply: `You have ${pending.length} pending recommendations waiting for review: ${list || 'None'}.`,
-      sources: ['recommendations'],
-    };
-  }
-
-  if (q.includes('branch') || q.includes('فرع') || q.includes('فروع')) {
-    const summary = branches.map((b) => {
-      const units = inventory.filter((i) => i.branchId === b.id).reduce((s, i) => s + i.quantity, 0);
-      return `${b.name} (${b.code}): ${units} units`;
-    }).join(' | ');
-    return {
-      reply: `Branch stock summary: ${summary}.`,
-      sources: ['branches', 'inventory'],
-    };
-  }
-
-  const matchedMed = medicines.find((m) => q.includes(m.name.toLowerCase().split(' ')[0]));
-  if (matchedMed) {
-    const lines = inventory.filter((i) => i.medicineId === matchedMed.id);
-    const details = lines.map((l) => `${branchNameOf(l.branchId)}: ${l.quantity} units (batch ${l.batchNumber}, exp ${l.expiryDate})`).join('; ');
-    return {
-      reply: `${matchedMed.name} (${matchedMed.genericName}) — ${details || 'No stock found across branches.'}`,
-      sources: ['medicines', 'inventory'],
-    };
-  }
-
-  return {
-    reply: `You can ask about low stock (${alerts.lowStock.length} active), expiring batches (${alerts.expiringBatches.length}), branches (${branches.length}), specific medicines like Panadol or Insulin, or pending recommendations (${recommendations.filter((r) => r.status === 'pending').length}).`,
-    sources: ['system'],
-  };
+function addLog(action, entityType, entityId, userName = 'Salah') {
+  auditLogs.unshift({
+    log_id: ++nextId,
+    user_name: userName,
+    action,
+    entity_type: entityType,
+    entity_id: entityId,
+    created_at: new Date().toISOString(),
+  });
 }
 
 export async function mockRequest(path, options = {}) {
@@ -301,13 +225,14 @@ export async function mockRequest(path, options = {}) {
   const method = options.method || 'GET';
   const body = options.body ? JSON.parse(options.body) : {};
 
+  if (route === '/auth/setup-status' && method === 'GET') {
+    return { initialized: true, setup_required: false };
+  }
+
   if (route === '/auth/login' && method === 'POST') {
     const found = USERS.find((u) => u.email === body.email && u.password === body.password);
     if (found) {
-      return {
-        accessToken: `mock-token-${found.id}`,
-        user: { id: found.id, name: found.name, email: found.email, role: found.role, branchId: found.branchId },
-      };
+      return { token: `mock-token-${found.user_id}`, user: found };
     }
     const err = new Error('Invalid email or password');
     err.status = 401;
@@ -323,286 +248,250 @@ export async function mockRequest(path, options = {}) {
     return { message: 'Account created' };
   }
 
-  if (route === '/dashboard/summary' && method === 'GET') {
-    const alerts = buildAlerts();
-    const totalUnits = inventory.reduce((sum, i) => sum + i.quantity, 0);
-    return {
-      kpis: {
-        totalMedicines: medicines.length,
-        totalUnits,
-        lowStockAlerts: alerts.summary.lowStockCount,
-        expiringSoon: alerts.summary.expiringCount + alerts.summary.expiredCount,
-        pendingRecommendations: recommendations.filter((r) => r.status === 'pending').length,
-        pendingOperations:
-          transfers.filter((t) => t.status === 'pending').length +
-          purchases.filter((p) => p.status === 'pending').length,
-        activeBranches: branches.length,
-        todaySalesEgp: 12840,
-      },
-      recentAlerts: [...alerts.lowStock.slice(0, 4)],
-      recentAudit: auditLogs.slice(0, 5),
-    };
-  }
-
-  if (route === '/inventory' && method === 'GET') {
-    const branchId = params.get('branchId');
-    const items = (branchId
-      ? inventory.filter((i) => String(i.branchId) === branchId)
-      : inventory
-    ).map(enrichInventoryItem);
-    return { items, pagination: { page: 1, limit: 50, total: items.length } };
-  }
-
   if (route === '/branches' && method === 'GET') {
-    const items = branches.map((b) => {
-      const branchInv = inventory.filter((i) => i.branchId === b.id).map(enrichInventoryItem);
+    return branches.map((b) => {
+      const rows = inventory.filter((i) => i.branch_id === b.branch_id).map(enrichInv);
       return {
         ...b,
-        totalUnits: branchInv.reduce((s, i) => s + i.quantity, 0),
-        medicineLines: branchInv.length,
-        lowStockCount: branchInv.filter((i) => i.quantity < i.minThreshold).length,
+        total_units: rows.reduce((s, r) => s + r.quantity, 0),
+        medicine_lines: rows.length,
+        low_stock_count: rows.filter((r) => r.available_quantity <= r.minimum_stock).length,
       };
     });
-    return { items };
   }
 
   if (route === '/branches' && method === 'POST') {
     const created = {
-      id: ++nextId,
-      name: body.name,
-      code: body.code || `BR-0${branches.length + 1}`,
-      city: body.city || 'Cairo',
+      branch_id: ++nextId,
+      branch_name: body.branch_name,
+      branch_code: body.branch_code || `BR-0${branches.length + 1}`,
       address: body.address || '',
-      managerName: body.managerName || 'Unassigned',
       phone: body.phone || '',
-      status: 'active',
+      is_active: true,
+      user_count: 0,
     };
     branches = [...branches, created];
-    auditLogs.unshift({ id: ++nextId, action: 'BRANCH_CREATED', actor: 'System', target: `${created.name} (${created.code})`, timestamp: new Date().toISOString() });
+    addLog('BRANCH_CREATED', 'branch', created.branch_id);
     return created;
   }
 
-  if (route === '/medicines' && method === 'GET') {
-    const search = (params.get('search') || '').trim().toLowerCase();
-    const category = params.get('category') || '';
-    const page = Math.max(1, Number(params.get('page') || 1));
-    const limit = Math.max(1, Number(params.get('limit') || 5));
-
-    const enriched = medicines.map((m) => {
-      const lines = inventory.filter((i) => i.medicineId === m.id);
-      return {
-        ...m,
-        totalStock: lines.reduce((s, i) => s + i.quantity, 0),
-        branchCount: new Set(lines.map((l) => l.branchId)).size,
-      };
-    });
-
-    const filtered = enriched.filter((m) => {
-      const matchesSearch = !search || m.name.toLowerCase().includes(search) || m.genericName.toLowerCase().includes(search);
-      const matchesCat = !category || m.category === category;
-      return matchesSearch && matchesCat;
-    });
-
-    const start = (page - 1) * limit;
-    return {
-      items: filtered.slice(start, start + limit),
-      categories: [...new Set(medicines.map((m) => m.category))],
-      pagination: { page, limit, total: filtered.length, totalPages: Math.max(1, Math.ceil(filtered.length / limit)) },
-    };
+  if (route === '/products/categories' && method === 'GET') {
+    return categories;
   }
 
-  if (route === '/medicines' && method === 'POST') {
+  if (route === '/products/medicines' && method === 'GET') {
+    const search = (params.get('search') || '').trim().toLowerCase();
+    const catId = params.get('category_id');
+    return medicines.filter((m) => {
+      const matchSearch = !search || m.medicine_name.toLowerCase().includes(search) || (m.generic_name || '').toLowerCase().includes(search);
+      const matchCat = !catId || String(m.category_id) === String(catId);
+      return matchSearch && matchCat;
+    });
+  }
+
+  if (route === '/products/medicines' && method === 'POST') {
+    const cat = categories.find((c) => c.category_id === Number(body.category_id));
     const created = {
-      id: ++nextId,
-      name: body.name,
-      genericName: body.genericName || 'Generic',
-      category: body.category || 'General',
+      medicine_id: ++nextId,
+      category_id: cat?.category_id || 1,
+      category_name: cat?.category_name || 'General',
+      medicine_name: body.medicine_name,
+      generic_name: body.generic_name || '-',
       unit: body.unit || 'Box',
-      minThreshold: Number(body.minThreshold || 10),
-      unitPrice: Number(body.unitPrice || 50),
+      minimum_stock: Number(body.minimum_stock || 10),
+      is_controlled: false,
+      is_active: true,
     };
     medicines = [...medicines, created];
+    addLog('MEDICINE_CREATED', 'medicine', created.medicine_id);
     return created;
   }
 
-  if (route === '/alerts' && method === 'GET') {
-    return buildAlerts();
+  if (route === '/suppliers' && method === 'GET') {
+    return suppliers;
+  }
+
+  if (route === '/inventory' && method === 'GET') {
+    const branchId = params.get('branch_id');
+    return inventory
+      .filter((i) => !branchId || String(i.branch_id) === String(branchId))
+      .map(enrichInv);
+  }
+
+  if (route === '/reports/dashboard' && method === 'GET') {
+    const enriched = inventory.map(enrichInv);
+    return {
+      tracked_medicines: medicines.length,
+      total_units: enriched.reduce((s, i) => s + i.quantity, 0),
+      available_units: enriched.reduce((s, i) => s + i.available_quantity, 0),
+      expired_batches_count: enriched.filter((i) => i.quantity > 0 && i.is_expired).length,
+      expiring_soon_batches_count: enriched.filter((i) => i.quantity > 0 && !i.is_expired && i.days_until_expiry <= 30).length,
+      pending_users: 0,
+      pending_purchases: purchases.filter((p) => p.status === 'pending').length,
+      pending_transfers: transfers.filter((t) => t.status === 'pending').length,
+      units_sold_today: 64,
+      revenue_today: 12840,
+    };
+  }
+
+  if (route === '/reports/low-stock' && method === 'GET') {
+    return inventory
+      .map(enrichInv)
+      .filter((i) => !i.is_expired && i.available_quantity <= i.minimum_stock);
+  }
+
+  if (route === '/reports/expiring-batches' && method === 'GET') {
+    return inventory
+      .map(enrichInv)
+      .filter((i) => i.quantity > 0 && i.days_until_expiry <= 30)
+      .sort((a, b) => a.days_until_expiry - b.days_until_expiry);
+  }
+
+  if (route === '/reports/sales-summary' && method === 'GET') {
+    return [
+      { branch_id: 1, branch_name: 'Nasr City Main', medicine_id: 18, medicine_name: 'Panadol Extra', total_units_sold: 135, avg_daily_demand: 4.5, total_revenue: 6480 },
+      { branch_id: 1, branch_name: 'Nasr City Main', medicine_id: 21, medicine_name: 'Augmentin 1g', total_units_sold: 96, avg_daily_demand: 3.2, total_revenue: 12960 },
+      { branch_id: 3, branch_name: 'Zamalek Nile', medicine_id: 71, medicine_name: 'Zyrtec 10mg', total_units_sold: 84, avg_daily_demand: 2.8, total_revenue: 3696 },
+      { branch_id: 2, branch_name: 'Maadi Degla', medicine_id: 30, medicine_name: 'Brufen 400mg', total_units_sold: 72, avg_daily_demand: 2.4, total_revenue: 3744 },
+      { branch_id: 2, branch_name: 'Maadi Degla', medicine_id: 63, medicine_name: 'Antinal 200mg', total_units_sold: 63, avg_daily_demand: 2.1, total_revenue: 2268 },
+    ];
+  }
+
+  if (route === '/reports/audit-logs' && method === 'GET') {
+    return auditLogs;
   }
 
   if (route === '/transfers' && method === 'GET') {
-    return { items: transfers };
+    return transfers;
+  }
+
+  const trDetailMatch = route.match(/^\/transfers\/(\d+)$/);
+  if (trDetailMatch && method === 'GET') {
+    return transfers.find((t) => t.transfer_id === Number(trDetailMatch[1]));
   }
 
   if (route === '/transfers' && method === 'POST') {
-    const med = medicines.find((m) => m.id === Number(body.medicineId));
+    const item = body.items?.[0] || {};
+    const invRow = inventory.find((i) => i.batch_id === Number(item.batch_id) && i.branch_id === Number(body.source_branch_id));
+    const med = invRow ? medicineOf(invRow.medicine_id) : medicines[0];
     const created = {
-      id: ++nextId,
-      medicineId: Number(body.medicineId),
-      medicineName: med?.name || 'Medicine',
-      batchNumber: body.batchNumber || 'AUTO-BATCH',
-      fromBranchId: Number(body.fromBranchId),
-      fromBranchName: branchNameOf(body.fromBranchId),
-      toBranchId: Number(body.toBranchId),
-      toBranchName: branchNameOf(body.toBranchId),
-      quantity: Number(body.quantity),
+      transfer_id: ++nextId,
+      source_branch_id: Number(body.source_branch_id),
+      source_branch_name: branchNameOf(body.source_branch_id),
+      destination_branch_id: Number(body.destination_branch_id),
+      destination_branch_name: branchNameOf(body.destination_branch_id),
+      requested_by_name: 'Salah',
       status: 'pending',
-      requestedBy: body.requestedBy || 'Current User',
-      createdAt: new Date().toISOString(),
       notes: body.notes || '',
+      requested_at: new Date().toISOString(),
+      items: [{ batch_id: Number(item.batch_id), batch_number: invRow?.batch_number || 'BATCH', medicine_name: med?.medicine_name || 'Medicine', quantity: Number(item.quantity || 1) }],
     };
+    if (invRow) invRow.reserved_quantity += Number(item.quantity || 0);
     transfers = [created, ...transfers];
-    auditLogs.unshift({ id: ++nextId, action: 'TRANSFER_REQUESTED', actor: created.requestedBy, target: `${created.medicineName} (${created.quantity} units)`, timestamp: created.createdAt });
+    addLog('TRANSFER_CREATED', 'transfer', created.transfer_id);
     return created;
   }
 
-  const transferDecisionMatch = route.match(/^\/transfers\/(\d+)\/decision$/);
-  if (transferDecisionMatch && method === 'PATCH') {
-    const id = Number(transferDecisionMatch[1]);
-    const item = transfers.find((t) => t.id === id);
-    if (!item) throw new Error('Transfer not found');
-    item.status = body.action === 'approve' ? 'completed' : 'rejected';
-    if (body.action === 'approve') {
-      adjustInventory(item.fromBranchId, item.medicineId, item.medicineName, item.batchNumber, -item.quantity);
-      adjustInventory(item.toBranchId, item.medicineId, item.medicineName, item.batchNumber, item.quantity);
-    }
-    auditLogs.unshift({ id: ++nextId, action: `TRANSFER_${item.status.toUpperCase()}`, actor: body.actor || 'Manager', target: `${item.medicineName} (${item.quantity} units)`, timestamp: new Date().toISOString() });
-    return item;
+  const trActionMatch = route.match(/^\/transfers\/(\d+)\/(approve|reject|cancel|dispatch|complete)$/);
+  if (trActionMatch && method === 'PATCH') {
+    const tr = transfers.find((t) => t.transfer_id === Number(trActionMatch[1]));
+    const action = trActionMatch[2];
+    if (!tr) throw new Error('Transfer not found');
+    if (action === 'approve') tr.status = 'approved';
+    if (action === 'reject') tr.status = 'rejected';
+    if (action === 'cancel') tr.status = 'cancelled';
+    if (action === 'dispatch') tr.status = 'in_transit';
+    if (action === 'complete') tr.status = 'completed';
+    addLog(`TRANSFER_${tr.status.toUpperCase()}`, 'transfer', tr.transfer_id);
+    return tr;
   }
 
   if (route === '/purchases' && method === 'GET') {
-    return { items: purchases };
+    return purchases;
+  }
+
+  const puDetailMatch = route.match(/^\/purchases\/(\d+)$/);
+  if (puDetailMatch && method === 'GET') {
+    return purchases.find((p) => p.purchase_id === Number(puDetailMatch[1]));
   }
 
   if (route === '/purchases' && method === 'POST') {
-    const med = medicines.find((m) => m.id === Number(body.medicineId));
-    const qty = Number(body.quantity);
+    const item = body.items?.[0] || {};
+    const med = medicineOf(item.medicine_id);
+    const sup = suppliers.find((s) => s.supplier_id === Number(body.supplier_id)) || suppliers[0];
+    const qty = Number(item.quantity || 1);
+    const unitCost = Number(item.unit_cost || 50);
     const created = {
-      id: ++nextId,
-      medicineId: Number(body.medicineId),
-      medicineName: med?.name || 'Medicine',
-      branchId: Number(body.branchId),
-      branchName: branchNameOf(body.branchId),
-      supplier: body.supplier || 'Ibnsina Pharma',
-      quantity: qty,
-      estimatedCostEgp: qty * (med?.unitPrice || 50),
+      purchase_id: ++nextId,
+      branch_id: Number(body.branch_id || 1),
+      branch_name: branchNameOf(body.branch_id || 1),
+      supplier_id: sup.supplier_id,
+      supplier_name: sup.supplier_name,
+      requested_by_name: 'Salah',
       status: 'pending',
-      requestedBy: body.requestedBy || 'Current User',
-      createdAt: new Date().toISOString(),
+      total_amount: qty * unitCost,
       notes: body.notes || '',
+      created_at: new Date().toISOString(),
+      items: [{ medicine_id: Number(item.medicine_id), medicine_name: med?.medicine_name || 'Medicine', quantity: qty, unit_cost: unitCost }],
     };
     purchases = [created, ...purchases];
-    auditLogs.unshift({ id: ++nextId, action: 'PURCHASE_REQUESTED', actor: created.requestedBy, target: `${created.medicineName} (${created.quantity} units)`, timestamp: created.createdAt });
+    addLog('PURCHASE_CREATED', 'purchase', created.purchase_id);
     return created;
   }
 
-  const purchaseDecisionMatch = route.match(/^\/purchases\/(\d+)\/decision$/);
-  if (purchaseDecisionMatch && method === 'PATCH') {
-    const id = Number(purchaseDecisionMatch[1]);
-    const item = purchases.find((p) => p.id === id);
-    if (!item) throw new Error('Purchase order not found');
-    item.status = body.action === 'approve' ? 'approved' : 'rejected';
-    if (body.action === 'approve') {
-      adjustInventory(item.branchId, item.medicineId, item.medicineName, null, item.quantity);
-    }
-    auditLogs.unshift({ id: ++nextId, action: `PURCHASE_${item.status.toUpperCase()}`, actor: body.actor || 'Manager', target: `${item.medicineName} (${item.quantity} units)`, timestamp: new Date().toISOString() });
-    return item;
+  const puActionMatch = route.match(/^\/purchases\/(\d+)\/(approve|reject|cancel)$/);
+  if (puActionMatch && method === 'PATCH') {
+    const pu = purchases.find((p) => p.purchase_id === Number(puActionMatch[1]));
+    const action = puActionMatch[2];
+    if (!pu) throw new Error('Purchase not found');
+    pu.status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'cancelled';
+    addLog(`PURCHASE_${pu.status.toUpperCase()}`, 'purchase', pu.purchase_id);
+    return pu;
   }
 
   if (route === '/recommendations' && method === 'GET') {
-    return { items: recommendations };
+    return recommendations;
   }
 
-  const recDecisionMatch = route.match(/^\/recommendations\/(\d+)\/decision$/);
-  if (recDecisionMatch && method === 'POST') {
-    const id = Number(recDecisionMatch[1]);
-    const rec = recommendations.find((r) => r.id === id);
+  const recApproveMatch = route.match(/^\/recommendations\/(\d+)\/(approve|reject)$/);
+  if (recApproveMatch && method === 'PATCH') {
+    const rec = recommendations.find((r) => r.recommendation_id === Number(recApproveMatch[1]));
+    const action = recApproveMatch[2];
     if (!rec) throw new Error('Recommendation not found');
-    rec.status = body.action === 'approve' ? 'approved' : 'rejected';
-
-    if (body.action === 'approve') {
-      if (rec.type === 'transfer') {
-        adjustInventory(rec.fromBranchId, rec.medicineId, rec.medicineName, rec.batchNumber, -rec.suggestedQty);
-        adjustInventory(rec.toBranchId, rec.medicineId, rec.medicineName, rec.batchNumber, rec.suggestedQty);
-        transfers.unshift({
-          id: ++nextId,
-          medicineId: rec.medicineId,
-          medicineName: rec.medicineName,
-          batchNumber: rec.batchNumber,
-          fromBranchId: rec.fromBranchId,
-          fromBranchName: rec.fromBranchName,
-          toBranchId: rec.toBranchId,
-          toBranchName: rec.toBranchName,
-          quantity: rec.suggestedQty,
-          status: 'completed',
-          requestedBy: 'AI Agent 2 (Approved)',
-          createdAt: new Date().toISOString(),
-          notes: rec.agentNotes.validation,
-        });
-      } else {
-        const med = medicines.find((m) => m.id === rec.medicineId);
-        purchases.unshift({
-          id: ++nextId,
-          medicineId: rec.medicineId,
-          medicineName: rec.medicineName,
-          branchId: rec.toBranchId,
-          branchName: rec.toBranchName,
-          supplier: 'PharmaOverseas Egypt',
-          quantity: rec.suggestedQty,
-          estimatedCostEgp: rec.suggestedQty * (med?.unitPrice || 100),
-          status: 'approved',
-          requestedBy: 'AI Agent 2 (Approved)',
-          createdAt: new Date().toISOString(),
-          notes: rec.agentNotes.validation,
-        });
-        adjustInventory(rec.toBranchId, rec.medicineId, rec.medicineName, null, rec.suggestedQty);
-      }
-    }
-
-    auditLogs.unshift({
-      id: ++nextId,
-      action: `AI_RECOMMENDATION_${rec.status.toUpperCase()}`,
-      actor: body.actor || 'Branch Manager',
-      target: `${rec.medicineName} (${rec.type} ${rec.suggestedQty} -> ${rec.toBranchName})`,
-      timestamp: new Date().toISOString(),
-    });
+    rec.status = action === 'approve' ? 'executed' : 'rejected';
+    addLog(`RECOMMENDATION_${rec.status.toUpperCase()}`, 'ai_recommendation', rec.recommendation_id);
     return rec;
   }
 
-  if (route === '/reports/overview' && method === 'GET') {
-    const branchStock = branches.map((b) => ({
-      branchId: b.id,
-      branchName: b.name,
-      units: inventory.filter((i) => i.branchId === b.id).reduce((s, i) => s + i.quantity, 0),
-    }));
-
-    const demandByMedicine = medicines
-      .map((m) => {
-        const lines = inventory.filter((i) => i.medicineId === m.id);
-        const dailyDemand = lines.reduce((s, i) => s + (i.avgDailyDemand || 0), 0);
-        return {
-          medicineId: m.id,
-          name: m.name,
-          dailyDemand: Number(dailyDemand.toFixed(1)),
-          currentStock: lines.reduce((s, i) => s + i.quantity, 0),
-        };
-      })
-      .sort((a, b) => b.dailyDemand - a.dailyDemand)
-      .slice(0, 6);
-
-    const monthlyTrend = [
-      { month: 'Jul', salesUnits: 890, transfers: 6 },
-      { month: 'Aug', salesUnits: 940, transfers: 8 },
-      { month: 'Sep', salesUnits: 1020, transfers: 11 },
-      { month: 'Oct', salesUnits: 1110, transfers: 9 },
-      { month: 'Nov', salesUnits: 1260, transfers: 14 },
-      { month: 'Dec', salesUnits: 1320, transfers: 12 },
-    ];
-
-    return { branchStock, demandByMedicine, monthlyTrend, auditLogs };
+  if (route === '/notifications' && method === 'GET') {
+    return notifications;
   }
 
-  if (route === '/chat/ask' && method === 'POST') {
-    return answerChatbot(body.question);
+  const notifReadMatch = route.match(/^\/notifications\/(\d+)\/read$/);
+  if (notifReadMatch && method === 'PATCH') {
+    const n = notifications.find((x) => x.notification_id === Number(notifReadMatch[1]));
+    if (n) n.is_read = true;
+    return n;
+  }
+
+  if (route === '/chatbot/ask' && method === 'POST') {
+    const q = (body.question || '').toLowerCase();
+    if (q.includes('low') || q.includes('نواقص')) {
+      const low = inventory.map(enrichInv).filter((i) => !i.is_expired && i.available_quantity <= i.minimum_stock);
+      return { intent: 'low_stock', answer: `Found ${low.length} low-stock item(s): ${low.map((i) => `${i.medicine_name} (${i.branch_name}: ${i.available_quantity})`).join(', ')}.` };
+    }
+    if (q.includes('expir') || q.includes('صلاحية')) {
+      const exp = inventory.map(enrichInv).filter((i) => i.days_until_expiry <= 30);
+      return { intent: 'expiring_batches', answer: `Found ${exp.length} expiring or expired batch(es): ${exp.map((i) => `${i.medicine_name} [${i.batch_number}]`).join(', ')}.` };
+    }
+    if (q.includes('recommend') || q.includes('توصي')) {
+      const pending = recommendations.filter((r) => r.status === 'pending');
+      return { intent: 'recommendations', answer: `There are ${pending.length} pending AI recommendations awaiting approval.` };
+    }
+    return {
+      intent: 'dashboard',
+      answer: `Current stock has ${inventory.reduce((s, i) => s + i.quantity, 0)} total units across ${branches.length} branches, with ${recommendations.filter((r) => r.status === 'pending').length} pending AI recommendations.`,
+    };
   }
 
   throw new Error(`Mock not implemented: ${method} ${route}`);

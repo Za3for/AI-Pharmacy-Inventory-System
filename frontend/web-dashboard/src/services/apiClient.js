@@ -1,7 +1,7 @@
 import { mockRequest } from './mockApi';
 import { getToken } from './authStore';
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL;
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api';
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 export async function apiRequest(path, options = {}) {
@@ -18,9 +18,15 @@ export async function apiRequest(path, options = {}) {
   const payload = await response.json().catch(() => null);
 
   if (!response.ok || payload?.success === false) {
-    const error = new Error(payload?.error?.message || `Request failed (${response.status})`);
+    const details = Array.isArray(payload?.errors) ? payload.errors.join(' ') : '';
+    const message =
+      payload?.message ||
+      payload?.error?.message ||
+      `Request failed (${response.status})`;
+    const error = new Error(details ? `${message}: ${details}` : message);
     error.status = response.status;
     throw error;
   }
-  return payload?.data;
+
+  return payload?.data ?? payload;
 }

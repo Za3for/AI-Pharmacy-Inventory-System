@@ -1,12 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, LogOut, Menu, Search } from 'lucide-react';
 import { ROLE_LABELS, clearSession, getUser } from '../services/authStore';
+import { getNotifications } from '../services/pharmacyApi';
 
 export default function Navbar({ onToggleMenu }) {
   const navigate = useNavigate();
   const [quickQuery, setQuickQuery] = useState('');
+  const [unreadCount, setUnreadCount] = useState(0);
   const user = getUser();
+
+  useEffect(() => {
+    getNotifications(true)
+      .then((list) => setUnreadCount(list.length))
+      .catch(() => {});
+  }, []);
 
   const initials = (user?.name || 'S')
     .split(' ')
@@ -53,13 +61,16 @@ export default function Navbar({ onToggleMenu }) {
 
       <div className="topbar-actions">
         <Link
-          to="/alerts"
+          to="/recommendations"
           className="topbar-pill"
           style={{ textDecoration: 'none' }}
-          title="View stock and expiry alerts"
+          title="View notifications and pending suggestions"
         >
           <Bell size={15} />
-          <span>{user?.role ? ROLE_LABELS[user.role] || user.role : 'Manager'}</span>
+          <span>
+            {user?.role ? ROLE_LABELS[user.role] || user.role : 'Manager'}
+            {unreadCount > 0 ? ` (${unreadCount})` : ''}
+          </span>
         </Link>
 
         <div className="topbar-user">

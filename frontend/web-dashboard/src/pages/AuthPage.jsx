@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { login, register } from '../services/authApi';
+import { getSetupStatus, login, register, setupAdmin } from '../services/authApi';
 import { setSession } from '../services/authStore';
 
 export default function AuthPage() {
@@ -8,17 +8,25 @@ export default function AuthPage() {
   const navigate = useNavigate();
   const isSignUp = location.pathname === '/register';
 
+  const [setupRequired, setSetupRequired] = useState(false);
+
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginFieldErrors, setLoginFieldErrors] = useState({});
   const [loginError, setLoginError] = useState('');
   const [loginSubmitting, setLoginSubmitting] = useState(false);
 
-  const [regForm, setRegForm] = useState({ name: '', email: '', password: '', confirm: '' });
+  const [regForm, setRegForm] = useState({ name: '', email: '', password: '', confirm: '', setupSecret: '' });
   const [regFieldErrors, setRegFieldErrors] = useState({});
   const [regError, setRegError] = useState('');
   const [regSuccess, setRegSuccess] = useState('');
   const [regSubmitting, setRegSubmitting] = useState(false);
+
+  useEffect(() => {
+    getSetupStatus()
+      .then((res) => setSetupRequired(Boolean(res?.setup_required)))
+      .catch(() => {});
+  }, []);
 
   const switchMode = (signUpMode) => {
     setLoginError('');
@@ -60,18 +68,35 @@ export default function AuthPage() {
     if (!regForm.password) errors.password = 'Password is required';
     else if (regForm.password.length < 8) errors.password = 'Password must be at least 8 characters';
     if (regForm.confirm !== regForm.password) errors.confirm = 'Passwords do not match';
+    if (setupRequired && !regForm.setupSecret.trim()) errors.setupSecret = 'Setup secret is required';
     setRegFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
 
     setRegSubmitting(true);
     try {
+      if (setupRequired) {
+        const data = await setupAdmin({
+          setup_secret: regForm.setupSecret.trim(),
+          full_name: regForm.name.trim(),
+          email: regForm.email.trim(),
+          password: regForm.password,
+        });
+        setSession(data.accessToken, data.user);
+        navigate('/', { replace: true });
+        return;
+      }
+
       await register(regForm.name.trim(), regForm.email.trim(), regForm.password);
       setRegSuccess('Account created. You can sign in now.');
       setLoginEmail(regForm.email.trim());
-      setRegForm({ name: '', email: '', password: '', confirm: '' });
+      setRegForm({ name: '', email: '', password: '', confirm: '', setupSecret: '' });
       setTimeout(() => navigate('/login', { replace: true }), 700);
     } catch (err) {
-      setRegError(err.status === 409 ? 'This email is already registered' : err.message);
+      if (err.status === 404) {
+        setRegError('Public sign-up is disabled. Ask your System Admin to create your account.');
+      } else {
+        setRegError(err.status === 409 ? 'This email is already registered' : err.message);
+      }
     } finally {
       setRegSubmitting(false);
     }
@@ -82,11 +107,26 @@ export default function AuthPage() {
       <div className={`auth-card ${isSignUp ? 'right-panel-active' : ''}`}>
         <div className="auth-form-container auth-sign-up-container">
           <form onSubmit={handleRegisterSubmit} noValidate className="auth-form">
-            <h1 className="auth-title">Create Account</h1>
-            <p className="auth-subtitle">AI Pharmacy Inventory System</p>
+            <h1 className="auth-title">{setupRequired ? 'Setup Admin' : 'Create Account'}</h1>
+            <p className="auth-subtitle">
+              {setupRequired ? 'One-time initial administrator setup' : 'AI Pharmacy Inventory System'}
+            </p>
 
             {regError && <p role="alert" className="auth-alert auth-alert-error">{regError}</p>}
             {regSuccess && <p role="status" className="auth-alert auth-alert-success">{regSuccess}</p>}
+
+            {setupRequired && (
+              <div className="auth-field">
+                <input
+                  type="password"
+                  placeholder="Admin Setup Secret"
+                  value={regForm.setupSecret}
+                  onChange={(e) => setRegForm({ ...regForm, setupSecret: e.target.value })}
+                  className="auth-input"
+                />
+                {regFieldErrors.setupSecret && <span className="auth-error">{regFieldErrors.setupSecret}</span>}
+              </div>
+            )}
 
             <div className="auth-field">
               <input
@@ -137,7 +177,7 @@ export default function AuthPage() {
             </div>
 
             <button type="submit" disabled={regSubmitting} className="auth-btn-primary">
-              {regSubmitting ? 'Creating...' : 'Sign Up'}
+              {regSubmitting ? 'Saving...' : setupRequired ? 'Create Admin' : 'Sign Up'}
             </button>
 
             <button
@@ -187,25 +227,27 @@ export default function AuthPage() {
               {loginSubmitting ? 'Signing in...' : 'Sign In'}
             </button>
 
-            <button
-              type="button"
-              className="auth-demo-link"
-              onClick={() => {
-                setLoginEmail('admin@test.com');
-                setLoginPassword('123456');
-                setLoginFieldErrors({});
-                setLoginError('');
-              }}
-            >
-              Use demo account (admin@test.com / 123456)
-            </button>
+            {import.meta.env.VITE_USE_MOCK === 'true' && (
+              <button
+                type="button"
+                className="auth-demo-link"
+                onClick={() => {
+                  setLoginEmail('admin@test.com');
+                  setLoginPassword('123456');
+                  setLoginFieldErrors({});
+                  setLoginError('');
+                }}
+              >
+                Use demo account (admin@test.com / 123456)
+              </button>
+            )}
 
             <button
               type="button"
               className="auth-mobile-switch"
               onClick={() => switchMode(true)}
             >
-              No account? Create one
+              {setupRequired ? 'Initial Admin Setup' : 'No account? Create one'}
             </button>
           </form>
         </div>
@@ -236,7 +278,7 @@ export default function AuthPage() {
                 className="auth-btn-ghost"
                 onClick={() => switchMode(true)}
               >
-                Sign Up
+                {setupRequired ? 'Setup Admin' : 'Sign Up'}
               </button>
             </div>
           </div>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Building2, MapPin, Phone, Plus, User } from 'lucide-react';
+import { Building2, MapPin, Phone, Plus, Users } from 'lucide-react';
 import { createBranch, getBranches } from '../services/pharmacyApi';
+import { getInventory } from '../services/inventoryApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 
@@ -10,13 +11,25 @@ export default function Branches() {
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ name: '', code: '', city: 'Cairo', address: '', managerName: '', phone: '' });
+  const [form, setForm] = useState({ name: '', code: '', address: '', phone: '' });
 
   const isAdmin = canManageAdmin(getUser());
 
   const loadBranches = () =>
-    getBranches()
-      .then((res) => setBranches(res.items || []))
+    Promise.all([getBranches(), getInventory().catch(() => ({ items: [] }))])
+      .then(([res, inv]) => {
+        const invItems = inv.items || [];
+        const enriched = (res.items || []).map((b) => {
+          const rows = invItems.filter((i) => i.branchId === b.id);
+          return {
+            ...b,
+            totalUnits: b.totalUnits ?? rows.reduce((s, r) => s + r.quantity, 0),
+            medicineLines: b.medicineLines ?? rows.length,
+            lowStockCount: b.lowStockCount ?? rows.filter((r) => r.availableQuantity <= r.minThreshold).length,
+          };
+        });
+        setBranches(enriched);
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
 
@@ -26,11 +39,12 @@ export default function Branches() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
+    if (!form.name.trim() || !form.code.trim()) return;
     setSaving(true);
+    setError('');
     try {
       await createBranch(form);
-      setForm({ name: '', code: '', city: 'Cairo', address: '', managerName: '', phone: '' });
+      setForm({ name: '', code: '', address: '', phone: '' });
       setShowForm(false);
       await loadBranches();
     } catch (err) {
@@ -58,10 +72,8 @@ export default function Branches() {
           <h3 style={{ margin: '0 0 14px', fontSize: '16px', fontWeight: 700 }}>New Branch</h3>
           <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
             <input placeholder="Branch name *" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="pill-input" />
-            <input placeholder="Code (e.g. BR-04)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="pill-input" />
-            <input placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="pill-input" />
+            <input placeholder="Branch code * (e.g. BR-04)" required value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="pill-input" />
             <input placeholder="Address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="pill-input" />
-            <input placeholder="Manager name" value={form.managerName} onChange={(e) => setForm({ ...form, managerName: e.target.value })} className="pill-input" />
             <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="pill-input" />
             <div>
               <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Branch'}</Button>
@@ -81,7 +93,7 @@ export default function Branches() {
                   </span>
                   <div>
                     <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>{branch.name}</h3>
-                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{branch.code} • {branch.city}</span>
+                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{branch.code}</span>
                   </div>
                 </div>
                 <StatusBadge status={branch.status} />
@@ -89,8 +101,8 @@ export default function Branches() {
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '14px' }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={14} /> {branch.address || 'No address'}</span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><User size={14} /> {branch.managerName}</span>
                 <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Phone size={14} /> {branch.phone || '-'}</span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Users size={14} /> {branch.userCount} assigned staff</span>
               </div>
 
               <div

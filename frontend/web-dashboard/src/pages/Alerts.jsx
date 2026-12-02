@@ -26,7 +26,7 @@ export default function Alerts() {
           <StatCard
             title="Low Stock Lines"
             value={summary?.lowStockCount ?? 0}
-            subtitle="Below safety threshold"
+            subtitle="At or below min stock"
             tone="#f5b7b9"
             bars={[34, 42, 28, 22, 14]}
             icon={<AlertTriangle size={17} />}
@@ -61,21 +61,19 @@ export default function Alerts() {
                     <tr>
                       <th>Medicine</th>
                       <th>Branch</th>
-                      <th>Batch</th>
-                      <th>Current Qty</th>
-                      <th>Threshold</th>
-                      <th>Avg Daily Demand</th>
+                      <th>Available Qty</th>
+                      <th>Min Stock</th>
+                      <th>Unit</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data?.lowStock?.map((item) => (
-                      <tr key={`low-${item.branchId}-${item.medicineId}-${item.batchNumber}`}>
+                      <tr key={`low-${item.branchId}-${item.medicineId}`}>
                         <td style={{ fontWeight: 600 }}>{item.medicineName}</td>
                         <td>{item.branchName}</td>
-                        <td>{item.batchNumber}</td>
                         <td style={{ color: '#b91c1c', fontWeight: 700 }}>{item.quantity}</td>
                         <td>{item.minThreshold}</td>
-                        <td>{item.avgDailyDemand}/day</td>
+                        <td>{item.unit}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -97,20 +95,20 @@ export default function Alerts() {
                       <th>Branch</th>
                       <th>Batch</th>
                       <th>Expiry Date</th>
-                      <th>Qty</th>
+                      <th>Available Qty</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {data?.expiringBatches?.map((item) => (
-                      <tr key={`exp-${item.branchId}-${item.medicineId}-${item.batchNumber}`}>
+                      <tr key={`exp-${item.branchId}-${item.batchId || item.batchNumber}`}>
                         <td style={{ fontWeight: 600 }}>{item.medicineName}</td>
                         <td>{item.branchName}</td>
                         <td>{item.batchNumber}</td>
                         <td>{item.expiryDate}</td>
                         <td>{item.quantity}</td>
                         <td>
-                          {item.daysToExpiry < 0 ? (
+                          {item.isExpired || item.daysToExpiry < 0 ? (
                             <StatusBadge status="expired" label="Expired" />
                           ) : (
                             <StatusBadge status="warning" label={`${item.daysToExpiry} days left`} />
