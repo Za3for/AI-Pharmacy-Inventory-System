@@ -1,18 +1,21 @@
 const express = require("express");
 const cors = require("cors");
 
-const authRoutes = require("./routes/auth.routes");
-const userRoutes = require("./routes/user.routes");
-
-const authenticateToken = require("./middleware/auth.middleware");
+const authRoutes = require("./features/auth/auth.routes");
+const userRoutes = require("./features/users/user.routes");
+const authenticateToken = require("./shared/middleware/auth.middleware");
+const notFoundHandler = require("./shared/middleware/not-found.middleware");
+const errorHandler = require("./shared/middleware/error.middleware");
 
 const app = express();
 
-// Middlewares
+app.disable("x-powered-by");
+
+// Global middlewares
 app.use(cors());
 app.use(express.json({ limit: "10kb" }));
 
-// Main API routes
+// Feature routes
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 
@@ -33,12 +36,8 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Handle unknown routes
-app.use((req, res) => {
-  res.status(404).json({
-    success: false,
-    message: "Route not found",
-  });
-});
+// 404 and centralized error handling
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 module.exports = app;

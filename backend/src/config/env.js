@@ -1,0 +1,54 @@
+const path = require("path");
+const dotenv = require("dotenv");
+
+// Resolve .env relative to backend/ so it loads regardless of process.cwd()
+dotenv.config({
+  path: path.resolve(__dirname, "../../.env"),
+  quiet: true,
+});
+
+const requiredNonEmpty = ["DB_HOST", "DB_USER", "DB_NAME", "JWT_SECRET"];
+const missingVars = requiredNonEmpty.filter(
+  (key) => typeof process.env[key] !== "string" || !process.env[key].trim(),
+);
+
+if (process.env.DB_PASSWORD === undefined) {
+  missingVars.push("DB_PASSWORD");
+}
+
+if (missingVars.length > 0) {
+  throw new Error(
+    `Missing required environment variables: ${missingVars.join(", ")}`,
+  );
+}
+
+const parsePort = (rawPort, fallback) => {
+  if (rawPort === undefined || rawPort === "") {
+    return fallback;
+  }
+
+  const parsed = Number(rawPort);
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 65535) {
+    throw new Error(`Invalid port value: ${rawPort}`);
+  }
+
+  return parsed;
+};
+
+const env = Object.freeze({
+  nodeEnv: process.env.NODE_ENV || "development",
+  port: parsePort(process.env.PORT, 5000),
+  db: Object.freeze({
+    host: process.env.DB_HOST.trim(),
+    port: parsePort(process.env.DB_PORT, 3306),
+    user: process.env.DB_USER.trim(),
+    password: process.env.DB_PASSWORD,
+    name: process.env.DB_NAME.trim(),
+  }),
+  jwt: Object.freeze({
+    secret: process.env.JWT_SECRET,
+    expiresIn: process.env.JWT_EXPIRES_IN || "1h",
+  }),
+});
+
+module.exports = env;

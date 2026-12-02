@@ -52,7 +52,7 @@ CREATE TABLE users (
     full_name VARCHAR(150) NOT NULL,
     email VARCHAR(150) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    account_status ENUM('pending', 'active', 'inactive') NOT NULL DEFAULT 'pending',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_users_branch
@@ -61,7 +61,9 @@ CREATE TABLE users (
 
     CONSTRAINT fk_users_role
         FOREIGN KEY (role_id)
-        REFERENCES roles(role_id)
+        REFERENCES roles(role_id),
+
+    INDEX idx_users_status (account_status)
 ) ENGINE=InnoDB;
 
 -- ==========================================

@@ -1,18 +1,24 @@
-const pool = require("../config/db");
+const pool = require("../../config/db");
 
-// Find user by email
+/**
+ * Finds a user by email including password hash and role name (used during authentication).
+ * @param {string} email
+ * @returns {Promise<object|null>}
+ */
 const findByEmail = async (email) => {
   const [rows] = await pool.execute(
     `SELECT
-       user_id,
-       branch_id,
-       role_id,
-       full_name,
-       email,
-       password_hash,
-       account_status
-     FROM users
-     WHERE email = ?
+       u.user_id,
+       u.branch_id,
+       u.role_id,
+       r.role_name,
+       u.full_name,
+       u.email,
+       u.password_hash,
+       u.account_status
+     FROM users u
+     LEFT JOIN roles r ON u.role_id = r.role_id
+     WHERE u.email = ?
      LIMIT 1`,
     [email],
   );
@@ -20,18 +26,24 @@ const findByEmail = async (email) => {
   return rows[0] || null;
 };
 
-// Find user by ID
+/**
+ * Finds a user by ID without exposing password_hash.
+ * @param {number} userId
+ * @returns {Promise<object|null>}
+ */
 const findById = async (userId) => {
   const [rows] = await pool.execute(
     `SELECT
-       user_id,
-       branch_id,
-       role_id,
-       full_name,
-       email,
-       account_status
-     FROM users
-     WHERE user_id = ?
+       u.user_id,
+       u.branch_id,
+       u.role_id,
+       r.role_name,
+       u.full_name,
+       u.email,
+       u.account_status
+     FROM users u
+     LEFT JOIN roles r ON u.role_id = r.role_id
+     WHERE u.user_id = ?
      LIMIT 1`,
     [userId],
   );
@@ -39,7 +51,11 @@ const findById = async (userId) => {
   return rows[0] || null;
 };
 
-// Create new user with pending status by default
+/**
+ * Inserts a new user with default 'pending' account status.
+ * @param {{ branch_id: number, role_id: number, full_name: string, email: string, password_hash: string }} userData
+ * @returns {Promise<number>} Inserted user_id.
+ */
 const createUser = async (userData) => {
   const { branch_id, role_id, full_name, email, password_hash } = userData;
 
@@ -53,7 +69,11 @@ const createUser = async (userData) => {
   return result.insertId;
 };
 
-// Find branch by ID
+/**
+ * Finds a branch by ID.
+ * @param {number} branchId
+ * @returns {Promise<object|null>}
+ */
 const findBranchById = async (branchId) => {
   const [rows] = await pool.execute(
     `SELECT branch_id, branch_name, is_active
@@ -66,7 +86,11 @@ const findBranchById = async (branchId) => {
   return rows[0] || null;
 };
 
-// Find role by ID
+/**
+ * Finds a role by ID.
+ * @param {number} roleId
+ * @returns {Promise<object|null>}
+ */
 const findRoleById = async (roleId) => {
   const [rows] = await pool.execute(
     `SELECT role_id, role_name
@@ -79,8 +103,11 @@ const findRoleById = async (roleId) => {
   return rows[0] || null;
 };
 
-// Get all users
-// Get all users, optionally filtered by account status
+/**
+ * Returns all users, optionally filtered by account status.
+ * @param {string|null} [accountStatus=null]
+ * @returns {Promise<object[]>}
+ */
 const getAllUsers = async (accountStatus = null) => {
   let sql = `
     SELECT

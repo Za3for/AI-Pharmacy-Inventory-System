@@ -1,26 +1,38 @@
-require("dotenv").config();
-
+const env = require("./config/env");
 const app = require("./app");
 const pool = require("./config/db");
 
-const PORT = process.env.PORT || 5000;
+let server;
 
 const startServer = async () => {
   try {
-    // Verify database connection before starting
     const connection = await pool.getConnection();
-
     console.log("Database connected successfully");
-
     connection.release();
 
-    app.listen(PORT, () => {
-      console.log(`Server running on port ${PORT}`);
+    server = app.listen(env.port, () => {
+      console.log(`Server running on port ${env.port}`);
     });
   } catch (error) {
     console.error("Database connection failed:", error.message);
     process.exit(1);
   }
 };
+
+const shutdown = async (signal) => {
+  console.log(`${signal} received. Shutting down gracefully...`);
+  if (server) {
+    server.close(async () => {
+      await pool.end();
+      process.exit(0);
+    });
+  } else {
+    await pool.end();
+    process.exit(0);
+  }
+};
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
 
 startServer();
