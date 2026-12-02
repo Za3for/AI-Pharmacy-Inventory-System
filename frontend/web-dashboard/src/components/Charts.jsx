@@ -14,22 +14,23 @@ export function DonutChart({ segments = [], centerLabel = 'Total', centerValue =
   const total = Math.max(1, segments.reduce((sum, s) => sum + s.value, 0));
   const radius = 56;
   const circumference = 2 * Math.PI * radius;
-  let accumulated = 0;
-
-  const arcs = segments.map((seg, idx) => {
+  const arcs = segments.reduce((acc, seg, idx) => {
+    const prevSum = acc.length > 0 ? acc[acc.length - 1].endFraction : 0;
     const fraction = seg.value / total;
     const strokeLength = fraction * circumference;
-    const offset = -accumulated * circumference;
-    accumulated += fraction;
-    const pct = Math.round(fraction * 100);
-    return {
-      ...seg,
-      color: SLICE_COLORS[idx % SLICE_COLORS.length],
-      strokeDasharray: `${strokeLength} ${circumference}`,
-      strokeDashoffset: offset,
-      pct,
-    };
-  });
+    const offset = -prevSum * circumference;
+    return [
+      ...acc,
+      {
+        ...seg,
+        color: SLICE_COLORS[idx % SLICE_COLORS.length],
+        strokeDasharray: `${strokeLength} ${circumference}`,
+        strokeDashoffset: offset,
+        endFraction: prevSum + fraction,
+        pct: Math.round(fraction * 100),
+      },
+    ];
+  }, []);
 
   return (
     <div>
