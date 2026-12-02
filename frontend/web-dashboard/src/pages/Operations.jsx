@@ -37,28 +37,28 @@ export default function Operations() {
 
   const approver = canApprove(getUser());
 
-  const loadAll = () =>
-    Promise.all([
-      getTransfers(),
-      getPurchases(),
-      getBranches(),
-      getMedicines({ limit: 100 }),
-      getSuppliers().catch(() => []),
-      getInventory().catch(() => ({ items: [] })),
-    ])
-      .then(([tr, pu, br, med, sup, inv]) => {
+  const loadLists = () =>
+    Promise.all([getTransfers(), getPurchases(), getInventory().catch(() => ({ items: [] }))])
+      .then(([tr, pu, inv]) => {
         setTransfers(tr.items || []);
         setPurchases(pu.items || []);
-        setBranches(br.items || []);
-        setMedicines(med.allItems || med.items || []);
-        setSuppliers(sup || []);
         setInventoryItems(inv.items || []);
       })
+      .catch((err) => setError(err.message));
+
+  const loadAll = () =>
+    Promise.all([
+      loadLists(),
+      getBranches().then((br) => setBranches(br.items || [])),
+      getMedicines({ limit: 100 }).then((med) => setMedicines(med.allItems || med.items || [])),
+      getSuppliers().then((sup) => setSuppliers(sup || [])).catch(() => {}),
+    ])
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
 
   useEffect(() => {
     loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const availableBatches = inventoryItems.filter(
@@ -70,11 +70,12 @@ export default function Operations() {
 
   const handleSelectRow = async (row) => {
     setSelected(row);
+    setError('');
     try {
       const detail = tab === 'transfers' ? await getTransferDetail(row.id) : await getPurchaseDetail(row.id);
       setSelected(detail);
-    } catch {
-      // keep summary row if detail request fails
+    } catch (err) {
+      setError(err.message);
     }
   };
 
@@ -90,7 +91,7 @@ export default function Operations() {
       await createTransfer(transferForm);
       setShowForm(false);
       setTransferForm({ fromBranchId: '', toBranchId: '', batchId: '', quantity: 10, notes: '' });
-      await loadAll();
+      await loadLists();
     } catch (err) {
       setError(err.message);
     }
@@ -104,7 +105,7 @@ export default function Operations() {
       await createPurchase(purchaseForm);
       setShowForm(false);
       setPurchaseForm({ branchId: '', supplierId: '', medicineId: '', quantity: 20, unitCost: 50, notes: '' });
-      await loadAll();
+      await loadLists();
     } catch (err) {
       setError(err.message);
     }
@@ -119,7 +120,7 @@ export default function Operations() {
       } else {
         await actOnPurchase(id, action);
       }
-      await loadAll();
+      await loadLists();
       setSelected(null);
     } catch (err) {
       setError(err.message);
@@ -221,7 +222,12 @@ export default function Operations() {
 
       <div style={{ display: 'grid', gridTemplateColumns: selected ? '2fr 1fr' : '1fr', gap: '16px' }}>
         <Card>
-          <AsyncState loading={loading} error={error} empty={!loading && rows.length === 0}>
+          {error && rows.length > 0 && (
+            <p role="alert" style={{ color: '#dc2626', fontSize: '13.5px', marginBottom: '12px' }}>
+              {error}
+            </p>
+          )}
+          <AsyncState loading={loading} error={rows.length === 0 ? error : ''} empty={!loading && rows.length === 0}>
             <div className="table-scroll">
               <table className="clean-table">
                 <thead>
@@ -290,6 +296,16 @@ export default function Operations() {
                               <Check size={13} /> Complete
                             </Button>
                           )}
+                          {['pending', 'approved'].includes(row.status) && (
+                            <Button
+                              variant="danger"
+                              style={{ padding: '5px 10px', fontSize: '12px' }}
+                              disabled={busyId === `${tab}-${row.id}`}
+                              onClick={() => handleAction(tab, row.id, 'cancel')}
+                            >
+                              <X size={13} /> Cancel
+                            </Button>
+                          )}
                           <Button variant="secondary" style={{ padding: '5px 12px', fontSize: '12px' }} onClick={() => handleSelectRow(row)}>
                             Details
                           </Button>
@@ -307,7 +323,12 @@ export default function Operations() {
           <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>Request #{selected.id}</h3>
-              <StatusBadge status={selected.status} />
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <StatusBadge status={selected.status} />
+                <Button variant="secondary" style={{ padding: '4px 8px', fontSize: '12px' }} onClick={() => setSelected(null)}>
+                  <X size={13} />
+                </Button>
+              </div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
               {tab === 'transfers' ? (

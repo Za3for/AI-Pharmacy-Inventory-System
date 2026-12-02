@@ -69,7 +69,13 @@ export default function Recommendations() {
         </p>
       )}
 
-      <AsyncState loading={loading} error={error} empty={!loading && filtered.length === 0} emptyMessage="No recommendations found.">
+      {error && items.length > 0 && (
+        <p role="alert" style={{ color: '#dc2626', fontSize: '13.5px', margin: '0 0 12px' }}>
+          {error}
+        </p>
+      )}
+
+      <AsyncState loading={loading} error={items.length === 0 ? error : ''} empty={!loading && filtered.length === 0} emptyMessage="No recommendations found.">
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {filtered.map((rec) => (
             <Card key={rec.id}>
