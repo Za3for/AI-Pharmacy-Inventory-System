@@ -2,11 +2,14 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const env = require("../../config/env");
 const AppError = require("../../shared/errors/app-error");
+const auditLogger = require("../../shared/utils/audit-logger");
 const {
   recordFailedLogin,
   clearFailedLogins,
 } = require("../../shared/middleware/brute-force.middleware");
 const userRepository = require("../users/user.repository");
+
+const BCRYPT_SALT_ROUNDS = 12;
 
 const STATUS_ERRORS = {
   pending: "Account is pending approval",
@@ -19,10 +22,6 @@ const DUMMY_BCRYPT_HASH =
 
 /**
  * Authenticates a user with email and password and issues a signed JWT.
- * Runs a constant-time password check even for unknown emails, and verifies password
- * before checking account_status to prevent email/status enumeration.
- * @param {string} email
- * @param {string} password
  */
 const login = async (email, password, clientIp = "unknown") => {
   const user = await userRepository.findByEmail(email);
@@ -46,6 +45,15 @@ const login = async (email, password, clientIp = "unknown") => {
     const message =
       STATUS_ERRORS[user.account_status] || "Invalid account status";
     throw new AppError(message, 403);
+  }
+
+  if (
+    user.branch_id &&
+    user.role_name !== "admin" &&
+    user.branch_is_active !== undefined &&
+    !user.branch_is_active
+  ) {
+    throw new AppError("Assigned branch is currently unavailable.", 403);
   }
 
   const token = jwt.sign(
@@ -75,6 +83,120 @@ const login = async (email, password, clientIp = "unknown") => {
   };
 };
 
+/**
+ * Changes the authenticated user's own password after verifying current_password.
+ */
+const changePassword = async (userId, currentPassword, newPassword) => {
+  const user = await userRepository.findByIdWithPassword(userId);
+  if (!user) {
+    throw new AppError("User not found", 404);
+  }
+
+  const isCurrentValid = await bcrypt.compare(currentPassword, user.password_hash);
+  if (!isCurrentValid) {
+    throw new AppError("Current password is incorrect.", 401);
+  }
+
+  const newHash = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+  await userRepository.updatePassword(userId, newHash);
+  clearFailedLogins(user.email);
+
+  await auditLogger.logAudit({
+    userId,
+    action: "PASSWORD_CHANGED",
+    entityType: "user",
+    entityId: userId,
+    details: { method: "self_change" },
+  });
+};
+
+/**
+ * Generates a single-use, 15-minute cryptographic password reset token.
+ * Response is non-enumerating regardless of whether the email exists.
+ */
+const forgotPassword = async (email) => {
+  const genericMessage =
+    "If an active account exists for this email, password reset instructions have been generated.";
+
+  const user = await userRepository.findByEmail(email);
+  if (!user || user.account_status !== "active") {
+    return { message: genericMessage };
+  }
+
+  const signingKey = `${env.jwt.secret}:${user.password_hash}`;
+  const resetToken = jwt.sign(
+    {
+      purpose: "password_reset",
+      userId: user.user_id,
+    },
+    signingKey,
+    {
+      algorithm: "HS256",
+      expiresIn: "15m",
+    },
+  );
+
+  await auditLogger.logAudit({
+    userId: user.user_id,
+    action: "PASSWORD_RESET_REQUESTED",
+    entityType: "user",
+    entityId: user.user_id,
+    details: { email: user.email },
+  });
+
+  if (env.nodeEnv !== "production") {
+    return { message: genericMessage, reset_token: resetToken };
+  }
+
+  return { message: genericMessage };
+};
+
+/**
+ * Verifies a single-use password reset token and updates the user's password.
+ */
+const resetPassword = async (token, newPassword) => {
+  const decoded = jwt.decode(token);
+  if (
+    !decoded ||
+    typeof decoded !== "object" ||
+    decoded.purpose !== "password_reset" ||
+    !Number.isInteger(decoded.userId) ||
+    decoded.userId <= 0
+  ) {
+    throw new AppError("Invalid or expired reset token.", 400);
+  }
+
+  const user = await userRepository.findByIdWithPassword(decoded.userId);
+  if (!user || user.account_status !== "active") {
+    throw new AppError("Invalid or expired reset token.", 400);
+  }
+
+  const signingKey = `${env.jwt.secret}:${user.password_hash}`;
+  try {
+    const verified = jwt.verify(token, signingKey, { algorithms: ["HS256"] });
+    if (verified.purpose !== "password_reset") {
+      throw new AppError("Invalid or expired reset token.", 400);
+    }
+  } catch (error) {
+    throw new AppError("Invalid or expired reset token.", 400);
+  }
+
+  const newHash = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+  await userRepository.updatePassword(user.user_id, newHash);
+  clearFailedLogins(user.email);
+
+  await auditLogger.logAudit({
+    userId: user.user_id,
+    action: "PASSWORD_RESET_COMPLETED",
+    entityType: "user",
+    entityId: user.user_id,
+    details: { email: user.email },
+  });
+};
+
 module.exports = {
   login,
+  changePassword,
+  forgotPassword,
+  resetPassword,
 };

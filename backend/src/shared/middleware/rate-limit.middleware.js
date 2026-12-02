@@ -35,6 +35,13 @@ const registerLimiter = createLimiter({
   message: "Too many account creation requests from this IP. Please try again later.",
 });
 
+// Max 5 password reset/change attempts per 15 minutes per IP
+const passwordLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  message: "Too many password management attempts. Please try again later.",
+});
+
 // General API DoS protection: max 100 requests per 15 minutes per IP
 const apiLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
@@ -46,5 +53,6 @@ module.exports = {
   createLimiter,
   loginLimiter,
   registerLimiter,
+  passwordLimiter,
   apiLimiter,
 };

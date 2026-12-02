@@ -9,6 +9,7 @@ const {
 } = require("../../shared/utils/validators");
 
 const ALLOWED_ACCOUNT_STATUSES = ["pending", "active", "inactive"];
+const MANAGEABLE_STATUSES = ["active", "inactive"];
 
 /**
  * Validates and sanitizes POST /api/users request body.
@@ -102,8 +103,110 @@ const validateGetUsersQuery = (req, res, next) => {
   return next();
 };
 
+/**
+ * Validates PATCH /api/users/:id/status body.
+ */
+const validateUpdateAccountStatus = (req, res, next) => {
+  if (!isPlainObject(req.body) || typeof req.body.account_status !== "string") {
+    return next(
+      new AppError("Validation failed", 400, [
+        "account_status must be 'active' or 'inactive'.",
+      ]),
+    );
+  }
+
+  const normalized = req.body.account_status.trim().toLowerCase();
+  if (!MANAGEABLE_STATUSES.includes(normalized)) {
+    return next(
+      new AppError("Validation failed", 400, [
+        "account_status must be 'active' or 'inactive'.",
+      ]),
+    );
+  }
+
+  req.body = { account_status: normalized };
+  return next();
+};
+
+/**
+ * Validates PATCH /api/users/:id/role body.
+ */
+const validateUpdateUserRole = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(
+      new AppError("Validation failed", 400, ["A valid role_id is required."]),
+    );
+  }
+
+  const parsedRoleId = parsePositiveInt(req.body.role_id);
+  if (!parsedRoleId) {
+    return next(
+      new AppError("Validation failed", 400, ["A valid role_id is required."]),
+    );
+  }
+
+  req.body = { role_id: parsedRoleId };
+  return next();
+};
+
+/**
+ * Validates PATCH /api/users/:id/branch body.
+ */
+const validateUpdateUserBranch = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(
+      new AppError("Validation failed", 400, ["A valid branch_id is required."]),
+    );
+  }
+
+  const parsedBranchId = parsePositiveInt(req.body.branch_id);
+  if (!parsedBranchId) {
+    return next(
+      new AppError("Validation failed", 400, ["A valid branch_id is required."]),
+    );
+  }
+
+  req.body = { branch_id: parsedBranchId };
+  return next();
+};
+
+/**
+ * Validates PATCH /api/users/:id/reset-password body.
+ */
+const validateAdminResetPassword = (req, res, next) => {
+  if (!isPlainObject(req.body) || typeof req.body.new_password !== "string") {
+    return next(
+      new AppError("Validation failed", 400, ["new_password is required."]),
+    );
+  }
+
+  const { new_password } = req.body;
+  if (!isWithinBcryptLimit(new_password)) {
+    return next(
+      new AppError("Validation failed", 400, [
+        "Password exceeds maximum allowed length.",
+      ]),
+    );
+  }
+
+  if (!isStrongPassword(new_password)) {
+    return next(
+      new AppError("Validation failed", 400, [
+        "Password must be at least 8 characters and include uppercase, lowercase, number, and special character.",
+      ]),
+    );
+  }
+
+  req.body = { new_password };
+  return next();
+};
+
 module.exports = {
   validateCreateUser,
   validateGetUsersQuery,
+  validateUpdateAccountStatus,
+  validateUpdateUserRole,
+  validateUpdateUserBranch,
+  validateAdminResetPassword,
   ALLOWED_ACCOUNT_STATUSES,
 };

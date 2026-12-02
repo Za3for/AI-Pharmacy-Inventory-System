@@ -1,7 +1,7 @@
 const pool = require("../../config/db");
 
 /**
- * Finds a user by email including password hash and role name (used during authentication).
+ * Finds a user by email including password hash, role name, and branch availability.
  * @param {string} email
  * @returns {Promise<object|null>}
  */
@@ -10,14 +10,18 @@ const findByEmail = async (email) => {
     `SELECT
        u.user_id,
        u.branch_id,
+       b.branch_name,
+       b.is_active AS branch_is_active,
        u.role_id,
        r.role_name,
        u.full_name,
        u.email,
        u.password_hash,
-       u.account_status
+       u.account_status,
+       u.created_at
      FROM users u
      LEFT JOIN roles r ON u.role_id = r.role_id
+     LEFT JOIN branches b ON u.branch_id = b.branch_id
      WHERE u.email = ?
      LIMIT 1`,
     [email],
@@ -36,13 +40,45 @@ const findById = async (userId) => {
     `SELECT
        u.user_id,
        u.branch_id,
+       b.branch_name,
+       b.is_active AS branch_is_active,
        u.role_id,
        r.role_name,
        u.full_name,
        u.email,
+       u.account_status,
+       u.created_at
+     FROM users u
+     LEFT JOIN roles r ON u.role_id = r.role_id
+     LEFT JOIN branches b ON u.branch_id = b.branch_id
+     WHERE u.user_id = ?
+     LIMIT 1`,
+    [userId],
+  );
+
+  return rows[0] || null;
+};
+
+/**
+ * Finds a user by ID including password_hash (for password change/reset verification).
+ * @param {number} userId
+ * @returns {Promise<object|null>}
+ */
+const findByIdWithPassword = async (userId) => {
+  const [rows] = await pool.execute(
+    `SELECT
+       u.user_id,
+       u.branch_id,
+       b.is_active AS branch_is_active,
+       u.role_id,
+       r.role_name,
+       u.full_name,
+       u.email,
+       u.password_hash,
        u.account_status
      FROM users u
      LEFT JOIN roles r ON u.role_id = r.role_id
+     LEFT JOIN branches b ON u.branch_id = b.branch_id
      WHERE u.user_id = ?
      LIMIT 1`,
     [userId],
@@ -139,11 +175,88 @@ const getAllUsers = async (accountStatus = null) => {
   return rows;
 };
 
+/**
+ * Updates a user's account_status.
+ */
+const updateAccountStatus = async (userId, accountStatus) => {
+  const [result] = await pool.execute(
+    `UPDATE users SET account_status = ? WHERE user_id = ?`,
+    [accountStatus, userId],
+  );
+  return result.affectedRows;
+};
+
+/**
+ * Updates a user's role_id.
+ */
+const updateUserRole = async (userId, roleId) => {
+  const [result] = await pool.execute(
+    `UPDATE users SET role_id = ? WHERE user_id = ?`,
+    [roleId, userId],
+  );
+  return result.affectedRows;
+};
+
+/**
+ * Updates a user's branch_id.
+ */
+const updateUserBranch = async (userId, branchId) => {
+  const [result] = await pool.execute(
+    `UPDATE users SET branch_id = ? WHERE user_id = ?`,
+    [branchId, userId],
+  );
+  return result.affectedRows;
+};
+
+/**
+ * Updates own profile fields (full_name and/or email).
+ */
+const updateProfile = async (userId, fields) => {
+  const allowed = ["full_name", "email"];
+  const setClauses = [];
+  const params = [];
+
+  for (const key of allowed) {
+    if (Object.prototype.hasOwnProperty.call(fields, key)) {
+      setClauses.push(`${key} = ?`);
+      params.push(fields[key]);
+    }
+  }
+
+  if (setClauses.length === 0) {
+    return 0;
+  }
+
+  params.push(userId);
+  const [result] = await pool.execute(
+    `UPDATE users SET ${setClauses.join(", ")} WHERE user_id = ?`,
+    params,
+  );
+  return result.affectedRows;
+};
+
+/**
+ * Updates a user's password_hash.
+ */
+const updatePassword = async (userId, passwordHash) => {
+  const [result] = await pool.execute(
+    `UPDATE users SET password_hash = ? WHERE user_id = ?`,
+    [passwordHash, userId],
+  );
+  return result.affectedRows;
+};
+
 module.exports = {
   findByEmail,
   findById,
+  findByIdWithPassword,
   createUser,
   findBranchById,
   findRoleById,
   getAllUsers,
+  updateAccountStatus,
+  updateUserRole,
+  updateUserBranch,
+  updateProfile,
+  updatePassword,
 };

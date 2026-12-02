@@ -5,6 +5,7 @@ const bcrypt = require("bcryptjs");
 
 const userService = require("../../src/features/users/user.service");
 const userRepository = require("../../src/features/users/user.repository");
+const auditLogger = require("../../src/shared/utils/audit-logger");
 const AppError = require("../../src/shared/errors/app-error");
 
 describe("User Service", () => {
@@ -90,5 +91,64 @@ describe("User Service", () => {
     assert.equal(created.role_name, "pharmacist");
     assert.equal(created.password_hash, undefined);
     assert.ok(await bcrypt.compare(validPayload.password, savedUser.password_hash));
+  });
+
+  it("approveUser & rejectUser enforce pending status and active branch", async () => {
+    mock.method(auditLogger, "logAudit", async () => {});
+    mock.method(userRepository, "findById", async () => ({
+      user_id: 10,
+      branch_id: 1,
+      branch_is_active: 1,
+      role_id: 3,
+      role_name: "pharmacist",
+      account_status: "pending",
+    }));
+    mock.method(userRepository, "updateAccountStatus", async () => 1);
+
+    const approved = await userService.approveUser(10, 1);
+    assert.equal(approved.user_id, 10);
+
+    mock.restoreAll();
+    mock.method(auditLogger, "logAudit", async () => {});
+    mock.method(userRepository, "findById", async () => ({
+      user_id: 11,
+      account_status: "active",
+    }));
+    await assert.rejects(
+      () => userService.rejectUser(11, 1),
+      (err) => err instanceof AppError && err.statusCode === 400,
+    );
+  });
+
+  it("updateAccountStatus & updateUserRole protect self and admin accounts", async () => {
+    await assert.rejects(
+      () => userService.updateAccountStatus(1, "inactive", 1),
+      (err) => err instanceof AppError && err.statusCode === 400,
+    );
+
+    mock.method(userRepository, "findById", async () => ({
+      user_id: 2,
+      role_name: "admin",
+      account_status: "active",
+    }));
+    await assert.rejects(
+      () => userService.updateAccountStatus(2, "inactive", 1),
+      (err) => err instanceof AppError && err.statusCode === 403,
+    );
+
+    mock.restoreAll();
+    mock.method(userRepository, "findById", async () => ({
+      user_id: 3,
+      role_id: 3,
+      role_name: "pharmacist",
+    }));
+    mock.method(userRepository, "findRoleById", async () => ({
+      role_id: 1,
+      role_name: "admin",
+    }));
+    await assert.rejects(
+      () => userService.updateUserRole(3, 1, 1),
+      (err) => err instanceof AppError && err.statusCode === 400,
+    );
   });
 });

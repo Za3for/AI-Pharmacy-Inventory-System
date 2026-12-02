@@ -49,6 +49,15 @@ const authenticateToken = async (req, res, next) => {
     return next(new AppError("Account is not active.", 403));
   }
 
+  if (
+    user.branch_id &&
+    user.role_name !== "admin" &&
+    user.branch_is_active !== undefined &&
+    !user.branch_is_active
+  ) {
+    return next(new AppError("Assigned branch is currently unavailable.", 403));
+  }
+
   req.user = {
     userId: user.user_id,
     roleId: user.role_id,

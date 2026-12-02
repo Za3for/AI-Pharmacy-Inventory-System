@@ -3,8 +3,12 @@ const cors = require("cors");
 const helmet = require("helmet");
 
 const env = require("./config/env");
+const pool = require("./config/db");
 const authRoutes = require("./features/auth/auth.routes");
 const userRoutes = require("./features/users/user.routes");
+const branchRoutes = require("./features/branches/branch.routes");
+const roleRoutes = require("./features/roles/role.routes");
+const profileRoutes = require("./features/profile/profile.routes");
 const authenticateToken = require("./shared/middleware/auth.middleware");
 const { apiLimiter } = require("./shared/middleware/rate-limit.middleware");
 const notFoundHandler = require("./shared/middleware/not-found.middleware");
@@ -23,6 +27,9 @@ app.use("/api", apiLimiter);
 // Feature routes
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/branches", branchRoutes);
+app.use("/api/roles", roleRoutes);
+app.use("/api/profile", profileRoutes);
 
 // Protected test route
 app.get("/api/protected", authenticateToken, (req, res) => {
@@ -33,12 +40,30 @@ app.get("/api/protected", authenticateToken, (req, res) => {
   });
 });
 
-// Backend health check
+// Backend liveness check
 app.get("/api/health", (req, res) => {
   res.status(200).json({
     success: true,
     message: "Backend is running",
   });
+});
+
+// Database readiness / availability check
+app.get("/api/health/db", async (req, res) => {
+  try {
+    await pool.query("SELECT 1 AS ok");
+    return res.status(200).json({
+      success: true,
+      message: "Database connection is healthy",
+      database: "connected",
+    });
+  } catch (error) {
+    return res.status(503).json({
+      success: false,
+      message: "Database service is temporarily unavailable.",
+      database: "unavailable",
+    });
+  }
 });
 
 // 404 and centralized error handling

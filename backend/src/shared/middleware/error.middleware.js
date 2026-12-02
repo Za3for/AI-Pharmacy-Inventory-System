@@ -1,5 +1,17 @@
 const AppError = require("../errors/app-error");
 
+const DB_UNAVAILABLE_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENOTFOUND",
+  "PROTOCOL_CONNECTION_LOST",
+  "ER_CON_COUNT_ERROR",
+  "ER_ACCESS_DENIED_ERROR",
+  "ER_SERVER_SHUTDOWN",
+]);
+
 /**
  * Centralized Express error-handling middleware returning uniform JSON error responses.
  */
@@ -34,6 +46,14 @@ const errorHandler = (err, req, res, next) => {
     return res.status(409).json({
       success: false,
       message: "Duplicate entry. Resource already exists.",
+    });
+  }
+
+  if (DB_UNAVAILABLE_CODES.has(err.code)) {
+    console.error("Database unavailability error:", err.code, err.message);
+    return res.status(503).json({
+      success: false,
+      message: "Database service is temporarily unavailable.",
     });
   }
 

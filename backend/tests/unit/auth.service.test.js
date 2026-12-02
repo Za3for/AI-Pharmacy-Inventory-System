@@ -7,6 +7,7 @@ const jwt = require("jsonwebtoken");
 const env = require("../../src/config/env");
 const authService = require("../../src/features/auth/auth.service");
 const userRepository = require("../../src/features/users/user.repository");
+const auditLogger = require("../../src/shared/utils/audit-logger");
 const bruteForce = require("../../src/shared/middleware/brute-force.middleware");
 const AppError = require("../../src/shared/errors/app-error");
 
@@ -104,5 +105,92 @@ describe("Auth Service", () => {
     assert.equal(result.user.password_hash, undefined);
     assert.equal(result.user.role_name, "admin");
     assert.equal(result.user.account_status, "active");
+  });
+
+  it("blocks login with 403 when non-admin user's assigned branch is inactive", async () => {
+    const hash = await bcrypt.hash("CorrectPass123!", 4);
+    mock.method(userRepository, "findByEmail", async () => ({
+      user_id: 8,
+      branch_id: 2,
+      branch_is_active: 0,
+      role_id: 3,
+      role_name: "pharmacist",
+      full_name: "Branch Staff",
+      email: "staff@example.com",
+      password_hash: hash,
+      account_status: "active",
+    }));
+
+    await assert.rejects(
+      () => authService.login("staff@example.com", "CorrectPass123!"),
+      (err) => err instanceof AppError && err.statusCode === 403,
+    );
+  });
+
+  it("changePassword verifies current password and updates hash", async () => {
+    const oldHash = await bcrypt.hash("OldPassword1!", 4);
+    let updatedHash = null;
+    mock.method(auditLogger, "logAudit", async () => {});
+    mock.method(userRepository, "findByIdWithPassword", async () => ({
+      user_id: 2,
+      email: "u@example.com",
+      password_hash: oldHash,
+    }));
+    mock.method(userRepository, "updatePassword", async (id, h) => {
+      updatedHash = h;
+      return 1;
+    });
+
+    await assert.rejects(
+      () => authService.changePassword(2, "WrongOld1!", "NewStrong1!"),
+      (err) => err instanceof AppError && err.statusCode === 401,
+    );
+
+    await authService.changePassword(2, "OldPassword1!", "NewStrong1!");
+    assert.ok(await bcrypt.compare("NewStrong1!", updatedHash));
+  });
+
+  it("forgotPassword & resetPassword issue single-use cryptographic reset token", async () => {
+    let currentHash = await bcrypt.hash("InitialPass1!", 4);
+    mock.method(auditLogger, "logAudit", async () => {});
+    mock.method(userRepository, "findByEmail", async (email) =>
+      email === "active@example.com"
+        ? {
+            user_id: 5,
+            email: "active@example.com",
+            password_hash: currentHash,
+            account_status: "active",
+          }
+        : null,
+    );
+    mock.method(userRepository, "findByIdWithPassword", async (id) =>
+      id === 5
+        ? {
+            user_id: 5,
+            email: "active@example.com",
+            password_hash: currentHash,
+            account_status: "active",
+          }
+        : null,
+    );
+    mock.method(userRepository, "updatePassword", async (id, h) => {
+      currentHash = h;
+      return 1;
+    });
+
+    const unknownRes = await authService.forgotPassword("missing@example.com");
+    assert.equal(unknownRes.reset_token, undefined);
+
+    const activeRes = await authService.forgotPassword("active@example.com");
+    assert.ok(activeRes.reset_token);
+
+    await authService.resetPassword(activeRes.reset_token, "BrandNew1!");
+    assert.ok(await bcrypt.compare("BrandNew1!", currentHash));
+
+    // Reusing the same token must fail because password_hash changed
+    await assert.rejects(
+      () => authService.resetPassword(activeRes.reset_token, "Another1!"),
+      (err) => err instanceof AppError && err.statusCode === 400,
+    );
   });
 });

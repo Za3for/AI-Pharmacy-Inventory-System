@@ -9,11 +9,27 @@ const {
   isWithinBcryptLimit,
   isStrongPassword,
 } = require("../../src/shared/utils/validators");
-const { validateLogin } = require("../../src/features/auth/auth.validator");
+const {
+  validateLogin,
+  validateChangePassword,
+  validateForgotPassword,
+  validateResetPassword,
+} = require("../../src/features/auth/auth.validator");
 const {
   validateCreateUser,
   validateGetUsersQuery,
 } = require("../../src/features/users/user.validator");
+const {
+  validateCreateBranch,
+  validateUpdateBranchStatus,
+} = require("../../src/features/branches/branch.validator");
+const {
+  validateCreateRole,
+  validateUpdateRole,
+} = require("../../src/features/roles/role.validator");
+const {
+  validateUpdateProfile,
+} = require("../../src/features/profile/profile.validator");
 const AppError = require("../../src/shared/errors/app-error");
 
 const runMiddleware = (middleware, req) =>
@@ -149,5 +165,62 @@ describe("User Validator Middlewares", () => {
     const badReq = { query: { status: "deleted" } };
     const badErr = await runMiddleware(validateGetUsersQuery, badReq);
     assert.equal(badErr.statusCode, 400);
+  });
+});
+
+describe("Branch, Role, Profile & Password Validators", () => {
+  it("validateCreateBranch normalizes branch_code and validates status boolean", async () => {
+    const req = {
+      body: { branch_name: "  Alex Branch  ", branch_code: " alex-01 " },
+    };
+    assert.equal(await runMiddleware(validateCreateBranch, req), null);
+    assert.equal(req.body.branch_code, "ALEX-01");
+    assert.equal(req.body.branch_name, "Alex Branch");
+
+    const badStatus = await runMiddleware(validateUpdateBranchStatus, {
+      body: { is_active: "true" },
+    });
+    assert.equal(badStatus.statusCode, 400);
+  });
+
+  it("validateCreateRole & validateUpdateRole enforce role_name format", async () => {
+    const badRole = await runMiddleware(validateCreateRole, {
+      body: { role_name: "123Invalid!" },
+    });
+    assert.equal(badRole.statusCode, 400);
+
+    const goodRole = { body: { role_name: "  Shift_Lead " } };
+    assert.equal(await runMiddleware(validateCreateRole, goodRole), null);
+    assert.equal(goodRole.body.role_name, "shift_lead");
+
+    const emptyUpdate = await runMiddleware(validateUpdateRole, { body: {} });
+    assert.equal(emptyUpdate.statusCode, 400);
+  });
+
+  it("validateUpdateProfile blocks restricted fields and normalizes email", async () => {
+    const restricted = await runMiddleware(validateUpdateProfile, {
+      body: { role_id: 1 },
+    });
+    assert.equal(restricted.statusCode, 400);
+
+    const req = { body: { full_name: " New Name ", email: " NEW@Test.Com " } };
+    assert.equal(await runMiddleware(validateUpdateProfile, req), null);
+    assert.deepEqual(req.body, { full_name: "New Name", email: "new@test.com" });
+  });
+
+  it("password management validators enforce strong password rules", async () => {
+    const samePass = await runMiddleware(validateChangePassword, {
+      body: { current_password: "Password1!", new_password: "Password1!" },
+    });
+    assert.equal(samePass.statusCode, 400);
+
+    const forgotReq = { body: { email: " USER@Example.com " } };
+    assert.equal(await runMiddleware(validateForgotPassword, forgotReq), null);
+    assert.equal(forgotReq.body.email, "user@example.com");
+
+    const badReset = await runMiddleware(validateResetPassword, {
+      body: { token: "", new_password: "weak" },
+    });
+    assert.equal(badReset.statusCode, 400);
   });
 });

@@ -7,6 +7,7 @@ const env = require("../../src/config/env");
 const authenticateToken = require("../../src/shared/middleware/auth.middleware");
 const authorizeRoles = require("../../src/shared/middleware/authorize.middleware");
 const errorHandler = require("../../src/shared/middleware/error.middleware");
+const validateIdParam = require("../../src/shared/middleware/validate-id.middleware");
 const {
   bruteForceGuard,
   recordFailedLogin,
@@ -175,5 +176,38 @@ describe("Auth & Authorize Middlewares", () => {
       ),
     );
     assert.equal(unlockedErr, null);
+  });
+
+  it("authenticateToken blocks non-admin users when branch_is_active is 0", async () => {
+    const token = jwt.sign({ userId: 3 }, env.jwt.secret);
+    mock.method(userRepository, "findById", async () => ({
+      user_id: 3,
+      role_id: 3,
+      role_name: "pharmacist",
+      branch_id: 2,
+      branch_is_active: 0,
+      account_status: "active",
+    }));
+
+    const err = await runMiddleware(authenticateToken, {
+      headers: { authorization: `Bearer ${token}` },
+    });
+    assert.equal(err.statusCode, 403);
+    assert.equal(err.message, "Assigned branch is currently unavailable.");
+  });
+
+  it("errorHandler returns 503 on database connectivity errors and validateIdParam rejects invalid IDs", async () => {
+    const res = createMockRes();
+    errorHandler({ code: "ECONNREFUSED", message: "connect ECONNREFUSED" }, {}, res, () => {});
+    assert.equal(res.statusCode, 503);
+
+    const mw = validateIdParam("id");
+    const badErr = await runMiddleware(mw, { params: { id: "abc" } });
+    assert.equal(badErr.statusCode, 400);
+
+    const req = { params: { id: "42" } };
+    const okErr = await runMiddleware(mw, req);
+    assert.equal(okErr, null);
+    assert.equal(req.params.id, 42);
   });
 });
