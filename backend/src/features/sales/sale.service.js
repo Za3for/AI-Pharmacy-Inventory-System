@@ -1,0 +1,268 @@
+const pool = require("../../config/db");
+const AppError = require("../../shared/errors/app-error");
+const auditLogger = require("../../shared/utils/audit-logger");
+const {
+  resolveScopedBranchId,
+  withTransaction,
+} = require("../../shared/utils/branch-scope");
+const userRepository = require("../users/user.repository");
+const productRepository = require("../products/product.repository");
+const inventoryRepository = require("../inventory/inventory.repository");
+const saleRepository = require("./sale.repository");
+
+const getSales = async (filters, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
+  const rows = await saleRepository.findSales({
+    ...filters,
+    branchId: scopedBranchId,
+  });
+  return rows.map((r) => ({
+    ...r,
+    quantity: Number(r.quantity),
+    selling_price: Number(r.selling_price),
+    line_total: Number(r.line_total),
+  }));
+};
+
+const recordSale = async ({ branch_id, items, notes }, user) => {
+  const targetBranchId = resolveScopedBranchId(user, branch_id ?? null, {
+    requireBranch: true,
+  });
+
+  const branch = await userRepository.findBranchById(targetBranchId);
+  if (!branch || !branch.is_active) {
+    throw new AppError("Branch not found or inactive", 400);
+  }
+
+  for (const item of items) {
+    const med = await productRepository.findMedicineById(item.medicine_id);
+    if (!med || !med.is_active) {
+      throw new AppError(`Medicine ${item.medicine_id} not found or inactive`, 400);
+    }
+  }
+
+  return withTransaction(pool, async (conn) => {
+    const saleId = await saleRepository.createSaleInvoice(conn, {
+      branch_id: targetBranchId,
+      sold_by: user.userId,
+      total_amount: 0,
+      notes: notes ?? null,
+    });
+
+    const allocations = [];
+    let grandTotal = 0;
+
+    for (const item of items) {
+      if (item.batch_id) {
+        const batchInv = await saleRepository.lockBatchInventoryForSale(
+          conn,
+          targetBranchId,
+          item.batch_id,
+        );
+
+        if (!batchInv || Number(batchInv.medicine_id) !== item.medicine_id) {
+          throw new AppError(
+            `Batch ${item.batch_id} is not available in branch ${targetBranchId} for medicine ${item.medicine_id}.`,
+            400,
+          );
+        }
+
+        if (batchInv.is_expired) {
+          throw new AppError(
+            `Batch ${batchInv.batch_number} is expired and cannot be sold.`,
+            400,
+          );
+        }
+
+        if (Number(batchInv.available_quantity) < item.quantity) {
+          throw new AppError(
+            `Insufficient available stock in batch ${batchInv.batch_number}.`,
+            400,
+          );
+        }
+
+        await saleRepository.deductInventoryQuantity(
+          conn,
+          batchInv.inventory_id,
+          item.quantity,
+        );
+        const movementId = await inventoryRepository.insertStockMovement(conn, {
+          branch_id: targetBranchId,
+          batch_id: batchInv.batch_id,
+          movement_type: "sale",
+          quantity: item.quantity,
+          reference_type: "sale",
+          reference_id: saleId,
+          performed_by: user.userId,
+          notes: notes ?? null,
+        });
+
+        const unitPrice = Number(batchInv.selling_price);
+        const lineTotal = Number((item.quantity * unitPrice).toFixed(2));
+        await saleRepository.createSaleItem(conn, {
+          sale_id: saleId,
+          batch_id: batchInv.batch_id,
+          quantity: item.quantity,
+          unit_price: unitPrice,
+          line_total: lineTotal,
+        });
+        grandTotal = Number((grandTotal + lineTotal).toFixed(2));
+        allocations.push({
+          movement_id: movementId,
+          medicine_id: item.medicine_id,
+          batch_id: batchInv.batch_id,
+          batch_number: batchInv.batch_number,
+          quantity: item.quantity,
+          unit_price: unitPrice,
+          line_total: lineTotal,
+        });
+      } else {
+        // Automatic FEFO allocation across non-expired batches
+        const batches = await saleRepository.lockFefoBatchesForMedicine(
+          conn,
+          targetBranchId,
+          item.medicine_id,
+        );
+        const totalAvailable = batches.reduce(
+          (sum, b) => sum + Number(b.available_quantity),
+          0,
+        );
+
+        if (totalAvailable < item.quantity) {
+          throw new AppError(
+            `Insufficient non-expired stock for medicine ${item.medicine_id}. Available: ${totalAvailable}.`,
+            400,
+          );
+        }
+
+        let remainingToDeduct = item.quantity;
+        for (const batchInv of batches) {
+          if (remainingToDeduct <= 0) break;
+          const take = Math.min(
+            remainingToDeduct,
+            Number(batchInv.available_quantity),
+          );
+
+          await saleRepository.deductInventoryQuantity(conn, batchInv.inventory_id, take);
+          const movementId = await inventoryRepository.insertStockMovement(conn, {
+            branch_id: targetBranchId,
+            batch_id: batchInv.batch_id,
+            movement_type: "sale",
+            quantity: take,
+            reference_type: "sale",
+            reference_id: saleId,
+            performed_by: user.userId,
+            notes: notes ?? null,
+          });
+
+          const unitPrice = Number(batchInv.selling_price);
+          const lineTotal = Number((take * unitPrice).toFixed(2));
+          await saleRepository.createSaleItem(conn, {
+            sale_id: saleId,
+            batch_id: batchInv.batch_id,
+            quantity: take,
+            unit_price: unitPrice,
+            line_total: lineTotal,
+          });
+          grandTotal = Number((grandTotal + lineTotal).toFixed(2));
+          allocations.push({
+            movement_id: movementId,
+            medicine_id: item.medicine_id,
+            batch_id: batchInv.batch_id,
+            batch_number: batchInv.batch_number,
+            quantity: take,
+            unit_price: unitPrice,
+            line_total: lineTotal,
+          });
+          remainingToDeduct -= take;
+        }
+      }
+    }
+
+    await saleRepository.updateSaleInvoiceTotal(conn, saleId, grandTotal);
+
+    await auditLogger.logAudit(
+      {
+        userId: user.userId,
+        action: "SALE_RECORDED",
+        entityType: "sale",
+        entityId: saleId ?? allocations[0]?.movement_id ?? null,
+        details: {
+          sale_id: saleId,
+          branch_id: targetBranchId,
+          total_amount: grandTotal,
+          items_count: allocations.length,
+        },
+      },
+      conn,
+    );
+
+    return {
+      ...(saleId && { sale_id: saleId }),
+      branch_id: targetBranchId,
+      total_amount: grandTotal,
+      items: allocations,
+    };
+  });
+};
+
+const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
+  const targetBranchId = resolveScopedBranchId(user, branch_id ?? null, {
+    requireBranch: true,
+  });
+
+  const branch = await userRepository.findBranchById(targetBranchId);
+  if (!branch || !branch.is_active) {
+    throw new AppError("Branch not found or inactive", 400);
+  }
+
+  const batch = await productRepository.findBatchById(batch_id);
+  if (!batch) {
+    throw new AppError("Batch not found", 404);
+  }
+
+  return withTransaction(pool, async (conn) => {
+    await inventoryRepository.upsertInventoryDelta(
+      conn,
+      targetBranchId,
+      batch_id,
+      quantity,
+    );
+
+    const movementId = await inventoryRepository.insertStockMovement(conn, {
+      branch_id: targetBranchId,
+      batch_id,
+      movement_type: "return",
+      quantity,
+      reference_type: "sale_return",
+      reference_id: null,
+      performed_by: user.userId,
+      notes: notes ?? "Customer return",
+    });
+
+    await auditLogger.logAudit(
+      {
+        userId: user.userId,
+        action: "SALE_RETURN_RECORDED",
+        entityType: "sale_return",
+        entityId: movementId,
+        details: { branch_id: targetBranchId, batch_id, quantity },
+      },
+      conn,
+    );
+
+    return {
+      movement_id: movementId,
+      branch_id: targetBranchId,
+      batch_id,
+      quantity,
+      refund_amount: Number((quantity * Number(batch.selling_price)).toFixed(2)),
+    };
+  });
+};
+
+module.exports = {
+  getSales,
+  recordSale,
+  recordReturn,
+};

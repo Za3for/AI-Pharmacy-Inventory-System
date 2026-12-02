@@ -1,0 +1,220 @@
+const pool = require("../../config/db");
+
+const findAll = async ({ branchId = null, status = null } = {}) => {
+  let sql = `
+    SELECT
+      t.transfer_id,
+      t.source_branch_id,
+      sb.branch_name AS source_branch_name,
+      t.destination_branch_id,
+      db.branch_name AS destination_branch_name,
+      t.requested_by,
+      req_u.full_name AS requested_by_name,
+      t.approved_by,
+      app_u.full_name AS approved_by_name,
+      t.status,
+      t.notes,
+      t.requested_at,
+      t.approved_at,
+      t.completed_at
+    FROM transfers t
+    INNER JOIN branches sb ON t.source_branch_id = sb.branch_id
+    INNER JOIN branches db ON t.destination_branch_id = db.branch_id
+    INNER JOIN users req_u ON t.requested_by = req_u.user_id
+    LEFT JOIN users app_u ON t.approved_by = app_u.user_id
+  `;
+
+  const conditions = [];
+  const params = [];
+
+  if (branchId) {
+    conditions.push(`(t.source_branch_id = ? OR t.destination_branch_id = ?)`);
+    params.push(branchId, branchId);
+  }
+  if (status) {
+    conditions.push(`t.status = ?`);
+    params.push(status);
+  }
+
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+
+  sql += ` ORDER BY t.transfer_id DESC`;
+
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const findById = async (transferId, executor = pool) => {
+  const [rows] = await executor.execute(
+    `SELECT
+       t.transfer_id,
+       t.source_branch_id,
+       sb.branch_name AS source_branch_name,
+       t.destination_branch_id,
+       db.branch_name AS destination_branch_name,
+       t.requested_by,
+       req_u.full_name AS requested_by_name,
+       t.approved_by,
+       app_u.full_name AS approved_by_name,
+       t.status,
+       t.notes,
+       t.requested_at,
+       t.approved_at,
+       t.completed_at
+     FROM transfers t
+     INNER JOIN branches sb ON t.source_branch_id = sb.branch_id
+     INNER JOIN branches db ON t.destination_branch_id = db.branch_id
+     INNER JOIN users req_u ON t.requested_by = req_u.user_id
+     LEFT JOIN users app_u ON t.approved_by = app_u.user_id
+     WHERE t.transfer_id = ?
+     LIMIT 1`,
+    [transferId],
+  );
+  return rows[0] || null;
+};
+
+const findItemsByTransferId = async (transferId, executor = pool) => {
+  const [rows] = await executor.execute(
+    `SELECT
+       ti.transfer_item_id,
+       ti.transfer_id,
+       ti.batch_id,
+       b.batch_number,
+       b.expiry_date,
+       m.medicine_id,
+       m.medicine_name,
+       m.unit,
+       ti.quantity
+     FROM transfer_items ti
+     INNER JOIN batches b ON ti.batch_id = b.batch_id
+     INNER JOIN medicines m ON b.medicine_id = m.medicine_id
+     WHERE ti.transfer_id = ?
+     ORDER BY ti.transfer_item_id ASC`,
+    [transferId],
+  );
+  return rows;
+};
+
+const lockTransferForUpdate = async (conn, transferId) => {
+  const [rows] = await conn.execute(
+    `SELECT transfer_id, source_branch_id, destination_branch_id, requested_by, approved_by, status
+     FROM transfers
+     WHERE transfer_id = ?
+     FOR UPDATE`,
+    [transferId],
+  );
+  return rows[0] || null;
+};
+
+const lockTransferItemsForUpdate = async (conn, transferId) => {
+  const [rows] = await conn.execute(
+    `SELECT transfer_item_id, transfer_id, batch_id, quantity
+     FROM transfer_items
+     WHERE transfer_id = ?
+     FOR UPDATE`,
+    [transferId],
+  );
+  return rows;
+};
+
+const lockSourceInventoryForTransfer = async (conn, branchId, batchId) => {
+  const [rows] = await conn.execute(
+    `SELECT
+       i.inventory_id,
+       i.quantity,
+       i.reserved_quantity,
+       (i.quantity - i.reserved_quantity) AS available_quantity,
+       b.batch_number,
+       (b.expiry_date <= CURDATE()) AS is_expired
+     FROM inventory i
+     INNER JOIN batches b ON i.batch_id = b.batch_id
+     WHERE i.branch_id = ? AND i.batch_id = ?
+     FOR UPDATE`,
+    [branchId, batchId],
+  );
+  return rows[0] || null;
+};
+
+const createTransfer = async (
+  conn,
+  { source_branch_id, destination_branch_id, requested_by, notes },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO transfers (source_branch_id, destination_branch_id, requested_by, status, notes)
+     VALUES (?, ?, ?, 'pending', ?)`,
+    [source_branch_id, destination_branch_id, requested_by, notes ?? null],
+  );
+  return result.insertId;
+};
+
+const createTransferItem = async (conn, { transfer_id, batch_id, quantity }) => {
+  const [result] = await conn.execute(
+    `INSERT INTO transfer_items (transfer_id, batch_id, quantity)
+     VALUES (?, ?, ?)`,
+    [transfer_id, batch_id, quantity],
+  );
+  return result.insertId;
+};
+
+const updateTransferApproval = async (conn, transferId, status, approvedBy) => {
+  const [result] = await conn.execute(
+    `UPDATE transfers
+     SET status = ?, approved_by = ?, approved_at = NOW()
+     WHERE transfer_id = ?`,
+    [status, approvedBy, transferId],
+  );
+  return result.affectedRows;
+};
+
+const updateTransferStatus = async (conn, transferId, status, { completed = false } = {}) => {
+  const sql = completed
+    ? `UPDATE transfers SET status = ?, completed_at = NOW() WHERE transfer_id = ?`
+    : `UPDATE transfers SET status = ? WHERE transfer_id = ?`;
+  const [result] = await conn.execute(sql, [status, transferId]);
+  return result.affectedRows;
+};
+
+const reserveInventoryTx = async (conn, branchId, batchId, qty) => {
+  await conn.execute(
+    `UPDATE inventory
+     SET reserved_quantity = reserved_quantity + ?
+     WHERE branch_id = ? AND batch_id = ?`,
+    [qty, branchId, batchId],
+  );
+};
+
+const releaseReservedInventoryTx = async (conn, branchId, batchId, qty) => {
+  await conn.execute(
+    `UPDATE inventory
+     SET reserved_quantity = GREATEST(0, reserved_quantity - ?)
+     WHERE branch_id = ? AND batch_id = ?`,
+    [qty, branchId, batchId],
+  );
+};
+
+const dispatchInventoryTx = async (conn, branchId, batchId, qty) => {
+  await conn.execute(
+    `UPDATE inventory
+     SET quantity = quantity - ?, reserved_quantity = reserved_quantity - ?
+     WHERE branch_id = ? AND batch_id = ?`,
+    [qty, qty, branchId, batchId],
+  );
+};
+
+module.exports = {
+  findAll,
+  findById,
+  findItemsByTransferId,
+  lockTransferForUpdate,
+  lockTransferItemsForUpdate,
+  lockSourceInventoryForTransfer,
+  createTransfer,
+  createTransferItem,
+  updateTransferApproval,
+  updateTransferStatus,
+  reserveInventoryTx,
+  releaseReservedInventoryTx,
+  dispatchInventoryTx,
+};

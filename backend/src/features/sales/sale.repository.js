@@ -1,0 +1,172 @@
+const pool = require("../../config/db");
+
+const findSales = async ({
+  branchId = null,
+  type = null,
+  from = null,
+  to = null,
+  limit = 100,
+} = {}) => {
+  let sql = `
+    SELECT
+      sm.movement_id,
+      sm.branch_id,
+      br.branch_name,
+      sm.batch_id,
+      b.batch_number,
+      b.expiry_date,
+      b.selling_price,
+      m.medicine_id,
+      m.medicine_name,
+      m.unit,
+      sm.movement_type,
+      sm.quantity,
+      ROUND(sm.quantity * b.selling_price, 2) AS line_total,
+      sm.performed_by,
+      u.full_name AS performed_by_name,
+      sm.notes,
+      sm.created_at
+    FROM stock_movements sm
+    INNER JOIN branches br ON sm.branch_id = br.branch_id
+    INNER JOIN batches b ON sm.batch_id = b.batch_id
+    INNER JOIN medicines m ON b.medicine_id = m.medicine_id
+    LEFT JOIN users u ON sm.performed_by = u.user_id
+  `;
+
+  const conditions = [
+    type ? `sm.movement_type = ?` : `sm.movement_type IN ('sale', 'return')`,
+  ];
+  const params = type ? [type] : [];
+
+  if (branchId) {
+    conditions.push(`sm.branch_id = ?`);
+    params.push(branchId);
+  }
+  if (from) {
+    conditions.push(`DATE(sm.created_at) >= ?`);
+    params.push(from);
+  }
+  if (to) {
+    conditions.push(`DATE(sm.created_at) <= ?`);
+    params.push(to);
+  }
+
+  sql += ` WHERE ${conditions.join(" AND ")} ORDER BY sm.movement_id DESC LIMIT ?`;
+  params.push(Number(limit));
+
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const lockBatchInventoryForSale = async (conn, branchId, batchId) => {
+  const [rows] = await conn.execute(
+    `SELECT
+       i.inventory_id,
+       i.branch_id,
+       i.batch_id,
+       i.quantity,
+       i.reserved_quantity,
+       (i.quantity - i.reserved_quantity) AS available_quantity,
+       b.medicine_id,
+       b.batch_number,
+       b.expiry_date,
+       b.selling_price,
+       (b.expiry_date <= CURDATE()) AS is_expired
+     FROM inventory i
+     INNER JOIN batches b ON i.batch_id = b.batch_id
+     WHERE i.branch_id = ? AND i.batch_id = ?
+     FOR UPDATE`,
+    [branchId, batchId],
+  );
+  return rows[0] || null;
+};
+
+const lockFefoBatchesForMedicine = async (conn, branchId, medicineId) => {
+  const [rows] = await conn.execute(
+    `SELECT
+       i.inventory_id,
+       i.branch_id,
+       i.batch_id,
+       i.quantity,
+       i.reserved_quantity,
+       (i.quantity - i.reserved_quantity) AS available_quantity,
+       b.medicine_id,
+       b.batch_number,
+       b.expiry_date,
+       b.selling_price
+     FROM inventory i
+     INNER JOIN batches b ON i.batch_id = b.batch_id
+     WHERE i.branch_id = ?
+       AND b.medicine_id = ?
+       AND b.expiry_date > CURDATE()
+       AND (i.quantity - i.reserved_quantity) > 0
+     ORDER BY b.expiry_date ASC, b.batch_id ASC
+     FOR UPDATE`,
+    [branchId, medicineId],
+  );
+  return rows;
+};
+
+const deductInventoryQuantity = async (conn, inventoryId, qty) => {
+  await conn.execute(
+    `UPDATE inventory SET quantity = quantity - ? WHERE inventory_id = ?`,
+    [qty, inventoryId],
+  );
+};
+
+const createSaleInvoice = async (conn, { branch_id, sold_by, total_amount, notes }) => {
+  try {
+    const [result] = await conn.execute(
+      `INSERT INTO sales (branch_id, sold_by, total_amount, notes)
+       VALUES (?, ?, ?, ?)`,
+      [branch_id, sold_by, total_amount, notes ?? null],
+    );
+    return result.insertId;
+  } catch (error) {
+    if (error.code === "ER_NO_SUCH_TABLE") {
+      return null;
+    }
+    throw error;
+  }
+};
+
+const createSaleItem = async (
+  conn,
+  { sale_id, batch_id, quantity, unit_price, line_total },
+) => {
+  if (!sale_id) return null;
+  const [result] = await conn.execute(
+    `INSERT INTO sale_items (sale_id, batch_id, quantity, unit_price, line_total)
+     VALUES (?, ?, ?, ?, ?)`,
+    [sale_id, batch_id, quantity, unit_price, line_total],
+  );
+  return result.insertId;
+};
+
+const updateMovementReferenceId = async (conn, movementIds, referenceId) => {
+  if (!referenceId || !movementIds.length) return;
+  const placeholders = movementIds.map(() => "?").join(", ");
+  await conn.execute(
+    `UPDATE stock_movements SET reference_id = ? WHERE movement_id IN (${placeholders})`,
+    [referenceId, ...movementIds],
+  );
+};
+
+const updateSaleInvoiceTotal = async (conn, saleId, totalAmount) => {
+  if (!saleId) return;
+  await conn.execute(`UPDATE sales SET total_amount = ? WHERE sale_id = ?`, [
+    totalAmount,
+    saleId,
+  ]);
+};
+
+module.exports = {
+  findSales,
+  lockBatchInventoryForSale,
+  lockFefoBatchesForMedicine,
+  deductInventoryQuantity,
+  createSaleInvoice,
+  createSaleItem,
+  updateMovementReferenceId,
+  updateSaleInvoiceTotal,
+};

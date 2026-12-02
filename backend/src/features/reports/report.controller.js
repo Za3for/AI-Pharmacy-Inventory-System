@@ -1,0 +1,69 @@
+const reportService = require("./report.service");
+
+const getDashboard = async (req, res) => {
+  const data = await reportService.getDashboard(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Dashboard summary retrieved successfully.",
+    data,
+  });
+};
+
+const getLowStock = async (req, res) => {
+  const data = await reportService.getLowStock(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Low stock report retrieved successfully.",
+    count: data.length,
+    data,
+  });
+};
+
+const getSurplusStock = async (req, res) => {
+  const data = await reportService.getSurplusStock(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Surplus stock report retrieved successfully.",
+    count: data.length,
+    data,
+  });
+};
+
+const getExpiringBatches = async (req, res) => {
+  const data = await reportService.getExpiringBatches(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Expiring batches report retrieved successfully.",
+    count: data.length,
+    data,
+  });
+};
+
+const getSalesSummary = async (req, res) => {
+  const data = await reportService.getSalesSummary(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Sales & demand summary retrieved successfully.",
+    count: data.length,
+    data,
+  });
+};
+
+const getAuditLogs = async (req, res) => {
+  const data = await reportService.getAuditLogs(req.validatedQuery);
+  return res.status(200).json({
+    success: true,
+    message: "Audit logs retrieved successfully.",
+    count: data.length,
+    data,
+  });
+};
+
+module.exports = {
+  getDashboard,
+  getLowStock,
+  getSurplusStock,
+  getExpiringBatches,
+  getSalesSummary,
+  getAuditLogs,
+};

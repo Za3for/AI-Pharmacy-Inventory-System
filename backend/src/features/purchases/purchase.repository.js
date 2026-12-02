@@ -1,0 +1,201 @@
+const pool = require("../../config/db");
+
+const findAll = async ({ branchId = null, supplierId = null, status = null } = {}) => {
+  let sql = `
+    SELECT
+      p.purchase_id,
+      p.branch_id,
+      br.branch_name,
+      p.supplier_id,
+      s.supplier_name,
+      p.requested_by,
+      req_u.full_name AS requested_by_name,
+      p.approved_by,
+      app_u.full_name AS approved_by_name,
+      p.status,
+      p.total_amount,
+      p.notes,
+      p.created_at,
+      p.approved_at
+    FROM purchases p
+    INNER JOIN branches br ON p.branch_id = br.branch_id
+    INNER JOIN suppliers s ON p.supplier_id = s.supplier_id
+    INNER JOIN users req_u ON p.requested_by = req_u.user_id
+    LEFT JOIN users app_u ON p.approved_by = app_u.user_id
+  `;
+  const conditions = [];
+  const params = [];
+
+  if (branchId) {
+    conditions.push(`p.branch_id = ?`);
+    params.push(branchId);
+  }
+  if (supplierId) {
+    conditions.push(`p.supplier_id = ?`);
+    params.push(supplierId);
+  }
+  if (status) {
+    conditions.push(`p.status = ?`);
+    params.push(status);
+  }
+
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+
+  sql += ` ORDER BY p.purchase_id DESC`;
+
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const findById = async (purchaseId, executor = pool) => {
+  const [rows] = await executor.execute(
+    `SELECT
+       p.purchase_id,
+       p.branch_id,
+       br.branch_name,
+       p.supplier_id,
+       s.supplier_name,
+       p.requested_by,
+       req_u.full_name AS requested_by_name,
+       p.approved_by,
+       app_u.full_name AS approved_by_name,
+       p.status,
+       p.total_amount,
+       p.notes,
+       p.created_at,
+       p.approved_at
+     FROM purchases p
+     INNER JOIN branches br ON p.branch_id = br.branch_id
+     INNER JOIN suppliers s ON p.supplier_id = s.supplier_id
+     INNER JOIN users req_u ON p.requested_by = req_u.user_id
+     LEFT JOIN users app_u ON p.approved_by = app_u.user_id
+     WHERE p.purchase_id = ?
+     LIMIT 1`,
+    [purchaseId],
+  );
+  return rows[0] || null;
+};
+
+const findItemsByPurchaseId = async (purchaseId, executor = pool) => {
+  const [rows] = await executor.execute(
+    `SELECT
+       pi.purchase_item_id,
+       pi.purchase_id,
+       pi.medicine_id,
+       m.medicine_name,
+       m.unit,
+       pi.quantity,
+       pi.received_quantity,
+       pi.unit_cost
+     FROM purchase_items pi
+     INNER JOIN medicines m ON pi.medicine_id = m.medicine_id
+     WHERE pi.purchase_id = ?
+     ORDER BY pi.purchase_item_id ASC`,
+    [purchaseId],
+  );
+  return rows;
+};
+
+const lockPurchaseForUpdate = async (conn, purchaseId) => {
+  const [rows] = await conn.execute(
+    `SELECT purchase_id, branch_id, supplier_id, requested_by, approved_by, status, total_amount
+     FROM purchases
+     WHERE purchase_id = ?
+     FOR UPDATE`,
+    [purchaseId],
+  );
+  return rows[0] || null;
+};
+
+const lockPurchaseItemsForUpdate = async (conn, purchaseId) => {
+  const [rows] = await conn.execute(
+    `SELECT purchase_item_id, purchase_id, medicine_id, quantity, received_quantity, unit_cost
+     FROM purchase_items
+     WHERE purchase_id = ?
+     FOR UPDATE`,
+    [purchaseId],
+  );
+  return rows;
+};
+
+const createPurchase = async (conn, { branch_id, supplier_id, requested_by, total_amount, notes }) => {
+  const [result] = await conn.execute(
+    `INSERT INTO purchases (branch_id, supplier_id, requested_by, status, total_amount, notes)
+     VALUES (?, ?, ?, 'pending', ?, ?)`,
+    [branch_id, supplier_id, requested_by, total_amount, notes ?? null],
+  );
+  return result.insertId;
+};
+
+const createPurchaseItem = async (conn, { purchase_id, medicine_id, quantity, unit_cost }) => {
+  const [result] = await conn.execute(
+    `INSERT INTO purchase_items (purchase_id, medicine_id, quantity, received_quantity, unit_cost)
+     VALUES (?, ?, ?, 0, ?)`,
+    [purchase_id, medicine_id, quantity, unit_cost],
+  );
+  return result.insertId;
+};
+
+const updatePurchaseApproval = async (conn, purchaseId, status, approvedBy) => {
+  const [result] = await conn.execute(
+    `UPDATE purchases
+     SET status = ?, approved_by = ?, approved_at = NOW()
+     WHERE purchase_id = ?`,
+    [status, approvedBy, purchaseId],
+  );
+  return result.affectedRows;
+};
+
+const updatePurchaseStatus = async (conn, purchaseId, status) => {
+  const [result] = await conn.execute(
+    `UPDATE purchases SET status = ? WHERE purchase_id = ?`,
+    [status, purchaseId],
+  );
+  return result.affectedRows;
+};
+
+const incrementPurchaseItemReceived = async (conn, purchaseItemId, delta) => {
+  const [result] = await conn.execute(
+    `UPDATE purchase_items
+     SET received_quantity = received_quantity + ?
+     WHERE purchase_item_id = ?`,
+    [delta, purchaseItemId],
+  );
+  return result.affectedRows;
+};
+
+const findOrCreateBatchTx = async (
+  conn,
+  { medicine_id, batch_number, expiry_date, purchase_price, selling_price },
+) => {
+  const [existing] = await conn.execute(
+    `SELECT batch_id FROM batches WHERE medicine_id = ? AND batch_number = ? LIMIT 1`,
+    [medicine_id, batch_number],
+  );
+  if (existing.length > 0) {
+    return existing[0].batch_id;
+  }
+
+  const [inserted] = await conn.execute(
+    `INSERT INTO batches (medicine_id, batch_number, expiry_date, purchase_price, selling_price)
+     VALUES (?, ?, ?, ?, ?)`,
+    [medicine_id, batch_number, expiry_date, purchase_price, selling_price],
+  );
+  return inserted.insertId;
+};
+
+module.exports = {
+  findAll,
+  findById,
+  findItemsByPurchaseId,
+  lockPurchaseForUpdate,
+  lockPurchaseItemsForUpdate,
+  createPurchase,
+  createPurchaseItem,
+  updatePurchaseApproval,
+  updatePurchaseStatus,
+  incrementPurchaseItemReceived,
+  findOrCreateBatchTx,
+};
