@@ -54,11 +54,27 @@ const isWithinBcryptLimit = (password) =>
   typeof password === "string" &&
   Buffer.byteLength(password, "utf8") <= MAX_BCRYPT_BYTES;
 
+/**
+ * Checks whether a password meets complexity rules:
+ * >= 8 chars, <= 72 UTF-8 bytes, uppercase, lowercase, digit, and special character.
+ * @param {string} password
+ * @returns {boolean}
+ */
+const isStrongPassword = (password) =>
+  typeof password === "string" &&
+  password.length >= 8 &&
+  isWithinBcryptLimit(password) &&
+  /[A-Z]/.test(password) &&
+  /[a-z]/.test(password) &&
+  /[0-9]/.test(password) &&
+  /[^A-Za-z0-9]/.test(password);
+
 module.exports = {
   isPlainObject,
   parsePositiveInt,
   normalizeEmail,
   isValidEmail,
   isWithinBcryptLimit,
+  isStrongPassword,
   MAX_BCRYPT_BYTES,
 };

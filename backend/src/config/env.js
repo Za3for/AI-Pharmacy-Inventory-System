@@ -35,9 +35,20 @@ const parsePort = (rawPort, fallback) => {
   return parsed;
 };
 
+const parseCorsOrigin = (rawOrigin) => {
+  if (!rawOrigin || rawOrigin.trim() === "*") {
+    return "*";
+  }
+  return rawOrigin
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+};
+
 const env = Object.freeze({
   nodeEnv: process.env.NODE_ENV || "development",
   port: parsePort(process.env.PORT, 5000),
+  corsOrigin: parseCorsOrigin(process.env.CORS_ORIGIN),
   db: Object.freeze({
     host: process.env.DB_HOST.trim(),
     port: parsePort(process.env.DB_PORT, 3306),

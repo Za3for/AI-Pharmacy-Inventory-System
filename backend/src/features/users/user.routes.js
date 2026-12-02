@@ -6,6 +6,9 @@ const {
 } = require("./user.validator");
 const authenticateToken = require("../../shared/middleware/auth.middleware");
 const authorizeRoles = require("../../shared/middleware/authorize.middleware");
+const {
+  registerLimiter,
+} = require("../../shared/middleware/rate-limit.middleware");
 
 const router = express.Router();
 
@@ -15,6 +18,6 @@ router.use(authenticateToken, authorizeRoles("admin"));
 router.get("/", validateGetUsersQuery, userController.getUsers);
 
 // Create a new user - Admin only
-router.post("/", validateCreateUser, userController.createUser);
+router.post("/", registerLimiter, validateCreateUser, userController.createUser);
 
 module.exports = router;

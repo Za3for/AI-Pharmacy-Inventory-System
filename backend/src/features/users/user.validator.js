@@ -5,6 +5,7 @@ const {
   normalizeEmail,
   isValidEmail,
   isWithinBcryptLimit,
+  isStrongPassword,
 } = require("../../shared/utils/validators");
 
 const ALLOWED_ACCOUNT_STATUSES = ["pending", "active", "inactive"];
@@ -54,10 +55,12 @@ const validateCreateUser = (req, res, next) => {
     }
   }
 
-  if (typeof password !== "string" || password.length < 8) {
-    errors.push("Password must be at least 8 characters long.");
-  } else if (!isWithinBcryptLimit(password)) {
+  if (typeof password !== "string" || !isWithinBcryptLimit(password)) {
     errors.push("Password exceeds maximum allowed length.");
+  } else if (!isStrongPassword(password)) {
+    errors.push(
+      "Password must be at least 8 characters and include uppercase, lowercase, number, and special character.",
+    );
   }
 
   if (errors.length > 0) {

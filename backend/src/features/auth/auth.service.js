@@ -9,9 +9,14 @@ const STATUS_ERRORS = {
   inactive: "Account is inactive",
 };
 
+// Precomputed dummy hash to equalize response timing when an email is not found
+const DUMMY_BCRYPT_HASH =
+  "$2b$12$C6UzMDM.H6dfI/f/IKcEeO6V6bX6mG6qL0S6gJ8y8q5x5h5x5h5x.";
+
 /**
  * Authenticates a user with email and password and issues a signed JWT.
- * Password is verified before checking account_status to prevent account status enumeration.
+ * Runs a constant-time password check even for unknown emails, and verifies password
+ * before checking account_status to prevent email/status enumeration.
  * @param {string} email
  * @param {string} password
  */
@@ -19,6 +24,7 @@ const login = async (email, password) => {
   const user = await userRepository.findByEmail(email);
 
   if (!user) {
+    await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
     throw new AppError("Invalid email or password", 401);
   }
 
@@ -42,6 +48,7 @@ const login = async (email, password) => {
     },
     env.jwt.secret,
     {
+      algorithm: "HS256",
       expiresIn: env.jwt.expiresIn,
     },
   );

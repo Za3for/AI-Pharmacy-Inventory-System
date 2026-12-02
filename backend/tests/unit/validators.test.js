@@ -7,6 +7,7 @@ const {
   normalizeEmail,
   isValidEmail,
   isWithinBcryptLimit,
+  isStrongPassword,
 } = require("../../src/shared/utils/validators");
 const { validateLogin } = require("../../src/features/auth/auth.validator");
 const {
@@ -55,6 +56,13 @@ describe("Shared Validator Utilities", () => {
     assert.equal(isWithinBcryptLimit("a".repeat(72)), true);
     assert.equal(isWithinBcryptLimit("a".repeat(73)), false);
     assert.equal(isWithinBcryptLimit("€".repeat(25)), false); // 75 UTF-8 bytes
+
+    assert.equal(isStrongPassword("StrongPass1!"), true);
+    assert.equal(isStrongPassword("weakpass1!"), false); // no uppercase
+    assert.equal(isStrongPassword("WEAKPASS1!"), false); // no lowercase
+    assert.equal(isStrongPassword("WeakPass!!"), false); // no digit
+    assert.equal(isStrongPassword("WeakPass12"), false); // no special char
+    assert.equal(isStrongPassword("Aa1!"), false); // too short
   });
 });
 

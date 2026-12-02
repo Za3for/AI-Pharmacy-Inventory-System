@@ -22,7 +22,7 @@ const authenticateToken = async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, env.jwt.secret);
+    decoded = jwt.verify(token, env.jwt.secret, { algorithms: ["HS256"] });
   } catch (error) {
     if (error.name === "TokenExpiredError") {
       return next(new AppError("Token has expired.", 401));

@@ -1,9 +1,11 @@
 const express = require("express");
 const cors = require("cors");
 
+const env = require("./config/env");
 const authRoutes = require("./features/auth/auth.routes");
 const userRoutes = require("./features/users/user.routes");
 const authenticateToken = require("./shared/middleware/auth.middleware");
+const securityHeaders = require("./shared/middleware/security-headers.middleware");
 const notFoundHandler = require("./shared/middleware/not-found.middleware");
 const errorHandler = require("./shared/middleware/error.middleware");
 
@@ -12,7 +14,8 @@ const app = express();
 app.disable("x-powered-by");
 
 // Global middlewares
-app.use(cors());
+app.use(securityHeaders);
+app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json({ limit: "10kb" }));
 
 // Feature routes

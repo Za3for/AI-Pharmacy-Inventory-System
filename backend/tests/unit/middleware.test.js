@@ -7,6 +7,10 @@ const env = require("../../src/config/env");
 const authenticateToken = require("../../src/shared/middleware/auth.middleware");
 const authorizeRoles = require("../../src/shared/middleware/authorize.middleware");
 const errorHandler = require("../../src/shared/middleware/error.middleware");
+const securityHeaders = require("../../src/shared/middleware/security-headers.middleware");
+const {
+  createRateLimiter,
+} = require("../../src/shared/middleware/rate-limit.middleware");
 const userRepository = require("../../src/features/users/user.repository");
 const AppError = require("../../src/shared/errors/app-error");
 
@@ -135,5 +139,65 @@ describe("Auth & Authorize Middlewares", () => {
     const res3 = createMockRes();
     errorHandler({ code: "ER_DUP_ENTRY" }, {}, res3, () => {});
     assert.equal(res3.statusCode, 409);
+  });
+
+  it("securityHeaders sets defensive HTTP headers", async () => {
+    const headers = {};
+    const res = {
+      setHeader(k, v) {
+        headers[k] = v;
+      },
+    };
+    const err = await new Promise((resolve) =>
+      securityHeaders({}, res, (e) => resolve(e || null)),
+    );
+    assert.equal(err, null);
+    assert.equal(headers["X-Content-Type-Options"], "nosniff");
+    assert.equal(headers["X-Frame-Options"], "DENY");
+  });
+
+  it("createRateLimiter blocks requests exceeding max with 429 and resets cleanly", async () => {
+    const limiter = createRateLimiter({
+      windowMs: 60_000,
+      max: 2,
+      message: "Too many attempts",
+    });
+
+    const makeRes = () => {
+      const headers = {};
+      return {
+        headers,
+        setHeader(k, v) {
+          headers[k] = v;
+        },
+      };
+    };
+
+    const req = { ip: "10.0.0.1" };
+    const r0 = makeRes();
+    assert.equal(
+      await new Promise((resolve) => limiter(req, r0, (e) => resolve(e || null))),
+      null,
+    );
+    assert.equal(r0.headers["RateLimit-Remaining"], "1");
+
+    const r1 = makeRes();
+    await new Promise((resolve) => limiter(req, r1, resolve));
+    assert.equal(r1.headers["RateLimit-Remaining"], "0");
+
+    const r2 = makeRes();
+    const blockedErr = await new Promise((resolve) =>
+      limiter(req, r2, (err) => resolve(err)),
+    );
+    assert.equal(blockedErr.statusCode, 429);
+    assert.equal(blockedErr.message, "Too many attempts");
+    assert.ok(r2.headers["Retry-After"]);
+
+    limiter.resetAll();
+    const r3 = makeRes();
+    const afterReset = await new Promise((resolve) =>
+      limiter(req, r3, (err) => resolve(err || null)),
+    );
+    assert.equal(afterReset, null);
   });
 });

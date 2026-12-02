@@ -5,6 +5,10 @@ const bcrypt = require("bcryptjs");
 
 const app = require("../../src/app");
 const userRepository = require("../../src/features/users/user.repository");
+const {
+  loginLimiter,
+  registerLimiter,
+} = require("../../src/shared/middleware/rate-limit.middleware");
 
 describe("Backend API Integration Tests (HTTP Pipeline)", () => {
   let server;
@@ -55,6 +59,8 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
 
   beforeEach(async () => {
     mock.restoreAll();
+    loginLimiter.resetAll();
+    registerLimiter.resetAll();
     nextUserId = 100;
     usersStore = [
       {
@@ -176,10 +182,13 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
     }
   });
 
-  it("GET /api/health returns 200", async () => {
-    const res = await request("/api/health");
-    assert.equal(res.status, 200);
-    assert.equal(res.body.success, true);
+  it("GET /api/health returns 200 with security headers", async () => {
+    const raw = await fetch(`${baseUrl}/api/health`);
+    const body = await raw.json();
+    assert.equal(raw.status, 200);
+    assert.equal(body.success, true);
+    assert.equal(raw.headers.get("x-content-options") || raw.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(raw.headers.get("x-frame-options"), "DENY");
   });
 
   it("returns 404 JSON for unknown routes and 400 JSON for malformed JSON", async () => {
@@ -359,5 +368,45 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
       }),
     });
     assert.equal(duplicate.status, 409);
+
+    const weakPass = await request("/api/users", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        branch_id: 1,
+        role_id: 3,
+        full_name: "Weak Pass User",
+        email: "weak@pharmacy.local",
+        password: "password123",
+      }),
+    });
+    assert.equal(weakPass.status, 400);
+    assert.equal(weakPass.body.message, "Validation failed");
+  });
+
+  it("POST /api/auth/login enforces rate limiting after 10 attempts", async () => {
+    for (let i = 0; i < 8; i++) {
+      const res = await request("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: "nobody@pharmacy.local",
+          password: "WrongPassword1!",
+        }),
+      });
+      assert.equal(res.status, 401);
+    }
+
+    const throttled = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        email: "nobody@pharmacy.local",
+        password: "WrongPassword1!",
+      }),
+    });
+    assert.equal(throttled.status, 429);
+    assert.equal(
+      throttled.body.message,
+      "Too many login attempts. Please try again later.",
+    );
   });
 });
