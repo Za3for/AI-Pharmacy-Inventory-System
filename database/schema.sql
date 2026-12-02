@@ -1,8 +1,7 @@
-
 -- ==========================================
 -- AI PHARMACY INVENTORY SYSTEM
 -- Database Schema
--- Version: 1.0
+-- Version: 1.1 (Security & Audit Ready)
 -- ==========================================
 
 -- WARNING:
@@ -89,6 +88,8 @@ CREATE TABLE medicines (
     manufacturer VARCHAR(150),
     unit VARCHAR(50) NOT NULL DEFAULT 'piece',
     minimum_stock INT NOT NULL DEFAULT 0,
+    is_controlled BOOLEAN NOT NULL DEFAULT FALSE,
+    criticality TINYINT NOT NULL DEFAULT 1,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
@@ -97,7 +98,10 @@ CREATE TABLE medicines (
         REFERENCES categories(category_id),
 
     CONSTRAINT chk_minimum_stock
-        CHECK (minimum_stock >= 0)
+        CHECK (minimum_stock >= 0),
+
+    CONSTRAINT chk_medicine_criticality
+        CHECK (criticality IN (1, 2, 3))
 ) ENGINE=InnoDB;
 
 -- ==========================================
@@ -374,13 +378,16 @@ CREATE TABLE audit_logs (
     entity_type VARCHAR(100) NOT NULL,
     entity_id BIGINT,
     details JSON,
+    prev_hash VARCHAR(64) NOT NULL,
+    entry_hash VARCHAR(64) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT fk_audit_user
         FOREIGN KEY (user_id)
         REFERENCES users(user_id),
 
-    INDEX idx_audit_created (created_at)
+    INDEX idx_audit_created (created_at),
+    INDEX idx_audit_entry_hash (entry_hash)
 ) ENGINE=InnoDB;
 
 -- ==========================================
