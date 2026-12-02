@@ -8,7 +8,9 @@ const userRepository = require("../../src/features/users/user.repository");
 const {
   loginLimiter,
   registerLimiter,
+  apiLimiter,
 } = require("../../src/shared/middleware/rate-limit.middleware");
+const bruteForce = require("../../src/shared/middleware/brute-force.middleware");
 
 describe("Backend API Integration Tests (HTTP Pipeline)", () => {
   let server;
@@ -61,6 +63,8 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
     mock.restoreAll();
     loginLimiter.resetAll();
     registerLimiter.resetAll();
+    apiLimiter.resetAll();
+    bruteForce.resetAll();
     nextUserId = 100;
     usersStore = [
       {
@@ -176,6 +180,9 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
 
   after(async () => {
     mock.restoreAll();
+    loginLimiter.shutdown();
+    registerLimiter.shutdown();
+    apiLimiter.shutdown();
     if (server) {
       server.closeAllConnections?.();
       await new Promise((resolve) => server.close(resolve));
@@ -187,8 +194,8 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
     const body = await raw.json();
     assert.equal(raw.status, 200);
     assert.equal(body.success, true);
-    assert.equal(raw.headers.get("x-content-options") || raw.headers.get("x-content-type-options"), "nosniff");
-    assert.equal(raw.headers.get("x-frame-options"), "DENY");
+    assert.equal(raw.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(raw.headers.get("x-frame-options"), "SAMEORIGIN");
   });
 
   it("returns 404 JSON for unknown routes and 400 JSON for malformed JSON", async () => {
@@ -233,6 +240,7 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
     assert.equal(pendingLogin.status, 403);
     assert.equal(pendingLogin.body.message, "Account is pending approval");
 
+    loginLimiter.resetAll();
     const inactiveLogin = await request("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({
@@ -384,12 +392,13 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
     assert.equal(weakPass.body.message, "Validation failed");
   });
 
-  it("POST /api/auth/login enforces rate limiting after 10 attempts", async () => {
-    for (let i = 0; i < 8; i++) {
+  it("POST /api/auth/login enforces IP rate limiting after 5 attempts", async () => {
+    // beforeEach already consumed 2 login attempts (admin + pharm)
+    for (let i = 0; i < 3; i++) {
       const res = await request("/api/auth/login", {
         method: "POST",
         body: JSON.stringify({
-          email: "nobody@pharmacy.local",
+          email: `nobody${i}@pharmacy.local`,
           password: "WrongPassword1!",
         }),
       });
@@ -399,14 +408,42 @@ describe("Backend API Integration Tests (HTTP Pipeline)", () => {
     const throttled = await request("/api/auth/login", {
       method: "POST",
       body: JSON.stringify({
-        email: "nobody@pharmacy.local",
+        email: "nobody3@pharmacy.local",
         password: "WrongPassword1!",
       }),
     });
     assert.equal(throttled.status, 429);
     assert.equal(
       throttled.body.message,
-      "Too many login attempts. Please try again later.",
+      "Too many login attempts from this IP. Please try again after 1 minute.",
+    );
+  });
+
+  it("POST /api/auth/login enforces brute-force lockout after 5 failed attempts on an account", async () => {
+    for (let i = 0; i < 5; i++) {
+      loginLimiter.resetAll();
+      const res = await request("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: "pharm@pharmacy.local",
+          password: "WrongPassword1!",
+        }),
+      });
+      assert.equal(res.status, 401);
+    }
+
+    loginLimiter.resetAll();
+    const locked = await request("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify({
+        email: "pharm@pharmacy.local",
+        password: testPassword,
+      }),
+    });
+    assert.equal(locked.status, 429);
+    assert.equal(
+      locked.body.message,
+      "Too many failed login attempts. Account is temporarily locked. Please try again later.",
     );
   });
 });

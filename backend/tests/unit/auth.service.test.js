@@ -7,11 +7,13 @@ const jwt = require("jsonwebtoken");
 const env = require("../../src/config/env");
 const authService = require("../../src/features/auth/auth.service");
 const userRepository = require("../../src/features/users/user.repository");
+const bruteForce = require("../../src/shared/middleware/brute-force.middleware");
 const AppError = require("../../src/shared/errors/app-error");
 
 describe("Auth Service", () => {
   afterEach(() => {
     mock.restoreAll();
+    bruteForce.resetAll();
   });
 
   it("throws 401 when user does not exist", async () => {

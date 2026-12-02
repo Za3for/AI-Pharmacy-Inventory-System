@@ -2,6 +2,10 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const env = require("../../config/env");
 const AppError = require("../../shared/errors/app-error");
+const {
+  recordFailedLogin,
+  clearFailedLogins,
+} = require("../../shared/middleware/brute-force.middleware");
 const userRepository = require("../users/user.repository");
 
 const STATUS_ERRORS = {
@@ -20,19 +24,23 @@ const DUMMY_BCRYPT_HASH =
  * @param {string} email
  * @param {string} password
  */
-const login = async (email, password) => {
+const login = async (email, password, clientIp = "unknown") => {
   const user = await userRepository.findByEmail(email);
 
   if (!user) {
     await bcrypt.compare(password, DUMMY_BCRYPT_HASH);
+    await recordFailedLogin(email, clientIp);
     throw new AppError("Invalid email or password", 401);
   }
 
   const isPasswordValid = await bcrypt.compare(password, user.password_hash);
 
   if (!isPasswordValid) {
+    await recordFailedLogin(email, clientIp);
     throw new AppError("Invalid email or password", 401);
   }
+
+  clearFailedLogins(email, clientIp);
 
   if (user.account_status !== "active") {
     const message =

@@ -1,11 +1,12 @@
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 
 const env = require("./config/env");
 const authRoutes = require("./features/auth/auth.routes");
 const userRoutes = require("./features/users/user.routes");
 const authenticateToken = require("./shared/middleware/auth.middleware");
-const securityHeaders = require("./shared/middleware/security-headers.middleware");
+const { apiLimiter } = require("./shared/middleware/rate-limit.middleware");
 const notFoundHandler = require("./shared/middleware/not-found.middleware");
 const errorHandler = require("./shared/middleware/error.middleware");
 
@@ -13,10 +14,11 @@ const app = express();
 
 app.disable("x-powered-by");
 
-// Global middlewares
-app.use(securityHeaders);
+// Global security & parsing middlewares
+app.use(helmet());
 app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json({ limit: "10kb" }));
+app.use("/api", apiLimiter);
 
 // Feature routes
 app.use("/api/auth", authRoutes);

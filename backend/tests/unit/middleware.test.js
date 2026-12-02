@@ -7,10 +7,13 @@ const env = require("../../src/config/env");
 const authenticateToken = require("../../src/shared/middleware/auth.middleware");
 const authorizeRoles = require("../../src/shared/middleware/authorize.middleware");
 const errorHandler = require("../../src/shared/middleware/error.middleware");
-const securityHeaders = require("../../src/shared/middleware/security-headers.middleware");
 const {
-  createRateLimiter,
-} = require("../../src/shared/middleware/rate-limit.middleware");
+  bruteForceGuard,
+  recordFailedLogin,
+  clearFailedLogins,
+  resetAll: resetBruteForce,
+  MAX_FAILED_ATTEMPTS,
+} = require("../../src/shared/middleware/brute-force.middleware");
 const userRepository = require("../../src/features/users/user.repository");
 const AppError = require("../../src/shared/errors/app-error");
 
@@ -39,6 +42,7 @@ const createMockRes = () => {
 describe("Auth & Authorize Middlewares", () => {
   afterEach(() => {
     mock.restoreAll();
+    resetBruteForce();
   });
 
   it("authenticateToken rejects missing, malformed, and invalid tokens", async () => {
@@ -141,63 +145,35 @@ describe("Auth & Authorize Middlewares", () => {
     assert.equal(res3.statusCode, 409);
   });
 
-  it("securityHeaders sets defensive HTTP headers", async () => {
+  it("bruteForceGuard locks after MAX_FAILED_ATTEMPTS and unlocks on clearFailedLogins", async () => {
+    const email = "target@pharmacy.local";
+    const ip = "10.0.0.5";
+
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) {
+      await recordFailedLogin(email, ip, { applyDelay: false });
+    }
+
     const headers = {};
     const res = {
       setHeader(k, v) {
         headers[k] = v;
       },
     };
-    const err = await new Promise((resolve) =>
-      securityHeaders({}, res, (e) => resolve(e || null)),
+
+    const lockedErr = await new Promise((resolve) =>
+      bruteForceGuard({ ip, body: { email } }, res, (err) =>
+        resolve(err || null),
+      ),
     );
-    assert.equal(err, null);
-    assert.equal(headers["X-Content-Type-Options"], "nosniff");
-    assert.equal(headers["X-Frame-Options"], "DENY");
-  });
+    assert.equal(lockedErr.statusCode, 429);
+    assert.ok(headers["Retry-After"]);
 
-  it("createRateLimiter blocks requests exceeding max with 429 and resets cleanly", async () => {
-    const limiter = createRateLimiter({
-      windowMs: 60_000,
-      max: 2,
-      message: "Too many attempts",
-    });
-
-    const makeRes = () => {
-      const headers = {};
-      return {
-        headers,
-        setHeader(k, v) {
-          headers[k] = v;
-        },
-      };
-    };
-
-    const req = { ip: "10.0.0.1" };
-    const r0 = makeRes();
-    assert.equal(
-      await new Promise((resolve) => limiter(req, r0, (e) => resolve(e || null))),
-      null,
+    clearFailedLogins(email, ip);
+    const unlockedErr = await new Promise((resolve) =>
+      bruteForceGuard({ ip, body: { email } }, res, (err) =>
+        resolve(err || null),
+      ),
     );
-    assert.equal(r0.headers["RateLimit-Remaining"], "1");
-
-    const r1 = makeRes();
-    await new Promise((resolve) => limiter(req, r1, resolve));
-    assert.equal(r1.headers["RateLimit-Remaining"], "0");
-
-    const r2 = makeRes();
-    const blockedErr = await new Promise((resolve) =>
-      limiter(req, r2, (err) => resolve(err)),
-    );
-    assert.equal(blockedErr.statusCode, 429);
-    assert.equal(blockedErr.message, "Too many attempts");
-    assert.ok(r2.headers["Retry-After"]);
-
-    limiter.resetAll();
-    const r3 = makeRes();
-    const afterReset = await new Promise((resolve) =>
-      limiter(req, r3, (err) => resolve(err || null)),
-    );
-    assert.equal(afterReset, null);
+    assert.equal(unlockedErr, null);
   });
 });
