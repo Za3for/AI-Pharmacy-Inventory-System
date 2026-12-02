@@ -25,22 +25,22 @@
 }
 
 :root[data-theme="dark"] {
-  --bg-shell: #0b1211;
-  --bg-sidebar: #0f1917;
-  --bg-surface: #142220;
-  --bg-panel: rgba(20, 34, 32, 0.86);
-  --bg-soft: #1b2d2a;
-  --bg-muted: #101c1a;
-  --bg-hover: #192a27;
-  --forest: #34d399;
-  --forest-hover: #10b981;
-  --on-accent: #06201a;
-  --active-bubble: rgba(6, 32, 26, 0.14);
-  --text-primary: #ecfdf5;
-  --text-secondary: #9fbab4;
-  --text-muted: #6e8b85;
-  --border-soft: #213632;
-  --icon-bubble: #1b2d2a;
+  --bg-shell: #09090b;
+  --bg-sidebar: #111113;
+  --bg-surface: #18181b;
+  --bg-panel: #121215;
+  --bg-soft: #27272a;
+  --bg-muted: #1f1f23;
+  --bg-hover: #222226;
+  --forest: #f4f4f5;
+  --forest-hover: #e4e4e7;
+  --on-accent: #09090b;
+  --active-bubble: rgba(9, 9, 11, 0.12);
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --border-soft: #27272a;
+  --icon-bubble: #27272a;
 
   --pastel-lime: #d8ef9f;
   --pastel-mint: #9fe0d3;
