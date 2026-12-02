@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { createMedicine, getMedicines } from '../services/pharmacyApi';
+import { createMedicine, getCategories, getMedicines } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 
@@ -11,6 +11,7 @@ export default function Medicines() {
   const [categories, setCategories] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -21,20 +22,28 @@ export default function Medicines() {
 
   const isAdmin = canManageAdmin(getUser());
 
-  const fetchCatalog = (targetPage = page, targetSearch = search, targetCat = categoryId) =>
+  useEffect(() => {
+    getCategories().then(setCategories).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const fetchCatalog = (targetPage = page, targetSearch = debouncedSearch, targetCat = categoryId) =>
     getMedicines({ page: targetPage, limit: PAGE_LIMIT, search: targetSearch, categoryId: targetCat })
       .then((res) => {
         setItems(res.items || []);
-        setCategories(res.categories || []);
         setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
 
   useEffect(() => {
-    fetchCatalog(page, search, categoryId);
+    fetchCatalog(page, debouncedSearch, categoryId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, search, categoryId]);
+  }, [page, debouncedSearch, categoryId]);
 
   const handleAdd = async (e) => {
     e.preventDefault();

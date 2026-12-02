@@ -45,10 +45,7 @@ export const getMedicines = async (params = {}) => {
   if (params.categoryId) queryParams.category_id = params.categoryId;
   const query = new URLSearchParams(queryParams).toString();
 
-  const [rows, categories] = await Promise.all([
-    apiRequest(`/products/medicines${query ? `?${query}` : ''}`).then(toList),
-    getCategories().catch(() => []),
-  ]);
+  const rows = toList(await apiRequest(`/products/medicines${query ? `?${query}` : ''}`));
 
   const normalized = rows.map((m) => ({
     id: m.medicine_id ?? m.id,
@@ -71,7 +68,6 @@ export const getMedicines = async (params = {}) => {
   return {
     items: normalized.slice(start, start + limit),
     allItems: normalized,
-    categories,
     pagination: {
       page,
       limit,
