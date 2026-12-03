@@ -1,0 +1,2 @@
+transfer_id,source_branch_id,destination_branch_id,medicine_id,batch_id,quantity,status,expected_arrival_date,created_at
+TR-G6,BR-2,BR-1,MED-G6,B-G6-BR2,10,IN_TRANSIT,2026-12-03,2026-11-30T09:00:00+00:00

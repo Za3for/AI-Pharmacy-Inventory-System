@@ -1,0 +1,510 @@
+"""N2 — Average Daily Demand (ADD), Days of Cover, Lead Time, Safety & Target Stock.
+
+Strictly read-only and deterministic:
+- Takes an explicit `as_of` date; never calls `datetime.now()`.
+- Uses `day_boundary_timezone` from config to produce one fixed `snapshot_at`.
+- When `stockout_handling_mode == "exclude_stockout_days"`, stockout days are
+  excluded from BOTH the numerator (net sales on those days) and denominator (`valid_days`).
+- Uses destination/default lead time only (never `source_branch_id`, avoiding N2/N4 circularity).
+"""
+
+from __future__ import annotations
+
+import statistics
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
+from enum import Enum
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from pharmacy_ai.config import PolicyConfig, resolve_timezone
+from pharmacy_ai.contracts.schemas import (
+    AlertContract,
+    AlertSeverity,
+    AlertType,
+    CalculationTrace,
+)
+from pharmacy_ai.data_access.models import (
+    InventoryBatch,
+    InventoryTransaction,
+    SaleRecord,
+)
+from pharmacy_ai.data_access.repository import InventoryReadRepository
+
+
+class VolatilityLevel(str, Enum):
+    """Demand volatility classification derived from coefficient of variation."""
+
+    UNKNOWN = "UNKNOWN"
+    NONE = "NONE"
+    LOW = "LOW"
+    MODERATE = "MODERATE"
+    HIGH = "HIGH"
+
+
+class DemandAverageResult(BaseModel):
+    """JSON-serializable output of N2 demand calculation for one branch and medicine."""
+
+    model_config = ConfigDict(frozen=True)
+
+    branch_id: str = Field(min_length=1)
+    medicine_id: str = Field(min_length=1)
+    snapshot_at: datetime
+    algorithm_version: str = Field(min_length=1)
+    demand_window_days: int = Field(ge=1)
+    stockout_handling_mode: str
+    valid_days: int = Field(ge=0)
+    stockout_days: int = Field(ge=0)
+    total_units_sold: float = Field(ge=0.0)
+    average_daily_demand: float | None = Field(default=None, ge=0.0)
+    available_stock: float = Field(ge=0.0)
+    days_of_cover: float | None = Field(default=None, ge=0.0)
+    lead_time_days: int = Field(ge=0)
+    lead_time_stock: float | None = Field(default=None, ge=0.0)
+    safety_stock: float | None = Field(default=None, ge=0.0)
+    target_stock: float | None = Field(default=None, ge=0.0)
+    retention_stock: float | None = Field(default=None, ge=0.0)
+    daily_std_dev: float | None = Field(default=None, ge=0.0)
+    coefficient_of_variation: float | None = Field(default=None, ge=0.0)
+    volatility_level: VolatilityLevel
+    is_reliable: bool
+    data_quality_flags: list[str] = Field(default_factory=list)
+    calculation_trace: CalculationTrace
+    reason: str = Field(min_length=1)
+
+
+def _resolve_snapshot_at(as_of: date, tz: ZoneInfo) -> datetime:
+    """Return one fixed end-of-day snapshot timestamp for `as_of` in `tz`."""
+    return datetime.combine(as_of, time(23, 59, 59), tzinfo=tz)
+
+
+def _normalize_tx_datetime(tx_at: datetime, tz: ZoneInfo) -> datetime:
+    """Normalize naive or aware transaction timestamps into the configured timezone."""
+    if tx_at.tzinfo is None:
+        return tx_at.replace(tzinfo=tz)
+    return tx_at.astimezone(tz)
+
+
+def _compute_usable_on_hand(
+    batches: list[InventoryBatch],
+    as_of: date,
+    transferable_statuses: set[str],
+) -> float:
+    """Sum unreserved, non-expired, positive-quantity batch stock."""
+    return sum(
+        b.unreserved_quantity
+        for b in batches
+        if b.quantity > 0.0
+        and b.unreserved_quantity > 0.0
+        and b.status in transferable_statuses
+        and b.expiry_date > as_of
+    )
+
+
+def _evaluate_window(
+    window_days: int,
+    as_of: date,
+    sales: list[SaleRecord],
+    sorted_txs: list[tuple[datetime, float]],
+    tz: ZoneInfo,
+    mode: str,
+) -> tuple[int, int, list[float], bool, int]:
+    """Evaluate valid days, stockout days, and daily net sales across `window_days`."""
+    window_start = as_of - timedelta(days=window_days - 1)
+    window_dates = [window_start + timedelta(days=offset) for offset in range(window_days)]
+
+    daily_net_sales: dict[date, float] = defaultdict(float)
+    sales_rows_in_window = 0
+    for sale in sales:
+        if window_start <= sale.sale_date <= as_of:
+            sales_rows_in_window += 1
+            daily_net_sales[sale.sale_date] += sale.net_quantity_sold
+
+    # Two-pointer carry-forward scan across sorted ledger transactions (includes pre-window entries)
+    tx_idx = 0
+    latest_balance: float | None = None
+    missing_ledger_history = False
+    is_stockout_by_day: dict[date, bool] = {}
+
+    for day in window_dates:
+        day_end = datetime.combine(day, time(23, 59, 59), tzinfo=tz)
+        while tx_idx < len(sorted_txs) and sorted_txs[tx_idx][0] <= day_end:
+            latest_balance = sorted_txs[tx_idx][1]
+            tx_idx += 1
+
+        if latest_balance is None:
+            missing_ledger_history = True
+            is_stockout_by_day[day] = False
+        else:
+            is_stockout_by_day[day] = latest_balance <= 0.0
+
+    stockout_days = sum(1 for day in window_dates if is_stockout_by_day[day])
+    if mode == "exclude_stockout_days":
+        valid_dates = [day for day in window_dates if not is_stockout_by_day[day]]
+    else:
+        valid_dates = window_dates
+
+    valid_daily_series = [daily_net_sales.get(day, 0.0) for day in valid_dates]
+    return (
+        len(valid_dates),
+        stockout_days,
+        valid_daily_series,
+        missing_ledger_history,
+        sales_rows_in_window,
+    )
+
+
+def _compute_demand_from_records(
+    branch_id: str,
+    medicine_id: str,
+    batches: list[InventoryBatch],
+    sales: list[SaleRecord],
+    transactions: list[InventoryTransaction],
+    config: PolicyConfig,
+    as_of: date,
+) -> DemandAverageResult:
+    """Pure deterministic N2 computation from pre-fetched records for one (branch, medicine)."""
+    tz = resolve_timezone(config.demand.day_boundary_timezone.value)
+    snapshot_at = _resolve_snapshot_at(as_of, tz)
+    transferable_statuses = set(config.batch_status_rules.transferable_statuses.value)
+    available_stock = _compute_usable_on_hand(batches, as_of, transferable_statuses)
+
+    # Ignore future-dated sales and transactions strictly after `as_of` / `snapshot_at`
+    bounded_sales = [s for s in sales if s.sale_date <= as_of]
+    sorted_txs = sorted(
+        (
+            (_normalize_tx_datetime(tx.transaction_at, tz), tx.balance_after)
+            for tx in transactions
+            if _normalize_tx_datetime(tx.transaction_at, tz) <= snapshot_at
+        ),
+        key=lambda item: item[0],
+    )
+
+    base_window = config.demand.demand_window_days.value
+    min_valid_days = config.demand.min_valid_sales_days.value
+    fallback_window = config.demand.fallback_lookback_days.value
+    mode = config.demand.stockout_handling_mode.value
+
+    active_window = base_window
+    (
+        valid_days,
+        stockout_days,
+        valid_series,
+        missing_ledger,
+        sales_rows_in_window,
+    ) = _evaluate_window(active_window, as_of, bounded_sales, sorted_txs, tz, mode)
+
+    flags: list[str] = []
+    if (
+        valid_days < min_valid_days
+        and fallback_window is not None
+        and fallback_window > base_window
+    ):
+        active_window = fallback_window
+        (
+            valid_days,
+            stockout_days,
+            valid_series,
+            missing_ledger,
+            sales_rows_in_window,
+        ) = _evaluate_window(active_window, as_of, bounded_sales, sorted_txs, tz, mode)
+        flags.append("FALLBACK_WINDOW_USED")
+
+    total_units_sold = sum(valid_series)
+    add: float | None = None if valid_days == 0 else (total_units_sold / valid_days)
+    days_of_cover: float | None = (
+        None if (add is None or add == 0.0) else (available_stock / add)
+    )
+
+    lead_time_days = config.get_lead_time_days(branch_id)
+    safety_days = config.inventory_policy.safety_stock_days.value
+    cycle_days = config.inventory_policy.cycle_cover_days.value
+    retention_days = config.inventory_policy.retention_stock_days.value
+
+    if add is not None:
+        lead_time_stock: float | None = add * lead_time_days
+        safety_stock: float | None = add * safety_days
+        target_stock: float | None = add * (lead_time_days + safety_days + cycle_days)
+        retention_stock: float | None = add * retention_days
+    else:
+        lead_time_stock = None
+        safety_stock = None
+        target_stock = None
+        retention_stock = None
+
+    if valid_days < 2:
+        daily_std_dev: float | None = None
+        cv: float | None = None
+        volatility_level = VolatilityLevel.UNKNOWN
+    elif add == 0.0:
+        daily_std_dev = 0.0
+        cv = None
+        volatility_level = VolatilityLevel.NONE
+    else:
+        daily_std_dev = statistics.stdev(valid_series)
+        assert add is not None and add > 0.0
+        cv = daily_std_dev / add
+        if cv >= config.demand.volatility_high_cv_threshold.value:
+            volatility_level = VolatilityLevel.HIGH
+            flags.append("HIGH_VOLATILITY")
+        elif cv >= config.demand.volatility_moderate_cv_threshold.value:
+            volatility_level = VolatilityLevel.MODERATE
+        else:
+            volatility_level = VolatilityLevel.LOW
+
+    if valid_days == 0:
+        flags.append("NO_VALID_DAYS")
+    elif valid_days < min_valid_days:
+        flags.append("INSUFFICIENT_VALID_DAYS")
+    if add == 0.0:
+        flags.append("ZERO_DEMAND")
+    if sales_rows_in_window == 0 and valid_days > 0:
+        flags.append("NO_SALES_HISTORY")
+    if missing_ledger:
+        flags.append("NO_LEDGER_HISTORY")
+
+    is_reliable = valid_days >= min_valid_days
+
+    window_start = as_of - timedelta(days=active_window - 1)
+    steps = [
+        f"Window [{window_start.isoformat()} .. {as_of.isoformat()}] ({active_window} days), mode={mode}.",
+        f"Classified {stockout_days} stockout day(s) and {valid_days} valid day(s).",
+        f"Summed net sales on valid days = {total_units_sold:.4f} across {sales_rows_in_window} sale row(s).",
+        (
+            "ADD is None because valid_days == 0 (cannot divide by zero)."
+            if add is None
+            else f"ADD = {total_units_sold:.4f} / {valid_days} = {add:.4f} units/day."
+        ),
+        (
+            "days_of_cover = None (ADD is zero or unknown)."
+            if days_of_cover is None
+            else f"days_of_cover = {available_stock:.4f} / {add:.4f} = {days_of_cover:.4f} days."
+        ),
+        (
+            "Stock targets are None because ADD is None."
+            if target_stock is None
+            else (
+                f"lead_time_stock={lead_time_stock:.4f}, safety_stock={safety_stock:.4f}, "
+                f"target_stock={target_stock:.4f}, retention_stock={retention_stock:.4f}."
+            )
+        ),
+    ]
+    assumptions = [
+        f"day_boundary_timezone={config.demand.day_boundary_timezone.value} ({config.demand.day_boundary_timezone.status})",
+        f"stockout_handling_mode={mode} ({config.demand.stockout_handling_mode.status})",
+        f"lead_time_days={lead_time_days}, safety_stock_days={safety_days}, cycle_cover_days={cycle_days}, retention_stock_days={retention_days}",
+    ]
+    if mode == "exclude_stockout_days":
+        assumptions.append("Stockout days excluded from both numerator and denominator.")
+
+    if add is None:
+        reason = (
+            f"Demand could not be estimated for {branch_id}/{medicine_id}: "
+            f"0 valid days across {active_window}-day window."
+        )
+    elif add == 0.0:
+        reason = (
+            f"Zero demand observed over {valid_days} valid days "
+            f"(available_stock={available_stock:.2f}, days_of_cover=None)."
+        )
+    else:
+        reason = (
+            f"ADD={add:.2f}/day over {valid_days} valid days "
+            f"({stockout_days} stockout days); target_stock={target_stock:.2f}, "
+            f"days_of_cover={days_of_cover:.2f}."
+        )
+
+    return DemandAverageResult(
+        branch_id=branch_id,
+        medicine_id=medicine_id,
+        snapshot_at=snapshot_at,
+        algorithm_version=config.algorithm_version,
+        demand_window_days=active_window,
+        stockout_handling_mode=mode,
+        valid_days=valid_days,
+        stockout_days=stockout_days,
+        total_units_sold=total_units_sold,
+        average_daily_demand=add,
+        available_stock=available_stock,
+        days_of_cover=days_of_cover,
+        lead_time_days=lead_time_days,
+        lead_time_stock=lead_time_stock,
+        safety_stock=safety_stock,
+        target_stock=target_stock,
+        retention_stock=retention_stock,
+        daily_std_dev=daily_std_dev,
+        coefficient_of_variation=cv,
+        volatility_level=volatility_level,
+        is_reliable=is_reliable,
+        data_quality_flags=flags,
+        calculation_trace=CalculationTrace(
+            inputs={
+                "branch_id": branch_id,
+                "medicine_id": medicine_id,
+                "as_of": as_of.isoformat(),
+                "window_days": active_window,
+                "available_stock": available_stock,
+                "sales_rows_in_window": sales_rows_in_window,
+                "ledger_tx_count": len(sorted_txs),
+            },
+            steps=steps,
+            assumptions=assumptions,
+        ),
+        reason=reason,
+    )
+
+
+def evaluate_demand_alerts(result: DemandAverageResult) -> list[AlertContract]:
+    """Produce Agent 1 alert objects for N2 demand anomalies (ADD=None or unreliable ADD)."""
+    alerts: list[AlertContract] = []
+    if result.average_daily_demand is None:
+        alerts.append(
+            AlertContract(
+                alert_id=f"ALT-{result.branch_id}-{result.medicine_id}-{AlertType.STOCKOUT.value}",
+                branch_id=result.branch_id,
+                medicine_id=result.medicine_id,
+                alert_type=AlertType.STOCKOUT,
+                severity=AlertSeverity.HIGH,
+                current_quantity=result.available_stock,
+                threshold_value=0.0,
+                metrics={
+                    "valid_days": result.valid_days,
+                    "stockout_days": result.stockout_days,
+                    "data_quality_flags": result.data_quality_flags,
+                },
+                snapshot_at=result.snapshot_at,
+                algorithm_version=result.algorithm_version,
+                calculation_trace=result.calculation_trace,
+                reason=(
+                    f"Zero valid stock days over {result.demand_window_days}d window "
+                    f"for {result.branch_id}/{result.medicine_id}: stockout with unknown demand."
+                ),
+            )
+        )
+        alerts.append(
+            AlertContract(
+                alert_id=f"ALT-{result.branch_id}-{result.medicine_id}-{AlertType.DATA_QUALITY.value}",
+                branch_id=result.branch_id,
+                medicine_id=result.medicine_id,
+                alert_type=AlertType.DATA_QUALITY,
+                severity=AlertSeverity.WARNING,
+                current_quantity=float(result.valid_days),
+                threshold_value=1.0,
+                metrics={"data_quality_flags": result.data_quality_flags},
+                snapshot_at=result.snapshot_at,
+                algorithm_version=result.algorithm_version,
+                calculation_trace=result.calculation_trace,
+                reason=(
+                    f"Demand cannot be estimated (ADD is None) for {result.branch_id}/{result.medicine_id}; "
+                    "automated transfer/purchase recommendations are suppressed."
+                ),
+            )
+        )
+    elif not result.is_reliable:
+        alerts.append(
+            AlertContract(
+                alert_id=f"ALT-{result.branch_id}-{result.medicine_id}-{AlertType.DATA_QUALITY.value}",
+                branch_id=result.branch_id,
+                medicine_id=result.medicine_id,
+                alert_type=AlertType.DATA_QUALITY,
+                severity=AlertSeverity.WARNING,
+                current_quantity=float(result.valid_days),
+                threshold_value=float(result.demand_window_days),
+                metrics={
+                    "average_daily_demand": result.average_daily_demand,
+                    "data_quality_flags": result.data_quality_flags,
+                },
+                snapshot_at=result.snapshot_at,
+                algorithm_version=result.algorithm_version,
+                calculation_trace=result.calculation_trace,
+                reason=(
+                    f"Unreliable demand estimate ({result.valid_days} valid days) for "
+                    f"{result.branch_id}/{result.medicine_id}; recommendations require manual review."
+                ),
+            )
+        )
+    return alerts
+
+
+def calculate_demand_metrics(
+    branch_id: str,
+    medicine_id: str,
+    repo: InventoryReadRepository,
+    config: PolicyConfig,
+    as_of: date,
+) -> DemandAverageResult:
+    """Compute N2 demand metrics for a single (branch_id, medicine_id) at `as_of`."""
+    tz = resolve_timezone(config.demand.day_boundary_timezone.value)
+    snapshot_at = _resolve_snapshot_at(as_of, tz)
+    max_window = config.demand.fallback_lookback_days.value or config.demand.demand_window_days.value
+    fetch_start = as_of - timedelta(days=max_window - 1)
+
+    batches = repo.get_batches(branch_id=branch_id, medicine_id=medicine_id)
+    sales = repo.get_sales_history(
+        start_date=fetch_start,
+        end_date=as_of,
+        branch_id=branch_id,
+        medicine_id=medicine_id,
+    )
+    transactions = repo.get_inventory_transactions(
+        end_at=snapshot_at,
+        branch_id=branch_id,
+        medicine_id=medicine_id,
+    )
+    return _compute_demand_from_records(
+        branch_id=branch_id,
+        medicine_id=medicine_id,
+        batches=batches,
+        sales=sales,
+        transactions=transactions,
+        config=config,
+        as_of=as_of,
+    )
+
+
+def calculate_all_demand_metrics(
+    repo: InventoryReadRepository,
+    config: PolicyConfig,
+    as_of: date,
+) -> list[DemandAverageResult]:
+    """Compute N2 demand metrics for all active (branch, medicine) pairs in a single repo pass."""
+    tz = resolve_timezone(config.demand.day_boundary_timezone.value)
+    snapshot_at = _resolve_snapshot_at(as_of, tz)
+    max_window = config.demand.fallback_lookback_days.value or config.demand.demand_window_days.value
+    fetch_start = as_of - timedelta(days=max_window - 1)
+
+    branches = [b for b in repo.get_branches() if b.is_active]
+    medicines = [m for m in repo.get_medicines() if m.is_active]
+    all_batches = repo.get_batches()
+    all_sales = repo.get_sales_history(start_date=fetch_start, end_date=as_of)
+    all_txs = repo.get_inventory_transactions(end_at=snapshot_at)
+
+    batches_by_pair: dict[tuple[str, str], list[InventoryBatch]] = defaultdict(list)
+    for b in all_batches:
+        batches_by_pair[(b.branch_id, b.medicine_id)].append(b)
+
+    sales_by_pair: dict[tuple[str, str], list[SaleRecord]] = defaultdict(list)
+    for s in all_sales:
+        sales_by_pair[(s.branch_id, s.medicine_id)].append(s)
+
+    txs_by_pair: dict[tuple[str, str], list[InventoryTransaction]] = defaultdict(list)
+    for tx in all_txs:
+        txs_by_pair[(tx.branch_id, tx.medicine_id)].append(tx)
+
+    results: list[DemandAverageResult] = []
+    for branch in sorted(branches, key=lambda x: x.branch_id):
+        for med in sorted(medicines, key=lambda x: x.medicine_id):
+            key = (branch.branch_id, med.medicine_id)
+            results.append(
+                _compute_demand_from_records(
+                    branch_id=branch.branch_id,
+                    medicine_id=med.medicine_id,
+                    batches=batches_by_pair.get(key, []),
+                    sales=sales_by_pair.get(key, []),
+                    transactions=txs_by_pair.get(key, []),
+                    config=config,
+                    as_of=as_of,
+                )
+            )
+    return results

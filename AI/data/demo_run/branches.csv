@@ -1,0 +1,4 @@
+branch_id,name,is_active
+BR-1,Central Pharmacy,true
+BR-2,North Pharmacy,true
+BR-3,South Pharmacy,true

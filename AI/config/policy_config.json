@@ -1,0 +1,183 @@
+{
+  "algorithm_version": "1.0.0",
+  "demand": {
+    "demand_window_days": {
+      "value": 30,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm initial 30-day demand window with product owner and team (PDF Section 5 N1 & Section 12)."
+    },
+    "min_valid_sales_days": {
+      "value": 7,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Define minimum valid non-stockout days required to mark demand estimate as reliable (N2)."
+    },
+    "fallback_lookback_days": {
+      "value": null,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Optional extended lookback window (e.g. 60 or 90 days) when valid_days < min_valid_sales_days; null disables fallback."
+    },
+    "stockout_handling_mode": {
+      "value": "exclude_stockout_days",
+      "allowed_values": [
+        "exclude_stockout_days",
+        "include_all_days"
+      ],
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Agree with Moamen and team on stockout day handling (PDF N1/N2). Rule: when excluding stockout days, exclude them from BOTH numerator (sales on stockout days) and denominator (valid_days). Keep both modes configurable and compare against ground truth in N7 (excluding stockout days may bias demand downward)."
+    },
+    "day_boundary_timezone": {
+      "value": "UTC",
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm whether Moamen's transaction_at timestamps and daily cutoffs use UTC or branch local timezone (e.g. Africa/Cairo)."
+    },
+    "volatility_moderate_cv_threshold": {
+      "value": 0.5,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm CV threshold for MODERATE demand volatility indicator."
+    },
+    "volatility_high_cv_threshold": {
+      "value": 1.0,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm CV threshold for HIGH demand volatility flag."
+    }
+  },
+  "inventory_policy": {
+    "default_lead_time_days": {
+      "value": 3,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm default transfer/replenishment lead time in days."
+    },
+    "branch_lead_time_overrides_days": {
+      "value": {},
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Add per-branch lead time overrides as {branch_id: days} once branch logistics SLAs are agreed."
+    },
+    "branch_pair_lead_time_overrides_days": {
+      "value": {},
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Add branch-pair transfer lead time overrides as {'SRC_BRANCH_ID->DST_BRANCH_ID': days} when specific routes differ."
+    },
+    "safety_stock_days": {
+      "value": 5,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm safety stock policy (days of average daily demand vs statistical buffer)."
+    },
+    "cycle_cover_days": {
+      "value": 6,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm cycle cover days; target_cover_days = lead_time_days + safety_stock_days + cycle_cover_days (default 3+5+6=14) (N2/N3)."
+    },
+    "retention_stock_days": {
+      "value": 7,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm minimum retention stock days a source branch must retain after any transfer (PDF N3/N4)."
+    },
+    "count_confirmed_incoming_transfers_as_effective_stock": {
+      "value": true,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm with team whether confirmed incoming transfers (Approved/Reserved/Dispatched/In Transit) count toward effective available stock (PDF N3)."
+    },
+    "count_confirmed_outgoing_transfers_as_deduction": {
+      "value": true,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm whether confirmed outgoing transfers not yet deducted from batch reserved_quantity should be deducted from effective stock (PDF N3)."
+    },
+    "count_open_purchase_orders_as_effective_stock": {
+      "value": true,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm whether confirmed open purchase orders count toward effective available stock in N3/N5."
+    },
+    "open_po_max_arrival_days": {
+      "value": 14,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm arrival horizon in days for an open PO to count as arriving in time (PDF N5)."
+    }
+  },
+  "expiry_and_transfer": {
+    "near_expiry_alert_days": {
+      "value": 60,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm threshold in days before expiry for Agent 1 expiry-risk alerts."
+    },
+    "min_remaining_shelf_life_on_arrival_days": {
+      "value": 30,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm minimum remaining shelf life at expected arrival for a batch to be eligible for FEFO transfer (PDF N4)."
+    },
+    "min_transfer_quantity": {
+      "value": 1,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm minimum viable transfer quantity in base units."
+    },
+    "max_sources_per_transfer": {
+      "value": 3,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm maximum number of source branches allowed in a multi-source split (set null for unlimited) (PDF N4)."
+    }
+  },
+  "rounding_and_pack_policy": {
+    "respect_medicine_pack_size": {
+      "value": true,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm whether purchase/transfer recommendations should round to medicine pack_size when available (PDF N1/N5)."
+    },
+    "pack_size_rounding_mode": {
+      "value": "round_up_to_pack",
+      "allowed_values": [
+        "round_up_to_pack",
+        "round_nearest_pack",
+        "round_down_to_pack",
+        "exact_units"
+      ],
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm pack-size rounding rule for transfers and purchases."
+    },
+    "allow_fractional_units": {
+      "value": false,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm whether fractional base units are ever permitted in recommendations."
+    }
+  },
+  "allocation_ranking_weights": {
+    "weight_transferable_surplus": {
+      "value": 0.3,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm weighted normalized ranking vs priority-ordered ranking before implementing N4, and tune weights in N7."
+    },
+    "weight_post_transfer_coverage": {
+      "value": 0.3,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm weight for source post-transfer coverage (PDF N4)."
+    },
+    "weight_expiry_urgency_fefo": {
+      "value": 0.25,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm weight for earlier batch expiry (FEFO priority across branches)."
+    },
+    "weight_lead_time": {
+      "value": 0.15,
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm weight for shorter source-to-destination lead time."
+    }
+  },
+  "batch_status_rules": {
+    "transferable_statuses": {
+      "value": [
+        "AVAILABLE"
+      ],
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm exact transferable batch status enum values with Moamen's MySQL schema (M2)."
+    },
+    "non_transferable_statuses": {
+      "value": [
+        "EXPIRED",
+        "INVALID",
+        "RESERVED",
+        "UNAVAILABLE",
+        "QUARANTINED"
+      ],
+      "status": "placeholder, needs team confirmation",
+      "todo": "TODO: Confirm non-transferable batch status enum values with Moamen (M2). Note: partial reservations are tracked via batch.reserved_quantity."
+    }
+  }
+}
