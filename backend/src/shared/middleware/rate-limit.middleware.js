@@ -49,10 +49,10 @@ const setupLimiter = createLimiter({
   message: "Too many admin setup attempts. Please try again later.",
 });
 
-// General API DoS protection: max 100 requests per 15 minutes per IP
+// General API DoS protection: max 1000 requests per 15 minutes per IP
 const apiLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  limit: 100,
+  limit: 1000,
   message: "Too many requests from this IP. Please try again later.",
 });
 
