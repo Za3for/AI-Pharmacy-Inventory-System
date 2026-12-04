@@ -1,0 +1,16 @@
+medicine_id,name,code,base_unit,pack_size,is_active
+MED-G1,Golden Amoxicillin 500mg,G001,unit,1,true
+MED-G2,Golden Azithromycin 250mg,G002,unit,1,true
+MED-G3,Golden Metformin 850mg,G003,unit,1,true
+MED-G4,Golden Atorvastatin 20mg,G004,unit,1,true
+MED-G5,Golden Omeprazole 20mg,G005,unit,1,true
+MED-G6,Golden Paracetamol 500mg,G006,unit,1,true
+MED-R1,Synthetic Medicine 1,R001,tablet,1,true
+MED-R2,Synthetic Medicine 2,R002,tablet,1,true
+MED-R3,Synthetic Medicine 3,R003,tablet,20,true
+MED-R4,Synthetic Medicine 4,R004,tablet,10,true
+MED-R5,Synthetic Medicine 5,R005,tablet,10,true
+MED-R6,Synthetic Medicine 6,R006,tablet,10,true
+MED-R7,Synthetic Medicine 7,R007,tablet,1,true
+MED-R8,Synthetic Medicine 8,R008,tablet,1,true
+MED-R9,Synthetic Medicine 9,R009,tablet,30,true
