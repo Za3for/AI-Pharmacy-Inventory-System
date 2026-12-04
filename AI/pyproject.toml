@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pharmacy-ai"
+version = "0.4.0"
+description = "Read-only ML, inventory decision logic, and agent contracts for the AI Multi-Branch Pharmacy Inventory System."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.5",
+    "tzdata>=2024.1; platform_system == 'Windows'",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+mysql = [
+    "pymysql>=1.1",
+    "cryptography>=42.0",
+]
+analysis = [
+    "pandas>=2.1",
+    "numpy>=1.26",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v"

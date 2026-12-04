@@ -1,0 +1,349 @@
+{
+  "metadata": {
+    "as_of": "2026-12-01",
+    "seed": 42,
+    "pinned_policy": {
+      "demand_window_days": 30,
+      "stockout_handling_mode": "exclude_stockout_days",
+      "lead_time_days": 3,
+      "safety_stock_days": 5,
+      "cycle_cover_days": 6,
+      "target_cover_days": 14,
+      "retention_stock_days": 7,
+      "min_remaining_shelf_life_on_arrival_days": 30,
+      "near_expiry_alert_days": 60
+    },
+    "notes": [
+      "Hand-computed from the approved Step 2 specification for N2-N5 regression verification.",
+      "Under literal PDF N3 surplus = max(0, Effective Available - Retention), source branches may end below their own target_stock."
+    ]
+  },
+  "scenarios": {
+    "MED-G1": {
+      "description": "Partial reservation + FEFO + BR-3 surplus 0",
+      "branches": {
+        "BR-1": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 60.0,
+          "average_daily_demand": 2.0,
+          "days_of_cover": 2.0,
+          "effective_available_stock": 4.0,
+          "target_stock": 28.0,
+          "retention_stock": 14.0,
+          "deficit": 24.0,
+          "surplus": 0.0
+        },
+        "BR-2": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 60.0,
+          "average_daily_demand": 2.0,
+          "days_of_cover": 25.0,
+          "effective_available_stock": 50.0,
+          "target_stock": 28.0,
+          "retention_stock": 14.0,
+          "deficit": 0.0,
+          "surplus": 36.0
+        },
+        "BR-3": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 30.0,
+          "average_daily_demand": 1.0,
+          "days_of_cover": 7.0,
+          "effective_available_stock": 7.0,
+          "target_stock": 14.0,
+          "retention_stock": 7.0,
+          "deficit": 7.0,
+          "surplus": 0.0
+        }
+      },
+      "primary_target_branch": "BR-1",
+      "expected_transfer_split": [
+        {"branch_id": "BR-2", "batch_id": "B-G1-OLD", "quantity": 10.0},
+        {"branch_id": "BR-2", "batch_id": "B-G1-NEW", "quantity": 14.0}
+      ],
+      "uncovered_quantity": 0.0,
+      "expected_purchase_quantity": 0.0,
+      "sources_below_own_target_after_transfer": ["BR-2"],
+      "expected_alerts": [
+        {"branch_id": "BR-1", "alert_type": "SHORTAGE"},
+        {"branch_id": "BR-2", "alert_type": "SURPLUS"},
+        {"branch_id": "BR-2", "batch_id": "B-G1-OLD", "alert_type": "NEAR_EXPIRY"},
+        {"branch_id": "BR-3", "alert_type": "SHORTAGE"}
+      ]
+    },
+    "MED-G2": {
+      "description": "Expired batch + batch expiring < 30d at arrival + conservative retention",
+      "branches": {
+        "BR-1": {
+          "valid_days": 27,
+          "stockout_days": 3,
+          "net_sales_on_valid_days": 54.0,
+          "average_daily_demand": 2.0,
+          "days_of_cover": 0.0,
+          "effective_available_stock": 0.0,
+          "target_stock": 28.0,
+          "retention_stock": 14.0,
+          "deficit": 28.0,
+          "surplus": 0.0
+        },
+        "BR-2": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 30.0,
+          "average_daily_demand": 1.0,
+          "available_stock": 50.0,
+          "days_of_cover": 50.0,
+          "transfer_eligible_stock": 20.0,
+          "target_stock": 14.0,
+          "retention_stock": 7.0,
+          "deficit": 0.0,
+          "surplus": 13.0
+        },
+        "BR-3": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 30.0,
+          "average_daily_demand": 1.0,
+          "days_of_cover": 7.0,
+          "effective_available_stock": 7.0,
+          "target_stock": 14.0,
+          "retention_stock": 7.0,
+          "deficit": 7.0,
+          "surplus": 0.0
+        }
+      },
+      "primary_target_branch": "BR-1",
+      "expected_transfer_split": [
+        {"branch_id": "BR-2", "batch_id": "B-G2-VALID", "quantity": 13.0}
+      ],
+      "uncovered_quantity": 15.0,
+      "expected_purchase_quantity": 15.0,
+      "sources_below_own_target_after_transfer": ["BR-2"],
+      "expected_alerts": [
+        {"branch_id": "BR-1", "alert_type": "SHORTAGE"},
+        {"branch_id": "BR-1", "alert_type": "STOCKOUT"},
+        {"branch_id": "BR-2", "batch_id": "B-G2-EXP", "alert_type": "EXPIRED_STOCK"},
+        {"branch_id": "BR-2", "batch_id": "B-G2-SOON", "alert_type": "NEAR_EXPIRY"},
+        {"branch_id": "BR-3", "alert_type": "SHORTAGE"}
+      ]
+    },
+    "MED-G3": {
+      "description": "Retention protection + multi-source split + deficit > total transferable supply",
+      "branches": {
+        "BR-1": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 90.0,
+          "average_daily_demand": 3.0,
+          "days_of_cover": 2.0,
+          "effective_available_stock": 6.0,
+          "target_stock": 42.0,
+          "retention_stock": 21.0,
+          "deficit": 36.0,
+          "surplus": 0.0
+        },
+        "BR-2": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 60.0,
+          "average_daily_demand": 2.0,
+          "days_of_cover": 12.0,
+          "effective_available_stock": 24.0,
+          "target_stock": 28.0,
+          "retention_stock": 14.0,
+          "deficit": 4.0,
+          "surplus": 0.0
+        },
+        "BR-3": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 30.0,
+          "average_daily_demand": 1.0,
+          "days_of_cover": 19.0,
+          "effective_available_stock": 19.0,
+          "target_stock": 14.0,
+          "retention_stock": 7.0,
+          "deficit": 0.0,
+          "surplus": 12.0
+        }
+      },
+      "primary_target_branch": "BR-1",
+      "expected_transfer_split": [
+        {"branch_id": "BR-3", "batch_id": "B-G3-BR3", "quantity": 12.0}
+      ],
+      "uncovered_quantity": 24.0,
+      "expected_purchase_quantity": 24.0,
+      "sources_below_own_target_after_transfer": ["BR-3"],
+      "expected_alerts": [
+        {"branch_id": "BR-1", "alert_type": "SHORTAGE"},
+        {"branch_id": "BR-2", "alert_type": "SHORTAGE"},
+        {"branch_id": "BR-3", "alert_type": "SURPLUS"}
+      ]
+    },
+    "MED-G4": {
+      "description": "Zero demand with small unsold stock + near-expiry alert at BR-2",
+      "branches": {
+        "BR-1": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 0.0,
+          "average_daily_demand": 0.0,
+          "days_of_cover": null,
+          "effective_available_stock": 5.0,
+          "target_stock": 0.0,
+          "retention_stock": 0.0,
+          "deficit": 0.0,
+          "surplus": 5.0
+        },
+        "BR-2": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 0.0,
+          "average_daily_demand": 0.0,
+          "days_of_cover": null,
+          "effective_available_stock": 30.0,
+          "target_stock": 0.0,
+          "retention_stock": 0.0,
+          "deficit": 0.0,
+          "surplus": 30.0
+        },
+        "BR-3": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 0.0,
+          "average_daily_demand": 0.0,
+          "days_of_cover": null,
+          "effective_available_stock": 5.0,
+          "target_stock": 0.0,
+          "retention_stock": 0.0,
+          "deficit": 0.0,
+          "surplus": 5.0
+        }
+      },
+      "primary_target_branch": null,
+      "expected_transfer_split": [],
+      "uncovered_quantity": 0.0,
+      "expected_purchase_quantity": 0.0,
+      "sources_below_own_target_after_transfer": [],
+      "expected_alerts": [
+        {"branch_id": "BR-2", "batch_id": "B-G4-BR2", "alert_type": "NEAR_EXPIRY"},
+        {"branch_id": "BR-2", "alert_type": "SURPLUS"}
+      ]
+    },
+    "MED-G5": {
+      "description": "Returns, cancelled sales, multi-row days, and 8 stockout days",
+      "branches": {
+        "BR-1": {
+          "valid_days": 22,
+          "stockout_days": 8,
+          "net_sales_on_valid_days": 64.0,
+          "average_daily_demand": 2.909090909090909,
+          "days_of_cover": 0.34375,
+          "effective_available_stock": 1.0,
+          "target_stock": 40.72727272727273,
+          "retention_stock": 20.363636363636363,
+          "deficit": 39.72727272727273,
+          "surplus": 0.0
+        },
+        "BR-2": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 30.0,
+          "average_daily_demand": 1.0,
+          "days_of_cover": 15.0,
+          "effective_available_stock": 15.0,
+          "target_stock": 14.0,
+          "retention_stock": 7.0,
+          "deficit": 0.0,
+          "surplus": 8.0
+        },
+        "BR-3": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 30.0,
+          "average_daily_demand": 1.0,
+          "days_of_cover": 15.0,
+          "effective_available_stock": 15.0,
+          "target_stock": 14.0,
+          "retention_stock": 7.0,
+          "deficit": 0.0,
+          "surplus": 8.0
+        }
+      },
+      "primary_target_branch": "BR-1",
+      "expected_transfer_split": [
+        {"branch_id": "BR-2", "batch_id": "B-G5-BR2", "quantity": 8.0},
+        {"branch_id": "BR-3", "batch_id": "B-G5-BR3", "quantity": 8.0}
+      ],
+      "uncovered_quantity": 23.72727272727273,
+      "expected_purchase_quantity": 24.0,
+      "sources_below_own_target_after_transfer": ["BR-2", "BR-3"],
+      "expected_alerts": [
+        {"branch_id": "BR-1", "alert_type": "SHORTAGE"},
+        {"branch_id": "BR-2", "alert_type": "SURPLUS"},
+        {"branch_id": "BR-3", "alert_type": "SURPLUS"}
+      ]
+    },
+    "MED-G6": {
+      "description": "Sequential timely inflow propagation (TR +2d, PO +4d counted; PO +20d excluded)",
+      "branches": {
+        "BR-1": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 60.0,
+          "average_daily_demand": 2.0,
+          "on_hand_unreserved": 8.0,
+          "counted_incoming_transfer": 10.0,
+          "counted_open_po": 6.0,
+          "excluded_late_po": 20.0,
+          "effective_available_stock": 24.0,
+          "days_of_cover": 4.0,
+          "days_of_cover_on_hand": 4.0,
+          "days_of_cover_effective": 12.0,
+          "target_stock": 28.0,
+          "retention_stock": 14.0,
+          "deficit": 4.0,
+          "surplus": 0.0
+        },
+        "BR-2": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 60.0,
+          "average_daily_demand": 2.0,
+          "outgoing_transfer_quantity": 10.0,
+          "effective_available_stock": 4.0,
+          "days_of_cover": 7.0,
+          "target_stock": 28.0,
+          "retention_stock": 14.0,
+          "deficit": 24.0,
+          "surplus": 0.0
+        },
+        "BR-3": {
+          "valid_days": 30,
+          "stockout_days": 0,
+          "net_sales": 60.0,
+          "average_daily_demand": 2.0,
+          "effective_available_stock": 14.0,
+          "days_of_cover": 7.0,
+          "target_stock": 28.0,
+          "retention_stock": 14.0,
+          "deficit": 14.0,
+          "surplus": 0.0
+        }
+      },
+      "primary_target_branch": "BR-1",
+      "expected_transfer_split": [],
+      "uncovered_quantity": 4.0,
+      "expected_purchase_quantity": 4.0,
+      "sources_below_own_target_after_transfer": [],
+      "expected_alerts": [
+        {"branch_id": "BR-1", "alert_type": "SHORTAGE"},
+        {"branch_id": "BR-2", "alert_type": "SHORTAGE"},
+        {"branch_id": "BR-3", "alert_type": "SHORTAGE"}
+      ]
+    }
+  }
+}
