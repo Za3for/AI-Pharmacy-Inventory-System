@@ -127,6 +127,108 @@ const updateBranchStatus = async (branchId, isActive) => {
 };
 
 /**
+ * Permanently deletes a branch and all dependent records (users, inventory,
+ * sales, purchases, transfers, stock movements, notifications, AI recommendations)
+ * inside a single atomic transaction.
+ */
+const deleteBranchCascade = async (branchId) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const [userRows] = await conn.execute(
+      `SELECT user_id FROM users WHERE branch_id = ?`,
+      [branchId],
+    );
+    const userIds = userRows.map((r) => r.user_id);
+
+    if (userIds.length > 0) {
+      const placeholders = userIds.map(() => "?").join(", ");
+      await conn.execute(
+        `DELETE FROM notifications WHERE branch_id = ? OR user_id IN (${placeholders})`,
+        [branchId, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM ai_recommendations WHERE branch_id = ? OR source_branch_id = ? OR actioned_by IN (${placeholders})`,
+        [branchId, branchId, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM sale_items WHERE sale_id IN (SELECT sale_id FROM sales WHERE branch_id = ? OR created_by IN (${placeholders}))`,
+        [branchId, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM sales WHERE branch_id = ? OR created_by IN (${placeholders})`,
+        [branchId, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM purchase_items WHERE purchase_id IN (SELECT purchase_id FROM purchases WHERE branch_id = ? OR created_by IN (${placeholders}) OR approved_by IN (${placeholders}))`,
+        [branchId, ...userIds, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM purchases WHERE branch_id = ? OR created_by IN (${placeholders}) OR approved_by IN (${placeholders})`,
+        [branchId, ...userIds, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM transfer_items WHERE transfer_id IN (SELECT transfer_id FROM transfers WHERE from_branch_id = ? OR to_branch_id = ? OR requested_by IN (${placeholders}) OR approved_by IN (${placeholders}))`,
+        [branchId, branchId, ...userIds, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM transfers WHERE from_branch_id = ? OR to_branch_id = ? OR requested_by IN (${placeholders}) OR approved_by IN (${placeholders})`,
+        [branchId, branchId, ...userIds, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM stock_movements WHERE branch_id = ? OR created_by IN (${placeholders})`,
+        [branchId, ...userIds],
+      );
+      await conn.execute(
+        `DELETE FROM audit_logs WHERE user_id IN (${placeholders})`,
+        userIds,
+      );
+      await conn.execute(`DELETE FROM users WHERE branch_id = ?`, [branchId]);
+    } else {
+      await conn.execute(`DELETE FROM notifications WHERE branch_id = ?`, [branchId]);
+      await conn.execute(
+        `DELETE FROM ai_recommendations WHERE branch_id = ? OR source_branch_id = ?`,
+        [branchId, branchId],
+      );
+      await conn.execute(
+        `DELETE FROM sale_items WHERE sale_id IN (SELECT sale_id FROM sales WHERE branch_id = ?)`,
+        [branchId],
+      );
+      await conn.execute(`DELETE FROM sales WHERE branch_id = ?`, [branchId]);
+      await conn.execute(
+        `DELETE FROM purchase_items WHERE purchase_id IN (SELECT purchase_id FROM purchases WHERE branch_id = ?)`,
+        [branchId],
+      );
+      await conn.execute(`DELETE FROM purchases WHERE branch_id = ?`, [branchId]);
+      await conn.execute(
+        `DELETE FROM transfer_items WHERE transfer_id IN (SELECT transfer_id FROM transfers WHERE from_branch_id = ? OR to_branch_id = ?)`,
+        [branchId, branchId],
+      );
+      await conn.execute(
+        `DELETE FROM transfers WHERE from_branch_id = ? OR to_branch_id = ?`,
+        [branchId, branchId],
+      );
+      await conn.execute(`DELETE FROM stock_movements WHERE branch_id = ?`, [branchId]);
+    }
+
+    await conn.execute(`DELETE FROM inventory WHERE branch_id = ?`, [branchId]);
+    const [branchDel] = await conn.execute(`DELETE FROM branches WHERE branch_id = ?`, [branchId]);
+
+    await conn.commit();
+    return {
+      deleted_rows: branchDel.affectedRows,
+      deleted_users_count: userIds.length,
+    };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+};
+
+/**
  * Checks database connectivity for readiness/availability probes.
  */
 const pingDatabase = async () => {
@@ -141,5 +243,6 @@ module.exports = {
   createBranch,
   updateBranch,
   updateBranchStatus,
+  deleteBranchCascade,
   pingDatabase,
 };

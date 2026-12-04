@@ -1,0 +1,761 @@
+import { apiRequest } from './apiClient';
+import { canManageAdmin, getUser } from './authStore';
+import { getInventory } from './inventoryApi';
+
+const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+
+const normalizeArray = (data) => (Array.isArray(data) ? data : data?.items || []);
+
+const normalizeAction = (action) => (action === 'approve' || action === 'approved' ? 'approve' : 'reject');
+
+export const getDashboardSummary = async () => {
+  if (USE_MOCK) return apiRequest('/dashboard/summary');
+
+  const [stats, lowStock, expiring, pendingRecs] = await Promise.all([
+    apiRequest('/reports/dashboard'),
+    apiRequest('/reports/low-stock').catch(() => []),
+    apiRequest('/reports/expiring-batches?days=30').catch(() => []),
+    apiRequest('/recommendations?status=pending').catch(() => []),
+  ]);
+
+  return {
+    kpis: {
+      todaySalesEgp: Number(stats?.revenue_today || 0),
+      todayUnitsSold: Number(stats?.units_sold_today || 0),
+      totalUnits: Number(stats?.total_units || 0),
+      totalMedicines: Number(stats?.tracked_medicines || 0),
+      lowStockAlerts: normalizeArray(lowStock).length,
+      expiringSoon: Number(stats?.expiring_soon_batches_count ?? normalizeArray(expiring).length),
+      pendingRecommendations: normalizeArray(pendingRecs).length,
+      pendingOperations: Number(stats?.pending_transfers || 0) + Number(stats?.pending_purchases || 0),
+    },
+  };
+};
+
+export const getBranches = async () => {
+  const data = await apiRequest('/branches');
+  if (USE_MOCK) return data;
+
+  const items = normalizeArray(data).map((b) => ({
+    id: b.branch_id,
+    name: b.branch_name,
+    code: b.branch_code,
+    city: b.address || 'Egypt',
+    address: b.address || '—',
+    managerName: b.manager_name || 'Branch Manager',
+    phone: b.phone || '—',
+    userCount: Number(b.user_count || 0),
+    status: b.is_active ? 'active' : 'inactive',
+  }));
+  return { items };
+};
+
+export const createBranch = async (payload) => {
+  if (USE_MOCK) return apiRequest('/branches', { method: 'POST', body: JSON.stringify(payload) });
+
+  return apiRequest('/branches', {
+    method: 'POST',
+    body: JSON.stringify({
+      branch_name: payload.name,
+      branch_code: payload.code || `BR-${Date.now().toString().slice(-4)}`,
+      address: payload.address || payload.city || '',
+      phone: payload.phone || '',
+    }),
+  });
+};
+
+export const updateBranchStatus = async (id, isActive) =>
+  apiRequest(`/branches/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_active: Boolean(isActive) }),
+  });
+
+export const deleteBranch = async (id) =>
+  apiRequest(`/branches/${id}`, {
+    method: 'DELETE',
+  });
+
+export const getMedicines = async (params = {}) => {
+  if (USE_MOCK) {
+    const query = new URLSearchParams(params).toString();
+    return apiRequest(`/medicines${query ? `?${query}` : ''}`);
+  }
+
+  const [rawMeds, rawCats] = await Promise.all([
+    apiRequest('/products/medicines'),
+    apiRequest('/products/categories').catch(() => []),
+  ]);
+
+  const categories = normalizeArray(rawCats).map((c) => c.category_name || c.name).filter(Boolean);
+  let items = normalizeArray(rawMeds).map((m) => ({
+    id: m.medicine_id,
+    name: m.medicine_name,
+    genericName: m.generic_name || '—',
+    category: m.category_name || 'General',
+    categoryId: m.category_id,
+    unit: m.unit || 'Box',
+    minThreshold: Number(m.minimum_stock || 0),
+    unitPrice: Number(m.unit_price || m.selling_price || 0),
+  }));
+
+  if (params.search) {
+    const q = params.search.toLowerCase();
+    items = items.filter((m) => m.name.toLowerCase().includes(q) || m.genericName.toLowerCase().includes(q));
+  }
+  if (params.category) {
+    items = items.filter((m) => m.category === params.category);
+  }
+
+  const page = Number(params.page || 1);
+  const limit = Number(params.limit || 20);
+  const total = items.length;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const paged = items.slice((page - 1) * limit, page * limit);
+
+  return {
+    items: paged,
+    categories,
+    pagination: { page, totalPages, total },
+  };
+};
+
+export const createMedicine = async (payload) => {
+  if (USE_MOCK) return apiRequest('/medicines', { method: 'POST', body: JSON.stringify(payload) });
+
+  const cats = normalizeArray(await apiRequest('/products/categories').catch(() => []));
+  const matchedCat = cats.find((c) => c.category_name === payload.category) || cats[0];
+
+  return apiRequest('/products/medicines', {
+    method: 'POST',
+    body: JSON.stringify({
+      medicineName: payload.name,
+      genericName: payload.genericName || payload.name,
+      categoryId: matchedCat?.category_id || 1,
+      unit: payload.unit || 'Box',
+      minimumStock: Number(payload.minThreshold || 10),
+    }),
+  });
+};
+
+export const getAlerts = async () => {
+  if (USE_MOCK) return apiRequest('/alerts');
+
+  const [rawLow, rawExp, inv] = await Promise.all([
+    apiRequest('/reports/low-stock').catch(() => []),
+    apiRequest('/reports/expiring-batches?days=30').catch(() => []),
+    getInventory().catch(() => ({ items: [] })),
+  ]);
+
+  const lowStock = normalizeArray(rawLow).map((item) => ({
+    branchId: item.branch_id,
+    branchName: item.branch_name,
+    medicineId: item.medicine_id,
+    medicineName: item.medicine_name,
+    batchNumber: item.batch_number || 'ALL',
+    quantity: Number(item.available_quantity ?? item.total_quantity ?? item.quantity ?? 0),
+    minThreshold: Number(item.minimum_stock ?? 0),
+    avgDailyDemand: Number(item.avg_daily_demand || 0),
+  }));
+
+  const now = new Date();
+  const expiredFromInv = (inv.items || [])
+    .filter((i) => i.quantity > 0 && i.expiryDate && new Date(i.expiryDate) <= now)
+    .map((i) => ({
+      branchId: i.branchId,
+      branchName: i.branchName,
+      medicineId: i.medicineId,
+      medicineName: i.medicineName,
+      batchNumber: i.batchNumber,
+      expiryDate: i.expiryDate,
+      quantity: i.quantity,
+      daysToExpiry: Math.floor((new Date(i.expiryDate) - now) / 86400000),
+    }));
+
+  const expiringSoon = normalizeArray(rawExp)
+    .map((item) => {
+      const expStr = String(item.expiry_date || '').slice(0, 10);
+      const daysLeft = item.days_until_expiry ?? Math.ceil((new Date(expStr) - now) / 86400000);
+      return {
+        branchId: item.branch_id,
+        branchName: item.branch_name,
+        medicineId: item.medicine_id,
+        medicineName: item.medicine_name,
+        batchNumber: item.batch_number,
+        expiryDate: expStr,
+        quantity: Number(item.quantity || 0),
+        daysToExpiry: Number(daysLeft),
+      };
+    })
+    .filter((item) => item.daysToExpiry > 0);
+
+  const expiringBatches = [...expiredFromInv, ...expiringSoon];
+  return {
+    summary: {
+      lowStockCount: lowStock.length,
+      expiringCount: expiringSoon.length,
+      expiredCount: expiredFromInv.length,
+    },
+    lowStock,
+    expiringBatches,
+  };
+};
+
+export const getTransfers = async () => {
+  const data = await apiRequest('/transfers');
+  if (USE_MOCK) return data;
+
+  return {
+    items: normalizeArray(data).map((t) => ({
+      id: t.transfer_id,
+      medicineId: t.medicine_id,
+      medicineName: t.medicine_name || `Transfer #${t.transfer_id}`,
+      batchNumber: t.batch_number || '',
+      fromBranchId: t.source_branch_id,
+      fromBranchName: t.source_branch_name,
+      toBranchId: t.destination_branch_id,
+      toBranchName: t.destination_branch_name,
+      quantity: Number(t.total_quantity ?? t.quantity ?? 0),
+      status: t.status,
+      requestedBy: t.requested_by_name || 'Staff',
+      createdAt: t.requested_at || t.created_at,
+      notes: t.notes || '',
+    })),
+  };
+};
+
+export const createTransfer = (payload) => {
+  if (USE_MOCK) return apiRequest('/transfers', { method: 'POST', body: JSON.stringify(payload) });
+
+  return apiRequest('/transfers', {
+    method: 'POST',
+    body: JSON.stringify({
+      sourceBranchId: Number(payload.fromBranchId),
+      destinationBranchId: Number(payload.toBranchId),
+      notes: payload.notes || '',
+      items: [{ medicineId: Number(payload.medicineId), quantity: Number(payload.quantity) }],
+    }),
+  });
+};
+
+export const decideTransfer = (id, action, actor) => {
+  if (USE_MOCK) {
+    return apiRequest(`/transfers/${id}/decision`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action, actor }),
+    });
+  }
+  const verb = normalizeAction(action);
+  return apiRequest(`/transfers/${id}/${verb}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ notes: actor ? `Reviewed by ${actor}` : undefined }),
+  });
+};
+
+export const getPurchases = async () => {
+  const data = await apiRequest('/purchases');
+  if (USE_MOCK) return data;
+
+  return {
+    items: normalizeArray(data).map((p) => ({
+      id: p.purchase_id,
+      medicineId: p.medicine_id,
+      medicineName: p.medicine_name || `Purchase #${p.purchase_id}`,
+      branchId: p.branch_id,
+      branchName: p.branch_name,
+      supplier: p.supplier_name,
+      quantity: Number(p.total_quantity ?? p.quantity ?? 0),
+      estimatedCostEgp: Number(p.total_amount || 0),
+      status: p.status,
+      requestedBy: p.requested_by_name || 'Staff',
+      createdAt: p.created_at,
+      notes: p.notes || '',
+    })),
+  };
+};
+
+export const createPurchase = async (payload) => {
+  if (USE_MOCK) return apiRequest('/purchases', { method: 'POST', body: JSON.stringify(payload) });
+
+  const suppliers = normalizeArray(await apiRequest('/suppliers').catch(() => []));
+  const matchedSup = suppliers.find((s) => s.supplier_name === payload.supplier) || suppliers[0];
+
+  return apiRequest('/purchases', {
+    method: 'POST',
+    body: JSON.stringify({
+      branchId: Number(payload.branchId),
+      supplierId: matchedSup?.supplier_id || 1,
+      notes: payload.notes || '',
+      items: [{ medicineId: Number(payload.medicineId), quantity: Number(payload.quantity), unitPrice: 50 }],
+    }),
+  });
+};
+
+export const decidePurchase = (id, action, actor) => {
+  if (USE_MOCK) {
+    return apiRequest(`/purchases/${id}/decision`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action, actor }),
+    });
+  }
+  const verb = normalizeAction(action);
+  return apiRequest(`/purchases/${id}/${verb}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ notes: actor ? `Reviewed by ${actor}` : undefined }),
+  });
+};
+
+export const getRecommendations = async () => {
+  const data = await apiRequest('/recommendations');
+  if (USE_MOCK) return data;
+
+  return {
+    items: normalizeArray(data).map((r) => ({
+      id: r.recommendation_id,
+      type: r.recommendation_type,
+      medicineId: r.medicine_id,
+      medicineName: r.medicine_name,
+      fromBranchId: r.source_branch_id,
+      fromBranchName: r.source_branch_name || 'External Supplier',
+      toBranchId: r.target_branch_id,
+      toBranchName: r.target_branch_name,
+      suggestedQty: Number(r.recommended_quantity || 0),
+      avgDailyDemand: Number(r.estimated_daily_demand || 0),
+      daysOfCover: r.estimated_daily_demand > 0 ? Math.round(Number(r.recommended_quantity || 0) / Number(r.estimated_daily_demand)) : 7,
+      confidence: Number(r.confidence_score || 0) > 1 ? Number(r.confidence_score) / 100 : Number(r.confidence_score || 0.85),
+      reason: r.reason || '',
+      status: r.status,
+      agentName: r.agent_name,
+      createdAt: r.created_at,
+      agentNotes: {
+        monitoring: `Current stock snapshot: ${r.current_stock_snapshot ?? 'N/A'} units (Avg demand: ${Number(r.estimated_daily_demand || 0)}/day).`,
+        decision: r.reason || `${r.recommendation_type === 'transfer' ? 'Transfer' : 'Purchase'} ${r.recommended_quantity} units for ${r.target_branch_name}.`,
+        validation: r.validation_notes || `Validated by ${r.agent_name || 'AI Validation Agent'}.`,
+      },
+    })),
+  };
+};
+
+export const decideRecommendation = (id, action, actor) => {
+  if (USE_MOCK) {
+    return apiRequest(`/recommendations/${id}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ action, actor }),
+    });
+  }
+  const verb = normalizeAction(action);
+  return apiRequest(`/recommendations/${id}/${verb}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ notes: actor ? `Reviewed by ${actor}` : undefined }),
+  });
+};
+
+export const getReportsOverview = async () => {
+  if (USE_MOCK) return apiRequest('/reports/overview');
+
+  const [inv, salesRows, rawSales, auditRows] = await Promise.all([
+    getInventory().catch(() => ({ items: [] })),
+    apiRequest('/reports/sales-summary').catch(() => []),
+    apiRequest('/sales?type=sale&limit=100').catch(() => []),
+    canManageAdmin(getUser())
+      ? apiRequest('/reports/audit-logs?limit=15').catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
+  const byBranch = new Map();
+  const byMed = new Map();
+  for (const row of inv.items || []) {
+    byBranch.set(row.branchName, (byBranch.get(row.branchName) || 0) + row.quantity);
+    const existing = byMed.get(row.medicineId) || {
+      medicineId: row.medicineId,
+      name: row.medicineName,
+      dailyDemand: row.avgDailyDemand || 1.5,
+      currentStock: 0,
+    };
+    existing.currentStock += row.quantity;
+    byMed.set(row.medicineId, existing);
+  }
+
+  const branchStock = Array.from(byBranch.entries()).map(([branchName, units]) => ({ branchName, units }));
+  const demandByMedicine = Array.from(byMed.values()).sort((a, b) => b.currentStock - a.currentStock).slice(0, 6);
+
+  const dayMap = new Map();
+  const recentSales = normalizeArray(rawSales).map((s) => {
+    const day = String(s.created_at || '').slice(0, 10) || 'Today';
+    const qty = Number(s.quantity || 0);
+    const total = Number(s.line_total ?? qty * Number(s.selling_price || 0));
+    const entry = dayMap.get(day) || { label: day, revenueEgp: 0, units: 0 };
+    entry.revenueEgp += total;
+    entry.units += qty;
+    dayMap.set(day, entry);
+    return {
+      id: s.movement_id,
+      medicineName: s.medicine_name,
+      branchName: s.branch_name,
+      batchNumber: s.batch_number,
+      quantity: qty,
+      unitPrice: Number(s.selling_price || 0),
+      totalPrice: total,
+      soldBy: s.performed_by_name || 'Staff',
+      createdAt: s.created_at,
+    };
+  });
+
+  const salesByDay = Array.from(dayMap.values()).sort((a, b) => a.label.localeCompare(b.label)).slice(-7);
+  const salesByMedicine = normalizeArray(salesRows).slice(0, 6).map((s, idx) => ({
+    label: s.medicine_name ? s.medicine_name.split(' ')[0] : `Med ${idx + 1}`,
+    revenueEgp: Number(s.total_revenue || 0),
+    units: Number(s.total_units_sold || 0),
+  }));
+
+  const monthlyTrend = salesByMedicine.map((m) => ({
+    month: m.label,
+    salesUnits: m.units,
+  }));
+
+  const auditLogs = normalizeArray(auditRows).map((a) => ({
+    id: a.log_id,
+    actor: a.user_name || a.actor_name || 'System',
+    action: `${a.action} ${a.entity_type || ''}`.trim(),
+    target: a.entity_id ? `#${a.entity_id}` : '',
+    timestamp: a.created_at,
+  }));
+
+  return { branchStock, monthlyTrend, salesByDay, salesByMedicine, recentSales, demandByMedicine, auditLogs };
+};
+
+export const askChatbot = async (question, branchId = null) => {
+  if (USE_MOCK) {
+    return apiRequest('/chat/ask', {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    });
+  }
+
+  const data = await apiRequest('/chatbot/ask', {
+    method: 'POST',
+    body: JSON.stringify({
+      question,
+      ...(branchId ? { branchId: Number(branchId) } : {}),
+    }),
+  });
+  return {
+    ...data,
+    reply: data?.answer ?? data?.reply ?? 'No response returned.',
+  };
+};
+
+export const getUsers = async () => {
+  const data = await apiRequest('/users');
+  return { items: normalizeArray(data) };
+};
+
+export const getRoles = async () => {
+  const data = await apiRequest('/roles');
+  return { items: normalizeArray(data) };
+};
+
+export const createUser = (payload) =>
+  apiRequest('/users', {
+    method: 'POST',
+    body: JSON.stringify({
+      full_name: payload.fullName,
+      email: payload.email,
+      password: payload.password,
+      role_id: Number(payload.roleId),
+      ...(payload.branchId ? { branch_id: Number(payload.branchId) } : { branch_id: null }),
+    }),
+  });
+
+export const approveUser = (id) => apiRequest(`/users/${id}/approve`, { method: 'PATCH' });
+export const rejectUser = (id) => apiRequest(`/users/${id}/reject`, { method: 'PATCH' });
+
+export const updateUserStatus = (id, account_status) =>
+  apiRequest(`/users/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ account_status }),
+  });
+
+export const updateUserRole = (id, role_id) =>
+  apiRequest(`/users/${id}/role`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role_id: Number(role_id) }),
+  });
+
+export const updateUserBranch = (id, branch_id) =>
+  apiRequest(`/users/${id}/branch`, {
+    method: 'PATCH',
+    body: JSON.stringify({ branch_id: branch_id ? Number(branch_id) : null }),
+  });
+
+export const createBatch = (payload) =>
+  apiRequest('/products/batches', {
+    method: 'POST',
+    body: JSON.stringify({
+      medicineId: Number(payload.medicineId),
+      branchId: Number(payload.branchId),
+      batchNumber: payload.batchNumber,
+      expiryDate: payload.expiryDate,
+      quantity: Number(payload.quantity),
+      purchasePrice: Number(payload.purchasePrice || 25),
+      sellingPrice: Number(payload.sellingPrice || 40),
+    }),
+  });
+
+export const sendRecommendationToAdmin = (id, notes = '') =>
+  apiRequest(`/recommendations/${id}/send-to-admin`, {
+    method: 'POST',
+    body: JSON.stringify({ notes }),
+  });
+
+export const reportBranchShortage = (payload) =>
+  apiRequest('/recommendations/report-shortage', {
+    method: 'POST',
+    body: JSON.stringify({
+      medicine_id: Number(payload.medicineId),
+      recommended_quantity: Number(payload.quantity),
+      notes: payload.notes || '',
+    }),
+  });
+
+export const getNotifications = async () => {
+  const data = await apiRequest('/notifications');
+  return { items: normalizeArray(data) };
+};
+
+export const getTodaySales = async () => {
+  if (USE_MOCK) return { items: [] };
+  const today = new Date().toISOString().slice(0, 10);
+  const data = await apiRequest(`/sales?type=sale&from=${today}&to=${today}&limit=50`).catch(() => []);
+  return {
+    items: normalizeArray(data).map((s) => ({
+      id: s.movement_id,
+      medicineName: s.medicine_name,
+      branchName: s.branch_name,
+      batchNumber: s.batch_number,
+      unit: s.unit || 'Box',
+      quantity: Number(s.quantity || 0),
+      unitPrice: Number(s.selling_price || 0),
+      totalPrice: Number(s.line_total ?? Number(s.quantity || 0) * Number(s.selling_price || 0)),
+      soldBy: s.performed_by_name || 'Staff',
+      createdAt: s.created_at,
+    })),
+  };
+};
+
+export const getSalesAnalytics = async () => {
+  if (USE_MOCK) {
+    return {
+      periods: {},
+      topBranches: [],
+    };
+  }
+
+  const [rawSales, summaryRows, rawBranches] = await Promise.all([
+    apiRequest('/sales?type=sale&limit=500'),
+    apiRequest('/reports/sales-summary?days=365'),
+    apiRequest('/branches'),
+  ]);
+
+  const sales = normalizeArray(rawSales).map((s) => ({
+    id: s.movement_id,
+    medicineId: s.medicine_id,
+    medicineName: s.medicine_name,
+    branchId: s.branch_id,
+    branchName: s.branch_name,
+    quantity: Number(s.quantity || 0),
+    unitPrice: Number(s.selling_price || 0),
+    totalPrice: Number(s.line_total ?? Number(s.quantity || 0) * Number(s.selling_price || 0)),
+    createdAt: new Date(s.created_at),
+  }));
+
+  const branches = normalizeArray(rawBranches);
+  const now = new Date();
+
+  const buildPeriod = (days) => {
+    const startCurrent = new Date(now.getTime() - days * 86400000);
+    const startPrior = new Date(now.getTime() - days * 2 * 86400000);
+
+    const currentSales = sales.filter((s) => s.createdAt >= startCurrent);
+    const priorSales = sales.filter((s) => s.createdAt >= startPrior && s.createdAt < startCurrent);
+
+    const sumRev = (arr) => arr.reduce((acc, s) => acc + s.totalPrice, 0);
+    const sumUnits = (arr) => arr.reduce((acc, s) => acc + s.quantity, 0);
+
+    const currentRev = sumRev(currentSales);
+    const priorRev = sumRev(priorSales);
+    const currentUnits = sumUnits(currentSales);
+    const priorUnits = sumUnits(priorSales);
+
+    const calcTrend = (cur, prev) => {
+      if (prev <= 0) {
+        return { pct: cur > 0 ? 100 : 0, direction: cur > 0 ? 'up' : 'flat' };
+      }
+      const pct = Math.round(((cur - prev) / prev) * 100);
+      return { pct, direction: pct > 0 ? 'up' : pct < 0 ? 'down' : 'flat' };
+    };
+
+    const revTrend = calcTrend(currentRev, priorRev);
+    const unitsTrend = calcTrend(currentUnits, priorUnits);
+
+    // Revenue series by bucket
+    const bucketMap = new Map();
+    for (const s of currentSales) {
+      const key =
+        days <= 7
+          ? s.createdAt.toISOString().slice(5, 10)
+          : days <= 31
+            ? s.createdAt.toISOString().slice(5, 10)
+            : s.createdAt.toISOString().slice(0, 7);
+      const entry = bucketMap.get(key) || { label: key, value: 0, units: 0 };
+      entry.value += s.totalPrice;
+      entry.units += s.quantity;
+      bucketMap.set(key, entry);
+    }
+    const series = Array.from(bucketMap.values()).sort((a, b) => a.label.localeCompare(b.label));
+
+    // Top 10 medicines sorted descending by units sold, then revenue
+    const medMap = new Map();
+    for (const s of currentSales) {
+      const existing = medMap.get(s.medicineId) || {
+        medicineId: s.medicineId,
+        name: s.medicineName,
+        units: 0,
+        revenue: 0,
+      };
+      existing.units += s.quantity;
+      existing.revenue += s.totalPrice;
+      medMap.set(s.medicineId, existing);
+    }
+    // Fallback to summaryRows if currentSales is sparse for longer windows
+    if (medMap.size === 0 && days >= 30) {
+      for (const r of normalizeArray(summaryRows)) {
+        const existing = medMap.get(r.medicine_id) || {
+          medicineId: r.medicine_id,
+          name: r.medicine_name,
+          units: 0,
+          revenue: 0,
+        };
+        existing.units += Number(r.total_units_sold || 0);
+        existing.revenue += Number(r.total_revenue || 0);
+        medMap.set(r.medicine_id, existing);
+      }
+    }
+    const top10Medicines = Array.from(medMap.values())
+      .sort((a, b) => b.units - a.units || b.revenue - a.revenue)
+      .slice(0, 10);
+
+    // Top 3 branches revenue + trend
+    const branchCurMap = new Map();
+    const branchPrevMap = new Map();
+    for (const b of branches) {
+      branchCurMap.set(b.branch_id, {
+        branchId: b.branch_id,
+        name: b.branch_name,
+        revenue: 0,
+        units: 0,
+      });
+    }
+    for (const s of currentSales) {
+      const entry = branchCurMap.get(s.branchId) || {
+        branchId: s.branchId,
+        name: s.branchName,
+        revenue: 0,
+        units: 0,
+      };
+      entry.revenue += s.totalPrice;
+      entry.units += s.quantity;
+      branchCurMap.set(s.branchId, entry);
+    }
+    for (const s of priorSales) {
+      branchPrevMap.set(s.branchId, (branchPrevMap.get(s.branchId) || 0) + s.totalPrice);
+    }
+
+    const top3Branches = Array.from(branchCurMap.values())
+      .map((b) => {
+        const prev = branchPrevMap.get(b.branchId) || 0;
+        const tr = calcTrend(b.revenue, prev);
+        return { ...b, trendPct: tr.pct, direction: tr.direction };
+      })
+      .sort((a, b) => b.revenue - a.revenue || b.units - a.units)
+      .slice(0, 3);
+
+    return {
+      revenue: currentRev,
+      priorRevenue: priorRev,
+      revTrend,
+      avgOrder: currentSales.length > 0 ? Math.round(currentRev / currentSales.length) : 0,
+      units: currentUnits,
+      priorUnits,
+      unitsTrend,
+      ordersCount: currentSales.length,
+      series,
+      top10Medicines,
+      top3Branches,
+    };
+  };
+
+  // Build 12-month seasonality for 2026 and 2025 + Top 3 branches across Weekly/Monthly/Yearly
+  const weekData = buildPeriod(7);
+  const monthData = buildPeriod(30);
+  const yearData = buildPeriod(365);
+
+  const branchYearMap = new Map();
+  for (const b of branches) {
+    branchYearMap.set(b.branch_id, {
+      branchId: b.branch_id,
+      name: b.branch_name,
+      weekly: 0,
+      monthly: 0,
+      yearly: 0,
+    });
+  }
+  const wStart = new Date(now.getTime() - 7 * 86400000);
+  const mStart = new Date(now.getTime() - 30 * 86400000);
+  const yStart = new Date(now.getTime() - 365 * 86400000);
+  for (const s of sales) {
+    const entry = branchYearMap.get(s.branchId);
+    if (!entry) continue;
+    if (s.createdAt >= wStart) entry.weekly += s.totalPrice;
+    if (s.createdAt >= mStart) entry.monthly += s.totalPrice;
+    if (s.createdAt >= yStart) entry.yearly += s.totalPrice;
+  }
+  const branchSummary3 = Array.from(branchYearMap.values())
+    .sort((a, b) => b.yearly - a.yearly)
+    .slice(0, 3)
+    .map((b) => {
+      const match = yearData.top3Branches.find((t) => t.branchId === b.branchId);
+      return { ...b, direction: match?.direction || 'up', trendPct: match?.trendPct ?? 0 };
+    });
+
+  const buildYearSeasonality = (targetYear) => {
+    const months = Array.from({ length: 12 }, () => ({ rev: 0, orders: 0 }));
+    for (const s of sales) {
+      if (s.createdAt.getUTCFullYear() === targetYear) {
+        const m = s.createdAt.getUTCMonth();
+        months[m].rev += s.totalPrice;
+        months[m].orders += 1;
+      }
+    }
+    const total = months.reduce((a, b) => a + b.rev, 0);
+    const totalOrders = months.reduce((a, b) => a + b.orders, 0);
+    const activeMonths = months.filter((m) => m.rev > 0).length || 1;
+    return {
+      label: String(targetYear),
+      values: months.map((m) => Math.round(m.rev)),
+      monthlyAvg: Math.round(total / activeMonths),
+      yearTotal: Math.round(total),
+      orders: totalOrders,
+    };
+  };
+
+  return {
+    week: weekData,
+    month: monthData,
+    year: yearData,
+    branchSummary3,
+    seasonality: [buildYearSeasonality(2026), buildYearSeasonality(2025)],
+  };
+};
+
+export const markNotificationRead = (id) =>
+  apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });

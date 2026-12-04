@@ -123,7 +123,7 @@ const askChatbot = async ({ question, branch_id }, user) => {
             branchId: scopedBranchId,
           },
         }),
-        signal: AbortSignal.timeout(5000),
+        signal: AbortSignal.timeout(15000),
       });
 
       if (response.ok) {
@@ -132,6 +132,7 @@ const askChatbot = async ({ question, branch_id }, user) => {
           source: "agent_3",
           read_only: true,
           branch_id: scopedBranchId,
+          intent: detectIntent(question),
           ...external,
         };
       }

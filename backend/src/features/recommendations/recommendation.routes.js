@@ -21,6 +21,19 @@ router.get(
   recommendationController.getRecommendations,
 );
 
+router.post(
+  "/report-shortage",
+  authenticateToken,
+  recommendationController.reportBranchShortage,
+);
+
+router.post(
+  "/:id/send-to-admin",
+  authenticateToken,
+  validateIdParam("id"),
+  recommendationController.sendToAdmin,
+);
+
 router.get(
   "/:id",
   authenticateReadOnlyOrAgent,

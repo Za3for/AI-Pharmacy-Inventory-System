@@ -1,0 +1,199 @@
+/* AI Mascot Input — Midnight Navy Glass Edition */
+.mascot-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mascot-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.mascot-robot-wrap {
+  width: 68px;
+  height: 58px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 8px 18px rgba(16, 185, 129, 0.18));
+}
+
+.mascot-title {
+  margin: 0;
+  font-size: clamp(17px, 2vw, 22px);
+  font-weight: 800;
+  color: #f8fafc;
+  letter-spacing: -0.02em;
+}
+
+.mascot-subtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+/* Mascot Eye Animations */
+@keyframes mascotScan {
+  0%, 100% {
+    opacity: 0.75;
+    transform: scaleY(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.1);
+  }
+}
+
+.mascot-eye-thinking {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotScan 0.8s ease-in-out infinite;
+}
+
+@keyframes mascotBlink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+.mascot-eye-idle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascotBlink 4.2s ease-in-out infinite;
+}
+
+/* Composer Box */
+.mascot-composer {
+  position: relative;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(19, 25, 40, 0.92) 0%, rgba(12, 17, 30, 0.96) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    0 14px 34px rgba(2, 6, 23, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 14px 16px 12px;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.mascot-composer:focus-within {
+  border-color: rgba(139, 92, 246, 0.45);
+  box-shadow:
+    0 16px 38px rgba(2, 6, 23, 0.65),
+    0 0 0 3px rgba(139, 92, 246, 0.12);
+}
+
+.mascot-textarea {
+  width: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+  min-height: 44px;
+  max-height: 130px;
+}
+
+.mascot-textarea::placeholder {
+  color: #64748b;
+}
+
+.mascot-divider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 10px;
+}
+
+.mascot-divider-line {
+  flex: 1;
+  height: 1px;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.mascot-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7c3aed;
+  box-shadow: 0 0 8px rgba(124, 58, 237, 0.7);
+  flex-shrink: 0;
+}
+
+.mascot-status-dot.thinking {
+  background: #10b981;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.85);
+}
+
+.mascot-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mascot-prompts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.mascot-prompt-chip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.mascot-prompt-chip:hover {
+  background: rgba(139, 92, 246, 0.14);
+  border-color: rgba(167, 139, 250, 0.4);
+  color: #e2e8f0;
+}
+
+.mascot-send-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.07);
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: not-allowed;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.mascot-send-btn.ready {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);
+  border-color: rgba(196, 181, 253, 0.45);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.4);
+}
+
+.mascot-send-btn.ready:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(124, 58, 237, 0.55);
+}

@@ -299,10 +299,129 @@ const rejectRecommendation = async (recommendationId, user) => {
   return getRecommendationById(recommendationId, user);
 };
 
+const sendToAdmin = async (recommendationId, notes, user) => {
+  const rec = await getRecommendationById(recommendationId, user);
+  const sender = await userRepository.findById(user.userId);
+  const senderName = sender?.full_name || `User #${user.userId}`;
+  const senderEmail = sender?.email || "";
+  const branch = await userRepository.findBranchById(rec.target_branch_id);
+  const branchLabel = branch?.branch_name || `Branch #${rec.target_branch_id}`;
+  const noteText = typeof notes === "string" ? notes.trim() : "";
+
+  const escalationLine = `Sent to Admin by ${senderName}${senderEmail ? ` (${senderEmail})` : ""} from ${branchLabel}${noteText ? `: ${noteText}` : ""}`;
+  const updatedNotes = rec.validation_notes
+    ? `${rec.validation_notes} | ${escalationLine}`
+    : escalationLine;
+
+  await withTransaction(pool, async (conn) => {
+    await conn.execute(
+      `UPDATE ai_recommendations SET validation_notes = ? WHERE recommendation_id = ?`,
+      [updatedNotes.slice(0, 1000), recommendationId],
+    );
+
+    await notificationRepository.createNotification(
+      {
+        branch_id: rec.target_branch_id,
+        role_name: "admin",
+        title: `Shortage / Recommendation Request from ${senderName}`,
+        message: `${senderName} (${branchLabel}) sent recommendation #${recommendationId} for ${rec.medicine_name} (${rec.recommended_quantity} ${rec.unit}): ${noteText || rec.reason}`,
+        entity_type: "ai_recommendation",
+        entity_id: recommendationId,
+      },
+      conn,
+    );
+
+    await auditLogger.logAudit(
+      {
+        userId: user.userId,
+        action: "RECOMMENDATION_SENT_TO_ADMIN",
+        entityType: "ai_recommendation",
+        entityId: recommendationId,
+        details: { senderName, branchLabel, notes: noteText || null },
+      },
+      conn,
+    );
+  });
+
+  return getRecommendationById(recommendationId, user);
+};
+
+const reportBranchShortage = async ({ medicine_id, recommended_quantity, notes }, user) => {
+  const targetBranchId = resolveScopedBranchId(user, null);
+  if (!targetBranchId) {
+    throw new AppError("Branch assignment is required to report a branch shortage.", 400);
+  }
+  const medId = Number(medicine_id);
+  const qty = Number(recommended_quantity);
+  if (!Number.isInteger(medId) || medId <= 0 || !Number.isInteger(qty) || qty <= 0) {
+    throw new AppError("Valid medicine_id and positive recommended_quantity are required.", 400);
+  }
+
+  const medicine = await productRepository.findMedicineById(medId);
+  if (!medicine || !medicine.is_active) {
+    throw new AppError("Medicine not found or inactive", 400);
+  }
+
+  const sender = await userRepository.findById(user.userId);
+  const senderName = sender?.full_name || `User #${user.userId}`;
+  const senderEmail = sender?.email || "";
+  const branch = await userRepository.findBranchById(targetBranchId);
+  const branchLabel = branch?.branch_name || `Branch #${targetBranchId}`;
+  const noteText = typeof notes === "string" && notes.trim() ? notes.trim() : `Shortage reported by ${senderName}`;
+
+  const recId = await withTransaction(pool, async (conn) => {
+    const newId = await recommendationRepository.createRecommendation(
+      {
+        recommendation_type: "purchase",
+        target_branch_id: targetBranchId,
+        source_branch_id: null,
+        medicine_id: medId,
+        recommended_quantity: qty,
+        estimated_daily_demand: 0,
+        current_stock_snapshot: 0,
+        confidence_score: 90,
+        reason: noteText,
+        validation_notes: `Sent to Admin by ${senderName}${senderEmail ? ` (${senderEmail})` : ""} from ${branchLabel}`,
+        agent_name: `Branch Staff (${senderName})`,
+      },
+      conn,
+    );
+
+    await notificationRepository.createNotification(
+      {
+        branch_id: targetBranchId,
+        role_name: "admin",
+        title: `Branch Shortage Request from ${senderName}`,
+        message: `${senderName} (${branchLabel}) reported shortage for ${medicine.medicine_name} (${qty} ${medicine.unit}): ${noteText}`,
+        entity_type: "ai_recommendation",
+        entity_id: newId,
+      },
+      conn,
+    );
+
+    await auditLogger.logAudit(
+      {
+        userId: user.userId,
+        action: "SHORTAGE_REPORTED_TO_ADMIN",
+        entityType: "ai_recommendation",
+        entityId: newId,
+        details: { senderName, branchLabel, medicine_id: medId, quantity: qty, notes: noteText },
+      },
+      conn,
+    );
+
+    return newId;
+  });
+
+  return getRecommendationById(recId, user);
+};
+
 module.exports = {
   getRecommendations,
   getRecommendationById,
   createRecommendation,
   approveRecommendation,
   rejectRecommendation,
+  sendToAdmin,
+  reportBranchShortage,
 };

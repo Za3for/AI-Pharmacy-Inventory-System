@@ -1,0 +1,376 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Eye, EyeOff, Languages, ShieldCheck } from 'lucide-react';
+import HygeiaIntro from '../components/HygeiaIntro';
+import { getSetupStatus, login, setupAdmin } from '../services/authApi';
+import { setSession } from '../services/authStore';
+import { usePreferences } from '../services/preferences';
+
+export default function AuthPage() {
+  const navigate = useNavigate();
+  const { lang, toggleLang, t } = usePreferences();
+
+  const [introDone, setIntroDone] = useState(false);
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [mode, setMode] = useState('login'); // 'setup' | 'login'
+  const [statusLoaded, setStatusLoaded] = useState(false);
+
+  const [setupSecret, setSetupSecret] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIntroDone(true), 3000);
+    getSetupStatus()
+      .then((res) => {
+        const req = Boolean(res?.setupRequired ?? res?.setup_required);
+        setSetupRequired(req);
+        setMode(req ? 'setup' : 'login');
+      })
+      .catch(() => {
+        setSetupRequired(false);
+        setMode('login');
+      })
+      .finally(() => setStatusLoaded(true));
+    return () => clearTimeout(timer);
+  }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSubmitting(true);
+    try {
+      if (mode === 'setup') {
+        const data = await setupAdmin({
+          setup_secret: setupSecret.trim(),
+          full_name: fullName.trim(),
+          email: email.trim(),
+          password,
+        });
+        setSession(data.accessToken, data.user);
+        navigate('/', { replace: true });
+      } else {
+        const data = await login(email.trim(), password);
+        setSession(data.accessToken, data.user);
+        navigate('/', { replace: true });
+      }
+    } catch (err) {
+      setError(err.message || 'Authentication failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const showForm = introDone && statusLoaded;
+
+  return (
+    <div
+      style={{
+        minHeight: '100vh',
+        background:
+          'radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.16) 0%, transparent 45%), radial-gradient(circle at 82% 80%, rgba(139, 92, 246, 0.14) 0%, transparent 45%), linear-gradient(145deg, #060a14 0%, #0b1222 55%, #070b16 100%)',
+        color: 'var(--text-primary)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '24px',
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    >
+      {/* Top Bar Control: Language */}
+      <div
+        style={{
+          position: 'fixed',
+          top: '18px',
+          insetInlineEnd: '22px',
+          zIndex: 30,
+        }}
+      >
+        <button
+          type="button"
+          className="topbar-pill"
+          onClick={toggleLang}
+          aria-label="Toggle language"
+          style={{ cursor: 'pointer' }}
+        >
+          <Languages size={15} />
+          <span>{lang === 'ar' ? t('english') : t('arabic')}</span>
+        </button>
+      </div>
+
+      {/* Unified Expanding Midnight Navy Glass Card */}
+      <div
+        style={{
+          width: '100%',
+          maxWidth: showForm ? '880px' : '440px',
+          background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.86) 0%, rgba(10, 16, 30, 0.94) 100%)',
+          backdropFilter: 'blur(22px)',
+          WebkitBackdropFilter: 'blur(22px)',
+          borderRadius: '22px',
+          border: '1px solid rgba(148, 163, 184, 0.16)',
+          boxShadow: '0 28px 70px rgba(2, 6, 23, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+          padding: showForm ? '42px 44px' : '40px 32px',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: showForm ? '36px' : '0px',
+          transition:
+            'max-width 0.95s cubic-bezier(0.16, 1, 0.3, 1), padding 0.95s cubic-bezier(0.16, 1, 0.3, 1), gap 0.95s cubic-bezier(0.16, 1, 0.3, 1)',
+          overflow: 'hidden',
+        }}
+      >
+        {/* Left / Center Brand + Animated Intro Column */}
+        <div
+          style={{
+            flex: '1 1 280px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            textAlign: 'center',
+            transition: 'transform 0.95s cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+        >
+          <HygeiaIntro
+            width={showForm ? '225px' : '300px'}
+            height={showForm ? '190px' : '240px'}
+            onEnded={() => setIntroDone(true)}
+          />
+
+          <h1
+            style={{
+              margin: '10px 0 4px',
+              fontSize: '27px',
+              fontWeight: 800,
+              color: '#f8fafc',
+              letterSpacing: '-0.4px',
+            }}
+          >
+            {t('brand')}
+          </h1>
+          <p style={{ margin: 0, fontSize: '13.5px', color: '#94a3b8', fontWeight: 500 }}>
+            {t('brandSubtitle')}
+          </p>
+
+          {!introDone && (
+            <button
+              type="button"
+              onClick={() => setIntroDone(true)}
+              style={{
+                marginTop: '20px',
+                padding: '9px 22px',
+                borderRadius: '999px',
+                border: 'none',
+                background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
+                color: '#ffffff',
+                fontWeight: 700,
+                fontSize: '13px',
+                cursor: 'pointer',
+                boxShadow: '0 8px 20px rgba(14, 165, 233, 0.3)',
+              }}
+            >
+              {t('skipIntro')}
+            </button>
+          )}
+        </div>
+
+        {/* Right Column: First-Time Admin Setup or Sign In (Smoothly expands inside the same card) */}
+        <div
+          aria-hidden={!showForm}
+          style={{
+            flex: showForm ? '1 1 310px' : '0 0 0px',
+            maxWidth: showForm ? '420px' : '0px',
+            maxHeight: showForm ? '800px' : '0px',
+            opacity: showForm ? 1 : 0,
+            transform: showForm ? 'translateX(0)' : 'translateX(24px)',
+            overflow: 'hidden',
+            pointerEvents: showForm ? 'auto' : 'none',
+            transition:
+              'flex-basis 0.95s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.95s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.95s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.7s ease 0.18s, transform 0.95s cubic-bezier(0.16, 1, 0.3, 1)',
+          }}
+        >
+          <form
+            onSubmit={handleSubmit}
+            style={{
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
+              {mode === 'setup' && <ShieldCheck size={22} color="#38bdf8" />}
+              <h2 style={{ margin: 0, fontSize: '23px', fontWeight: 800, color: '#f8fafc' }}>
+                {mode === 'setup' ? t('setupTitle') : t('signInTitle')}
+              </h2>
+            </div>
+            <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#94a3b8' }}>
+              {mode === 'setup' ? t('setupSubtitle') : t('signInSubtitle')}
+            </p>
+
+            {error && (
+              <div
+                role="alert"
+                style={{
+                  marginBottom: '14px',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  backgroundColor: 'rgba(220, 38, 38, 0.16)',
+                  border: '1px solid rgba(248, 113, 113, 0.45)',
+                  color: '#fecaca',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                }}
+              >
+                {error}
+              </div>
+            )}
+
+            {mode === 'setup' && (
+              <>
+                <div style={{ marginBottom: '14px' }}>
+                  <label htmlFor="setup-secret" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
+                    {t('setupSecret')}
+                  </label>
+                  <input
+                    id="setup-secret"
+                    type="password"
+                    required
+                    value={setupSecret}
+                    onChange={(e) => setSetupSecret(e.target.value)}
+                    className="field-input"
+                    style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', borderColor: 'rgba(148, 163, 184, 0.2)' }}
+                  />
+                </div>
+
+                <div style={{ marginBottom: '14px' }}>
+                  <label htmlFor="full-name" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
+                    {t('fullName')}
+                  </label>
+                  <input
+                    id="full-name"
+                    type="text"
+                    required
+                    autoComplete="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="field-input"
+                    style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', borderColor: 'rgba(148, 163, 184, 0.2)' }}
+                  />
+                </div>
+              </>
+            )}
+
+            <div style={{ marginBottom: '14px' }}>
+              <label htmlFor="email" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
+                {t('email')}
+              </label>
+              <input
+                id="email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="field-input"
+                style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', borderColor: 'rgba(148, 163, 184, 0.2)' }}
+              />
+            </div>
+
+            <div style={{ marginBottom: '20px' }}>
+              <label htmlFor="password" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
+                {t('password')}
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="field-input"
+                  style={{
+                    paddingInlineEnd: '42px',
+                    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+                    borderColor: 'rgba(148, 163, 184, 0.2)',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label="Toggle password visibility"
+                  style={{
+                    position: 'absolute',
+                    top: '50%',
+                    insetInlineEnd: '10px',
+                    transform: 'translateY(-50%)',
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#94a3b8',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="btn-pill btn-pill-dark"
+              style={{
+                width: '100%',
+                justifyContent: 'center',
+                padding: '12px 16px',
+                fontSize: '14.5px',
+                fontWeight: 700,
+                background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
+                color: '#ffffff',
+                border: 'none',
+                boxShadow: '0 8px 24px rgba(14, 165, 233, 0.32)',
+              }}
+            >
+              {submitting
+                ? mode === 'setup'
+                  ? t('settingUp')
+                  : t('signingIn')
+                : mode === 'setup'
+                  ? t('createAdminBtn')
+                  : t('signInBtn')}
+            </button>
+
+            {setupRequired && (
+              <div style={{ marginTop: '14px', textAlign: 'center' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setMode((m) => (m === 'setup' ? 'login' : 'setup'));
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#94a3b8',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {mode === 'setup' ? t('switchToLogin') : t('switchToSetup')}
+                </button>
+              </div>
+            )}
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
