@@ -49,12 +49,16 @@ const env = Object.freeze({
   nodeEnv: process.env.NODE_ENV || "development",
   port: parsePort(process.env.PORT, 5000),
   corsOrigin: parseCorsOrigin(process.env.CORS_ORIGIN),
-  aiAgentApiKey: process.env.AI_AGENT_API_KEY
-    ? process.env.AI_AGENT_API_KEY.trim()
-    : null,
-  aiChatbotUrl: process.env.AI_CHATBOT_URL
-    ? process.env.AI_CHATBOT_URL.trim()
-    : null,
+  get aiAgentApiKey() {
+    return process.env.AI_AGENT_API_KEY
+      ? process.env.AI_AGENT_API_KEY.trim()
+      : null;
+  },
+  get aiChatbotUrl() {
+    return process.env.AI_CHATBOT_URL
+      ? process.env.AI_CHATBOT_URL.trim()
+      : null;
+  },
   get adminSetupSecret() {
     return process.env.ADMIN_SETUP_SECRET
       ? process.env.ADMIN_SETUP_SECRET.trim()

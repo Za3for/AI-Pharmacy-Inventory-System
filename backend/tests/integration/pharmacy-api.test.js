@@ -452,5 +452,27 @@ describe("Pharmacy Operations Integration Tests (Products, Suppliers, Inventory,
       headers: { "X-Agent-Api-Key": "invalid-key" },
     });
     assert.equal(badAgent.status, 401);
+
+    // Valid X-Agent-Api-Key allows read-only report access but is rejected on write routes
+    const prevAgentKey = process.env.AI_AGENT_API_KEY;
+    process.env.AI_AGENT_API_KEY = "TestAgentSecretKey123!";
+    try {
+      const okAgentRead = await request("/api/reports/low-stock", {
+        headers: { "X-Agent-Api-Key": "TestAgentSecretKey123!" },
+      });
+      assert.equal(okAgentRead.status, 200);
+
+      const blockedAgentWrite = await request("/api/sales", {
+        method: "POST",
+        headers: { "X-Agent-Api-Key": "TestAgentSecretKey123!" },
+        body: JSON.stringify({
+          items: [{ medicine_id: medRes.body.data.medicine_id, quantity: 1 }],
+        }),
+      });
+      assert.equal(blockedAgentWrite.status, 401);
+    } finally {
+      if (prevAgentKey === undefined) delete process.env.AI_AGENT_API_KEY;
+      else process.env.AI_AGENT_API_KEY = prevAgentKey;
+    }
   });
 });
