@@ -17,8 +17,16 @@ from datetime import date
 from pharmacy_ai.data_access import SqlInventoryRepository, connect_from_env
 from pharmacy_ai.integration import BackendClient, run_agents_job
 
+from pharmacy_ai.integration.env_loader import load_env_file
+
 
 def main() -> None:
+    load_env_file()
+
+
+
+def main() -> None:
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--as-of", type=date.fromisoformat, default=date.today())
     parser.add_argument("--dry-run", action="store_true")

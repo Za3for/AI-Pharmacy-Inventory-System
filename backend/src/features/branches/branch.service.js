@@ -116,11 +116,43 @@ const checkBranchAvailability = async (branchId) => {
   };
 };
 
+const deleteBranch = async (branchId, actorUserId, actorBranchId) => {
+  const existing = await branchRepository.findById(branchId);
+  if (!existing) {
+    throw new AppError("Branch not found", 404);
+  }
+
+  if (actorBranchId && Number(actorBranchId) === Number(branchId)) {
+    throw new AppError("You cannot delete your own assigned branch.", 400);
+  }
+
+  const result = await branchRepository.deleteBranchCascade(branchId);
+  await auditLogger.logAudit({
+    userId: actorUserId,
+    action: "BRANCH_DELETED",
+    entityType: "branch",
+    entityId: Number(branchId),
+    details: {
+      branch_name: existing.branch_name,
+      branch_code: existing.branch_code,
+      deleted_users_count: result.deleted_users_count,
+    },
+  });
+
+  return {
+    branch_id: Number(branchId),
+    branch_name: existing.branch_name,
+    branch_code: existing.branch_code,
+    deleted_users_count: result.deleted_users_count,
+  };
+};
+
 module.exports = {
   getBranches,
   getBranchById,
   createBranch,
   updateBranch,
   updateBranchStatus,
+  deleteBranch,
   checkBranchAvailability,
 };

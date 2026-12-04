@@ -65,11 +65,25 @@ const checkBranchAvailability = async (req, res) => {
   });
 };
 
+const deleteBranch = async (req, res) => {
+  const result = await branchService.deleteBranch(
+    req.params.id,
+    req.user.userId,
+    req.user.branchId,
+  );
+  return res.status(200).json({
+    success: true,
+    message: "Branch and all associated users & data deleted successfully.",
+    data: result,
+  });
+};
+
 module.exports = {
   getBranches,
   getBranchById,
   createBranch,
   updateBranch,
   updateBranchStatus,
+  deleteBranch,
   checkBranchAvailability,
 };

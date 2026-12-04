@@ -57,4 +57,11 @@ router.patch(
   branchController.updateBranchStatus,
 );
 
+router.delete(
+  "/:id",
+  authorizeRoles("admin"),
+  validateIdParam("id"),
+  branchController.deleteBranch,
+);
+
 module.exports = router;
