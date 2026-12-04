@@ -4,9 +4,10 @@ Base URL (Local): `http://localhost:5000`
 
 ## Authentication & Security
 - **JWT Auth (Frontend / Users):** `Authorization: Bearer <token>`
-- **AI Agents Read-Only Auth:** `X-Agent-Api-Key: <AI_AGENT_API_KEY>` (configured in `.env`, never committed to Git).
+- **AI Agents Read-Only Auth:** `X-Agent-Api-Key: <AI_AGENT_API_KEY>` (configured in `backend/.env`, never committed to Git).
   - Allowed on read-only endpoints (`GET /api/products/*`, `GET /api/suppliers*`, `GET /api/inventory*`, `GET /api/reports/*` except `audit-logs`, `GET /api/transfers*`, `GET /api/recommendations*`) and `POST /api/recommendations` (for Agent 2/3 validated recommendations).
   - Strictly blocked from modifying inventory, purchases, transfers, sales, or users.
+- **CORS:** Configured via `CORS_ORIGIN` in `backend/.env` (comma-separated origins, e.g. `http://localhost:5173,http://localhost:3000`).
 - **Rate Limits:**
   - `POST /api/auth/login`: 5 requests/minute per IP + 5-failure temporary account/IP lockout (15 min) + progressive throttling.
   - `POST /api/users`: 10 requests/15 min per IP.
