@@ -23,4 +23,8 @@ for name, count in report.summary_counts.items():
     print(f"- {name}: {count}")
 
 print("\nReason:")
+
 print(report.reason)
+
+print(report.reason)
+

@@ -8,7 +8,10 @@ import os
 
 from pharmacy_ai.data_access import SqlInventoryRepository, connect_from_env
 from pharmacy_ai.integration.chatbot_service import make_server
+
 from pharmacy_ai.integration.env_loader import load_env_file
+
+
 
 
 def repo_factory():
@@ -17,7 +20,10 @@ def repo_factory():
 
 
 if __name__ == "__main__":
+
     load_env_file()
+
+
     port = int(os.environ.get("CHATBOT_PORT", "8001"))
     server = make_server(repo_factory, port=port, api_key=os.environ.get("AI_AGENT_API_KEY"))
     print(f"Chatbot service listening on :{port}")
