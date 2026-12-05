@@ -54,11 +54,11 @@ def main() -> int:
     args = parser.parse_args()
 
     env_vals = _load_env_file(Path(__file__).resolve().parent / ".env")
-    db_host = os.getenv("DB_HOST") or env_vals.get("DB_HOST", "127.0.0.1")
-    db_port = int(os.getenv("DB_PORT") or env_vals.get("DB_PORT", "3306"))
-    db_user = os.getenv("DB_USER") or env_vals.get("DB_USER", "ai_agents_ro")
-    db_pass = os.getenv("DB_PASSWORD") or env_vals.get("DB_PASSWORD", "")
-    db_name = os.getenv("DB_NAME") or env_vals.get("DB_NAME", "pharmacy_inventory")
+    db_host = env_vals.get("DB_HOST") or os.getenv("DB_HOST", "127.0.0.1")
+    db_port = int(env_vals.get("DB_PORT") or os.getenv("DB_PORT", "3306"))
+    db_user = env_vals.get("DB_USER") or os.getenv("DB_USER", "ai_agents_ro")
+    db_pass = env_vals.get("DB_PASSWORD") if "DB_PASSWORD" in env_vals else os.getenv("DB_PASSWORD", "")
+    db_name = env_vals.get("DB_NAME") or os.getenv("DB_NAME", "pharmacy_inventory")
 
     selected_branches = {b.strip() for b in args.branch_ids.split(",") if b.strip()}
     as_of = date.today()

@@ -67,6 +67,8 @@ const env = Object.freeze({
   db: Object.freeze({
     host: process.env.DB_HOST.trim(),
     port: parsePort(process.env.DB_PORT, 3306),
+    readHost: process.env.DB_READ_HOST ? process.env.DB_READ_HOST.trim() : null,
+    readPort: parsePort(process.env.DB_READ_PORT, parsePort(process.env.DB_PORT, 3306)),
     user: process.env.DB_USER.trim(),
     password: process.env.DB_PASSWORD,
     name: process.env.DB_NAME.trim(),

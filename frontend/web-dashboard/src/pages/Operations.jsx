@@ -35,7 +35,12 @@ export default function Operations() {
   const approver = canApprove(user);
 
   const loadAll = () =>
-    Promise.all([getTransfers(), getPurchases(), getBranches(), getMedicines({ limit: 50 })])
+    Promise.all([
+      getTransfers(),
+      getPurchases(),
+      getBranches().catch(() => ({ items: [] })),
+      getMedicines({ limit: 50 }),
+    ])
       .then(([tr, pu, br, med]) => {
         setTransfers(tr.items || []);
         setPurchases(pu.items || []);

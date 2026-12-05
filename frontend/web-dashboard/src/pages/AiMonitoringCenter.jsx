@@ -8,6 +8,7 @@ import {
   Database,
   Eye,
   FileSearch,
+  FlaskConical,
   Lock,
   Pause,
   Play,
@@ -34,6 +35,7 @@ import {
 import AiAuditPanel from '../components/AiAuditPanel';
 import AiAlertsPanel from '../components/AiAlertsPanel';
 import MonitoringSettingsPanel from '../components/MonitoringSettingsPanel';
+import SystemSimulationPanel from '../components/SystemSimulationPanel';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 
 const AGENT_STATUS_STYLES = {
@@ -603,6 +605,7 @@ export default function AiMonitoringCenter() {
             icon: AlertTriangle,
           },
           { id: 'audit', label: isRtl ? 'التدقيق الشامل' : 'Full AI Audit', icon: Sparkles },
+          { id: 'simulation', label: isRtl ? 'مركز المحاكاة' : 'Simulation Center', icon: FlaskConical },
           { id: 'analytics', label: isRtl ? 'التحليلات وسير العمل' : 'Analytics & Workflows', icon: TrendingUp },
           { id: 'settings', label: isRtl ? 'الإعدادات والسجلات' : 'Settings & Logs', icon: Settings },
         ].map((tab) => {
@@ -658,6 +661,7 @@ export default function AiMonitoringCenter() {
                 onAuditCompleted={() => loadData()}
               />
             )}
+            {activeTab === 'simulation' && <SystemSimulationPanel />}
 
             {/* SECTION 3 & 4: AGENTS OVERVIEW */}
             {(activeTab === 'overview' || activeTab === 'controls') && (

@@ -557,7 +557,7 @@ export const getSalesAnalytics = async () => {
   const [rawSales, summaryRows, rawBranches] = await Promise.all([
     apiRequest('/sales?type=sale&limit=500'),
     apiRequest('/reports/sales-summary?days=365'),
-    apiRequest('/branches'),
+    apiRequest('/branches').catch(() => []),
   ]);
 
   const sales = normalizeArray(rawSales).map((s) => ({

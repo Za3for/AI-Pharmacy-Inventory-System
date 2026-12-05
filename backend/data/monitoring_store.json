@@ -11,11 +11,971 @@
     "shortage_threshold_ratio": 1,
     "surplus_multiplier": 2,
     "auto_analyze_on_alert": true,
-    "last_run_at": "2026-12-05 19:19:47",
-    "next_run_at": "2026-12-05 19:34:47",
+    "last_run_at": "2026-12-05 22:32:27",
+    "next_run_at": "2026-12-05 22:47:27",
     "last_audit_at": null
   },
   "executions": [
+    {
+      "execution_id": "EXE-VAL-945931",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 464,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 22:32:25",
+      "completed_at": "2026-12-05 22:32:27"
+    },
+    {
+      "execution_id": "EXE-DEC-945931",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 650,
+      "items_scanned": 271,
+      "issues_detected": 271,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 22:32:25",
+      "completed_at": "2026-12-05 22:32:27"
+    },
+    {
+      "execution_id": "EXE-MON-945931",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 743,
+      "items_scanned": 200,
+      "issues_detected": 271,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 40
+      },
+      "started_at": "2026-12-05 22:32:25",
+      "completed_at": "2026-12-05 22:32:27"
+    },
+    {
+      "execution_id": "EXE-VAL-045663",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 368,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 22:17:25",
+      "completed_at": "2026-12-05 22:17:27"
+    },
+    {
+      "execution_id": "EXE-DEC-045663",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 516,
+      "items_scanned": 271,
+      "issues_detected": 271,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 22:17:25",
+      "completed_at": "2026-12-05 22:17:27"
+    },
+    {
+      "execution_id": "EXE-MON-045663",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 589,
+      "items_scanned": 200,
+      "issues_detected": 271,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 40
+      },
+      "started_at": "2026-12-05 22:17:25",
+      "completed_at": "2026-12-05 22:17:27"
+    },
+    {
+      "execution_id": "EXE-VAL-145666",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 525,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 22:02:25",
+      "completed_at": "2026-12-05 22:02:27"
+    },
+    {
+      "execution_id": "EXE-DEC-145666",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 734,
+      "items_scanned": 271,
+      "issues_detected": 271,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 22:02:25",
+      "completed_at": "2026-12-05 22:02:27"
+    },
+    {
+      "execution_id": "EXE-MON-145666",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 839,
+      "items_scanned": 200,
+      "issues_detected": 271,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 40
+      },
+      "started_at": "2026-12-05 22:02:25",
+      "completed_at": "2026-12-05 22:02:27"
+    },
+    {
+      "execution_id": "EXE-VAL-245634",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 419,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 21:47:25",
+      "completed_at": "2026-12-05 21:47:27"
+    },
+    {
+      "execution_id": "EXE-DEC-245634",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 587,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 21:47:25",
+      "completed_at": "2026-12-05 21:47:27"
+    },
+    {
+      "execution_id": "EXE-MON-245634",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 671,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 21:47:25",
+      "completed_at": "2026-12-05 21:47:27"
+    },
+    {
+      "execution_id": "EXE-VAL-345636",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 694,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 21:32:25",
+      "completed_at": "2026-12-05 21:32:28"
+    },
+    {
+      "execution_id": "EXE-DEC-345636",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 971,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 21:32:25",
+      "completed_at": "2026-12-05 21:32:28"
+    },
+    {
+      "execution_id": "EXE-MON-345636",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 1110,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 21:32:25",
+      "completed_at": "2026-12-05 21:32:28"
+    },
+    {
+      "execution_id": "EXE-VAL-445632",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 1222,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 21:17:25",
+      "completed_at": "2026-12-05 21:17:30"
+    },
+    {
+      "execution_id": "EXE-DEC-445632",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 1710,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 21:17:25",
+      "completed_at": "2026-12-05 21:17:30"
+    },
+    {
+      "execution_id": "EXE-MON-445632",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 1955,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 21:17:25",
+      "completed_at": "2026-12-05 21:17:30"
+    },
+    {
+      "execution_id": "EXE-VAL-545592",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 302,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 21:02:25",
+      "completed_at": "2026-12-05 21:02:26"
+    },
+    {
+      "execution_id": "EXE-DEC-545592",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 423,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 21:02:25",
+      "completed_at": "2026-12-05 21:02:26"
+    },
+    {
+      "execution_id": "EXE-MON-545592",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 484,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 21:02:25",
+      "completed_at": "2026-12-05 21:02:26"
+    },
+    {
+      "execution_id": "EXE-VAL-645582",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 466,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 20:47:25",
+      "completed_at": "2026-12-05 20:47:27"
+    },
+    {
+      "execution_id": "EXE-DEC-645582",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 652,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 20:47:25",
+      "completed_at": "2026-12-05 20:47:27"
+    },
+    {
+      "execution_id": "EXE-MON-645582",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 746,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 20:47:25",
+      "completed_at": "2026-12-05 20:47:27"
+    },
+    {
+      "execution_id": "EXE-VAL-745584",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 502,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 20:32:25",
+      "completed_at": "2026-12-05 20:32:27"
+    },
+    {
+      "execution_id": "EXE-DEC-745584",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 702,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 20:32:25",
+      "completed_at": "2026-12-05 20:32:27"
+    },
+    {
+      "execution_id": "EXE-MON-745584",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 802,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 20:32:25",
+      "completed_at": "2026-12-05 20:32:27"
+    },
+    {
+      "execution_id": "EXE-VAL-849074",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 424,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 20:17:29",
+      "completed_at": "2026-12-05 20:17:30"
+    },
+    {
+      "execution_id": "EXE-DEC-849074",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 594,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 20:17:29",
+      "completed_at": "2026-12-05 20:17:30"
+    },
+    {
+      "execution_id": "EXE-MON-849074",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 678,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 20:17:29",
+      "completed_at": "2026-12-05 20:17:30"
+    },
+    {
+      "execution_id": "EXE-VAL-362820",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 470,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 20:09:22",
+      "completed_at": "2026-12-05 20:09:24"
+    },
+    {
+      "execution_id": "EXE-DEC-362820",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 658,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 20:09:22",
+      "completed_at": "2026-12-05 20:09:24"
+    },
+    {
+      "execution_id": "EXE-MON-362820",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 752,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 20:09:22",
+      "completed_at": "2026-12-05 20:09:24"
+    },
+    {
+      "execution_id": "EXE-VAL-456474",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 394,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 19:54:16",
+      "completed_at": "2026-12-05 19:54:18"
+    },
+    {
+      "execution_id": "EXE-DEC-456474",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 551,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 19:54:16",
+      "completed_at": "2026-12-05 19:54:18"
+    },
+    {
+      "execution_id": "EXE-MON-456474",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 630,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 19:54:16",
+      "completed_at": "2026-12-05 19:54:18"
+    },
+    {
+      "execution_id": "EXE-VAL-335369",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 354,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 19:52:15",
+      "completed_at": "2026-12-05 19:52:16"
+    },
+    {
+      "execution_id": "EXE-DEC-335369",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 495,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 19:52:15",
+      "completed_at": "2026-12-05 19:52:16"
+    },
+    {
+      "execution_id": "EXE-MON-335369",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 566,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 19:52:15",
+      "completed_at": "2026-12-05 19:52:16"
+    },
+    {
+      "execution_id": "EXE-VAL-185491",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 328,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 19:49:45",
+      "completed_at": "2026-12-05 19:49:46"
+    },
+    {
+      "execution_id": "EXE-DEC-185491",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 458,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 19:49:45",
+      "completed_at": "2026-12-05 19:49:46"
+    },
+    {
+      "execution_id": "EXE-MON-185491",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 524,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 19:49:45",
+      "completed_at": "2026-12-05 19:49:46"
+    },
+    {
+      "execution_id": "EXE-VAL-285487",
+      "agent_id": "validation-agent",
+      "agent_name": "Validation Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 527,
+      "items_scanned": 17,
+      "issues_detected": 0,
+      "recommendations_generated": 17,
+      "accepted_count": 17,
+      "rejected_count": 0,
+      "metrics": {
+        "recommendations_reviewed": 17,
+        "accepted": 17,
+        "rejected": 0,
+        "warnings": 0
+      },
+      "started_at": "2026-12-05 19:34:45",
+      "completed_at": "2026-12-05 19:34:47"
+    },
+    {
+      "execution_id": "EXE-DEC-285487",
+      "agent_id": "decision-agent",
+      "agent_name": "Decision Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 737,
+      "items_scanned": 273,
+      "issues_detected": 273,
+      "recommendations_generated": 17,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "requirements_analyzed": 34,
+        "transfer_recommendations": 17,
+        "purchase_recommendations": 0
+      },
+      "started_at": "2026-12-05 19:34:45",
+      "completed_at": "2026-12-05 19:34:47"
+    },
+    {
+      "execution_id": "EXE-MON-285487",
+      "agent_id": "monitoring-agent",
+      "agent_name": "Monitoring Agent",
+      "trigger_type": "SCHEDULED",
+      "status": "Healthy",
+      "duration_ms": 842,
+      "items_scanned": 200,
+      "issues_detected": 273,
+      "recommendations_generated": 0,
+      "accepted_count": 0,
+      "rejected_count": 0,
+      "metrics": {
+        "branches_scanned": 5,
+        "medicines_analyzed": 40,
+        "shortages": 17,
+        "surplus": 200,
+        "expiration_risks": 14,
+        "data_inconsistencies": 42
+      },
+      "started_at": "2026-12-05 19:34:45",
+      "completed_at": "2026-12-05 19:34:47"
+    },
     {
       "execution_id": "EXE-VAL-385472",
       "agent_id": "validation-agent",
@@ -1353,7 +2313,7 @@
       "recommended_action": "Transfer 14 units from Main Branch - Nasr City",
       "status": "Open",
       "is_read": 0,
-      "related_recommendation_id": "REC-385472-001",
+      "related_recommendation_id": "REC-945931-001",
       "detected_at": "2026-12-05 18:27:53",
       "calculation_details": {
         "current_available_stock": 9,
@@ -3984,6 +4944,171 @@
     }
   ],
   "events": [
+    {
+      "event_id": 63,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1857
+      },
+      "created_at": "2026-12-05T22:32:28.210Z"
+    },
+    {
+      "event_id": 62,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1473
+      },
+      "created_at": "2026-12-05T22:17:27.224Z"
+    },
+    {
+      "event_id": 61,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 2098
+      },
+      "created_at": "2026-12-05T22:02:27.968Z"
+    },
+    {
+      "event_id": 60,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1677
+      },
+      "created_at": "2026-12-05T21:47:27.421Z"
+    },
+    {
+      "event_id": 59,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 2775
+      },
+      "created_at": "2026-12-05T21:32:28.550Z"
+    },
+    {
+      "event_id": 58,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 4887
+      },
+      "created_at": "2026-12-05T21:17:30.844Z"
+    },
+    {
+      "event_id": 57,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1209
+      },
+      "created_at": "2026-12-05T21:02:26.881Z"
+    },
+    {
+      "event_id": 56,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1864
+      },
+      "created_at": "2026-12-05T20:47:27.547Z"
+    },
+    {
+      "event_id": 55,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 2006
+      },
+      "created_at": "2026-12-05T20:32:27.680Z"
+    },
+    {
+      "event_id": 54,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Startup Auto-Monitor",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1696
+      },
+      "created_at": "2026-12-05T20:17:30.892Z"
+    },
+    {
+      "event_id": 53,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Startup Auto-Monitor",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1880
+      },
+      "created_at": "2026-12-05T20:09:24.809Z"
+    },
+    {
+      "event_id": 52,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Startup Auto-Monitor",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1574
+      },
+      "created_at": "2026-12-05T19:54:18.139Z"
+    },
+    {
+      "event_id": 51,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Startup Auto-Monitor",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1415
+      },
+      "created_at": "2026-12-05T19:52:16.890Z"
+    },
+    {
+      "event_id": 50,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 1310
+      },
+      "created_at": "2026-12-05T19:49:46.879Z"
+    },
+    {
+      "event_id": 49,
+      "event_type": "AUTO_MONITORING_CYCLE",
+      "actor_name": "Automatic Scheduler",
+      "message": "Scanned 5 branches & 40 medicines; 60 actionable alerts, 17 recommendations.",
+      "metadata": {
+        "triggerType": "SCHEDULED",
+        "duration_ms": 2106
+      },
+      "created_at": "2026-12-05T19:34:47.734Z"
+    },
     {
       "event_id": 48,
       "event_type": "AUTO_MONITORING_CYCLE",
