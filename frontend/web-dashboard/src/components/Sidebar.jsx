@@ -55,7 +55,7 @@ export default function Sidebar({ isOpen, onClose }) {
       contrast: '#271700',
       items: [
         { to: '/alerts', label: t('alerts'), icon: AlertTriangle },
-        ...(isAdmin ? [{ to: '/operations', label: t('transfersOrders'), icon: ArrowLeftRight }] : []),
+        { to: '/operations', label: t('transfersOrders'), icon: ArrowLeftRight },
         { to: '/recommendations', label: t('recommendations'), icon: Bot },
       ],
     },

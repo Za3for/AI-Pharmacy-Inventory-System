@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getInventory } from '../services/inventoryApi';
+import { canManageAdmin, getUser } from '../services/authStore';
 import { getBranches } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Card, PageHeader, StatusBadge } from '../components/ui';
@@ -10,6 +11,7 @@ const EXPIRY_WARNING_DAYS = 30;
 
 export default function Inventory() {
   const { tr } = usePreferences();
+  const isAdmin = canManageAdmin(getUser());
   const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -19,12 +21,14 @@ export default function Inventory() {
   const [search, setSearch] = useState(searchParams.get('q') || '');
 
   useEffect(() => {
+    if (!isAdmin) return;
     getBranches()
       .then((res) => setBranches(res.items || []))
       .catch(() => {});
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
+    setError('');
     getInventory(branchId ? { branchId } : {})
       .then((data) => setItems(data.items || []))
       .catch((err) => setError(err.message))
@@ -71,27 +75,29 @@ export default function Inventory() {
             />
           </div>
 
-          <div style={{ flex: '0 1 220px' }}>
-            <label htmlFor="branchFilter" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
-              {tr('Branch', 'الفرع')}
-            </label>
-            <select
-              id="branchFilter"
-              value={branchId}
-              onChange={(e) => {
-                setLoading(true);
-                setBranchId(e.target.value);
-              }}
-              className="pill-input"
-            >
-              <option value="">{tr('All Branches', 'كل الفروع')}</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {isAdmin && (
+            <div style={{ flex: '0 1 220px' }}>
+              <label htmlFor="branchFilter" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
+                {tr('Branch', 'الفرع')}
+              </label>
+              <select
+                id="branchFilter"
+                value={branchId}
+                onChange={(e) => {
+                  setLoading(true);
+                  setBranchId(e.target.value);
+                }}
+                className="pill-input"
+              >
+                <option value="">{tr('All Branches', 'كل الفروع')}</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <AsyncState

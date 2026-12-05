@@ -73,8 +73,14 @@ async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actor
       (branchIds || []).join(","),
     ];
 
+    const aiEnv = { ...process.env };
+    for (const k of ["DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT", "DB_NAME", "DB_READ_HOST", "DB_READ_PORT", "JWT_SECRET", "ADMIN_SETUP_SECRET"]) {
+      delete aiEnv[k];
+    }
+
     const { stdout } = await execFileAsync(pythonExe, args, {
       cwd: aiDir,
+      env: aiEnv,
       timeout: 60000,
       maxBuffer: 10 * 1024 * 1024,
     });

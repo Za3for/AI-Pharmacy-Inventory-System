@@ -16,4 +16,23 @@ const pool = mysql.createPool({
   allowPublicKeyRetrieval: true,
 });
 
+/**
+ * Optional Read Replica pool when DB_READ_HOST is configured; falls back to primary pool.
+ */
+const readPool = env.db.readHost
+  ? mysql.createPool({
+      host: env.db.readHost,
+      port: env.db.readPort,
+      user: env.db.user,
+      password: env.db.password,
+      database: env.db.name,
+      waitForConnections: true,
+      connectionLimit: 10,
+      queueLimit: 0,
+      allowPublicKeyRetrieval: true,
+    })
+  : pool;
+
+pool.readPool = readPool;
+
 module.exports = pool;
