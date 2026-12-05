@@ -19,6 +19,8 @@ const transferRoutes = require("./features/transfers/transfer.routes");
 const recommendationRoutes = require("./features/recommendations/recommendation.routes");
 const notificationRoutes = require("./features/notifications/notification.routes");
 const chatbotRoutes = require("./features/chatbot/chatbot.routes");
+const auditRoutes = require("./features/audits/audit.routes");
+const monitoringRoutes = require("./features/monitoring/monitoring.routes");
 const authenticateToken = require("./shared/middleware/auth.middleware");
 const notFoundHandler = require("./shared/middleware/not-found.middleware");
 const errorHandler = require("./shared/middleware/error.middleware");
@@ -48,6 +50,8 @@ app.use("/api/transfers", transferRoutes);
 app.use("/api/recommendations", recommendationRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/chatbot", chatbotRoutes);
+app.use("/api/audits", auditRoutes);
+app.use("/api/monitoring", monitoringRoutes);
 
 // Protected test route
 app.get("/api/protected", authenticateToken, (req, res) => {

@@ -15,8 +15,11 @@ const resolveScopedBranchId = (
   { requireBranch = false } = {},
 ) => {
   if (user.roleName === "admin") {
+    if (!requireBranch) {
+      return requestedBranchId ?? null;
+    }
     const resolved = requestedBranchId ?? user.branchId ?? null;
-    if (requireBranch && !resolved) {
+    if (!resolved) {
       throw new AppError("branch_id is required.", 400);
     }
     return resolved;

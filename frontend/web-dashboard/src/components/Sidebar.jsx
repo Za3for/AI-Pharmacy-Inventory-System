@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
+  Activity,
   AlertTriangle,
   ArrowLeftRight,
   BarChart3,
@@ -74,7 +75,10 @@ export default function Sidebar({ isOpen, onClose }) {
             label: t('adminSection'),
             accent: '#38bdf8',
             contrast: '#082f49',
-            items: [{ to: '/users', label: t('users'), icon: Users }],
+            items: [
+              { to: '/users', label: t('users'), icon: Users },
+              { to: '/ai-monitoring', label: t('aiMonitoring'), icon: Activity },
+            ],
           },
         ]
       : []),

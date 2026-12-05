@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { getReportsOverview } from '../services/pharmacyApi';
+import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import { DonutChart, SalesChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
 
 export default function Reports() {
+  const { tr } = usePreferences();
   const [data, setData] = useState(null);
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'medicine'
   const [loading, setLoading] = useState(true);
@@ -27,56 +29,71 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHeader title="Reports" />
+      <PageHeader title={tr('Reports', 'التقارير')} />
 
       <AsyncState loading={loading} error={error}>
+        {/* Executive Narrative Summary for Admin Clarity */}
+        {data && (
+          <Card style={{ marginBottom: '16px', background: 'linear-gradient(135deg, rgba(56,189,248,0.08), rgba(139,92,246,0.08))', border: '1px solid rgba(56,189,248,0.22)' }}>
+            <h3 style={{ margin: '0 0 8px', fontSize: '15.5px', fontWeight: 800, color: '#f8fafc' }}>
+              {tr('Executive Inventory & Sales Summary', 'ملخص تنفيذي للمخزون والمبيعات')}
+            </h3>
+            <div style={{ fontSize: '13px', color: '#cbd5e1', lineHeight: 1.6 }}>
+              {tr(
+                `Across ${(data.branchStock || []).length} active branch(es), total usable inventory is ${totalUnits.toLocaleString()} units. ${data.demandByMedicine?.[0] ? `Highest-demand medicine is ${data.demandByMedicine[0].name} (${data.demandByMedicine[0].dailyDemand}/day, ${data.demandByMedicine[0].currentStock} units in stock).` : ''} ${(data.recentSales || []).length} recent sales transactions are tracked below.`,
+                `عبر ${(data.branchStock || []).length} فروع نشطة، يبلغ إجمالي المخزون المتاح ${totalUnits.toLocaleString()} وحدة. ${data.demandByMedicine?.[0] ? `أعلى دواء طلباً هو ${data.demandByMedicine[0].name} (${data.demandByMedicine[0].dailyDemand}/يوم، المتاح ${data.demandByMedicine[0].currentStock} وحدة).` : ''} يوجد ${(data.recentSales || []).length} عملية بيع مسجلة أدناه.`,
+              )}
+            </div>
+          </Card>
+        )}
+
         <div className="dashboard-charts-grid" style={{ marginTop: 0, marginBottom: '16px' }}>
           <Card>
-            <h3 style={{ margin: '0 0 10px', fontSize: '16px', fontWeight: 700 }}>Stock by Branch</h3>
-            <DonutChart segments={segments} centerLabel="Total" centerValue={totalUnits.toLocaleString()} />
+            <h3 style={{ margin: '0 0 10px', fontSize: '16px', fontWeight: 700 }}>{tr('Stock by Branch', 'المخزون حسب الفرع')}</h3>
+            <DonutChart segments={segments} centerLabel={tr('Total', 'الإجمالي')} centerValue={totalUnits.toLocaleString()} />
           </Card>
 
           <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>Sales Revenue &amp; Volume</h3>
+              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>{tr('Sales Revenue & Volume', 'إيرادات وحجم المبيعات')}</h3>
               <div style={{ display: 'flex', gap: '6px' }}>
                 <Button
                   variant={chartMode === 'daily' ? 'primary' : 'secondary'}
                   style={{ padding: '5px 11px', fontSize: '12px' }}
                   onClick={() => setChartMode('daily')}
                 >
-                  Daily
+                  {tr('Daily', 'يومي')}
                 </Button>
                 <Button
                   variant={chartMode === 'medicine' ? 'primary' : 'secondary'}
                   style={{ padding: '5px 11px', fontSize: '12px' }}
                   onClick={() => setChartMode('medicine')}
                 >
-                  By Medicine
+                  {tr('By Medicine', 'حسب الدواء')}
                 </Button>
               </div>
             </div>
-            <SalesChart items={chartItems} emptyMessage="No sales recorded yet." />
+            <SalesChart items={chartItems} emptyMessage={tr('No sales recorded yet.', 'لا توجد مبيعات مسجلة بعد.')} />
           </Card>
         </div>
 
         <Card style={{ marginBottom: '16px' }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>Sales Details</h3>
+          <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>{tr('Sales Details', 'تفاصيل المبيعات')}</h3>
           {!data?.recentSales?.length ? (
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '13.5px' }}>No sales recorded yet.</p>
+            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '13.5px' }}>{tr('No sales recorded yet.', 'لا توجد مبيعات مسجلة بعد.')}</p>
           ) : (
             <div className="table-scroll">
               <table className="clean-table">
                 <thead>
                   <tr>
-                    <th>Medicine</th>
-                    <th>Branch</th>
-                    <th>Batch</th>
-                    <th>Qty</th>
-                    <th>Unit Price</th>
-                    <th>Total Price</th>
-                    <th>Sold By</th>
-                    <th>Time</th>
+                    <th>{tr('Medicine', 'الدواء')}</th>
+                    <th>{tr('Branch', 'الفرع')}</th>
+                    <th>{tr('Batch', 'التشغيلة')}</th>
+                    <th>{tr('Qty', 'الكمية')}</th>
+                    <th>{tr('Unit Price', 'سعر الوحدة')}</th>
+                    <th>{tr('Total Price', 'الإجمالي')}</th>
+                    <th>{tr('Sold By', 'البائع')}</th>
+                    <th>{tr('Time', 'الوقت')}</th>
                   </tr>
                 </thead>
                 <tbody>

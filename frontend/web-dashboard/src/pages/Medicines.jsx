@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { createMedicine, getMedicines } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
+import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 
 const PAGE_LIMIT = 5;
 
 export default function Medicines() {
+  const { tr } = usePreferences();
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
@@ -56,11 +58,11 @@ export default function Medicines() {
   return (
     <div>
       <PageHeader
-        title="Medicines"
+        title={tr('Medicines', 'الأدوية')}
         action={
           isAdmin && (
             <Button onClick={() => setShowForm((v) => !v)}>
-              <Plus size={16} /> {showForm ? 'Cancel' : 'Add Medicine'}
+              <Plus size={16} /> {showForm ? tr('Cancel', 'إلغاء') : tr('Add Medicine', 'إضافة دواء')}
             </Button>
           )
         }
@@ -68,16 +70,16 @@ export default function Medicines() {
 
       {showForm && (
         <Card style={{ marginBottom: '16px' }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: '16px', fontWeight: 700 }}>New Medicine</h3>
+          <h3 style={{ margin: '0 0 14px', fontSize: '16px', fontWeight: 700 }}>{tr('New Medicine', 'دواء جديد')}</h3>
           <form onSubmit={handleAdd} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-            <input placeholder="Brand name *" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="pill-input" />
-            <input placeholder="Generic name" value={form.genericName} onChange={(e) => setForm({ ...form, genericName: e.target.value })} className="pill-input" />
-            <input placeholder="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="pill-input" />
-            <input placeholder="Unit (Box/Pen)" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="pill-input" />
-            <input type="number" min="1" placeholder="Min threshold" value={form.minThreshold} onChange={(e) => setForm({ ...form, minThreshold: e.target.value })} className="pill-input" />
-            <input type="number" min="1" placeholder="Unit price (EGP)" value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} className="pill-input" />
+            <input placeholder={tr('Brand name *', 'الاسم التجاري *')} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="pill-input" />
+            <input placeholder={tr('Generic name', 'الاسم العلمي')} value={form.genericName} onChange={(e) => setForm({ ...form, genericName: e.target.value })} className="pill-input" />
+            <input placeholder={tr('Category', 'التصنيف')} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="pill-input" />
+            <input placeholder={tr('Unit (Box/Pen)', 'الوحدة (علبة/قلم)')} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="pill-input" />
+            <input type="number" min="1" placeholder={tr('Min threshold', 'الحد الأدنى')} value={form.minThreshold} onChange={(e) => setForm({ ...form, minThreshold: e.target.value })} className="pill-input" />
+            <input type="number" min="1" placeholder={tr('Unit price (EGP)', 'سعر الوحدة (جنيه)')} value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} className="pill-input" />
             <div>
-              <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Medicine'}</Button>
+              <Button type="submit" disabled={saving}>{saving ? tr('Saving...', 'جاري الحفظ...') : tr('Save Medicine', 'حفظ الدواء')}</Button>
             </div>
           </form>
         </Card>
@@ -87,7 +89,7 @@ export default function Medicines() {
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '16px' }}>
           <div style={{ flex: '1 1 240px', maxWidth: '320px' }}>
             <label htmlFor="med-search" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
-              Search brand or generic
+              {tr('Search brand or generic', 'ابحث بالاسم التجاري أو العلمي')}
             </label>
             <input
               id="med-search"
@@ -98,14 +100,14 @@ export default function Medicines() {
                 setPage(1);
                 setSearch(e.target.value);
               }}
-              placeholder="e.g. Paracetamol or Panadol"
+              placeholder={tr('e.g. Paracetamol or Panadol', 'مثال: Paracetamol أو Panadol')}
               className="pill-input"
             />
           </div>
 
           <div style={{ flex: '0 1 220px' }}>
             <label htmlFor="med-cat" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
-              Category
+              {tr('Category', 'التصنيف')}
             </label>
             <select
               id="med-cat"
@@ -117,7 +119,7 @@ export default function Medicines() {
               }}
               className="pill-input"
             >
-              <option value="">All Categories</option>
+              <option value="">{tr('All Categories', 'كل التصنيفات')}</option>
               {categories.map((cat) => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}

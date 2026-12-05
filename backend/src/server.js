@@ -1,6 +1,7 @@
 const env = require("./config/env");
 const app = require("./app");
 const pool = require("./config/db");
+const { startScheduler } = require("./features/monitoring/monitoring.scheduler");
 
 let server;
 
@@ -12,6 +13,7 @@ const startServer = async () => {
 
     server = app.listen(env.port, () => {
       console.log(`Server running on port ${env.port}`);
+      startScheduler().catch((err) => console.error("Scheduler init failed:", err.message));
     });
   } catch (error) {
     console.error("Database connection failed:", error.message);

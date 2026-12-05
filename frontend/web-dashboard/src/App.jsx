@@ -13,6 +13,7 @@ import Reports from './pages/Reports';
 import Sales from './pages/Sales';
 import Chatbot from './pages/Chatbot';
 import Users from './pages/Users';
+import AiMonitoringCenter from './pages/AiMonitoringCenter';
 import AuthPage from './pages/AuthPage';
 
 export default function App() {
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="/sales" element={<Sales />} />
               <Route path="/chatbot" element={<Chatbot />} />
               <Route path="/users" element={<Users />} />
+              <Route path="/ai-monitoring" element={<AiMonitoringCenter />} />
             </Route>
           </Route>
         </Routes>
