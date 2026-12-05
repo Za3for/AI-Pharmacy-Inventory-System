@@ -82,10 +82,11 @@
 /* Badges Track */
 .lanyard-track {
   display: flex;
-  justify-content: center;
+  justify-content: safe center;
   align-items: flex-start;
   gap: clamp(14px, 2.1vw, 28px);
   padding: 0 28px 20px;
+  scroll-padding-inline: 28px;
   overflow-x: auto;
   overflow-y: visible;
   scrollbar-width: thin;

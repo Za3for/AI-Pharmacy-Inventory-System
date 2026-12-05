@@ -45,6 +45,9 @@ export const getBranches = async () => {
     managerName: b.manager_name || 'Branch Manager',
     phone: b.phone || '—',
     userCount: Number(b.user_count || 0),
+    totalUnits: Number(b.total_units || 0),
+    batchCount: Number(b.batch_count || 0),
+    lowStockCount: Number(b.low_stock_count || 0),
     status: b.is_active ? 'active' : 'inactive',
   }));
   return { items };
@@ -319,8 +322,9 @@ export const getRecommendations = async () => {
       toBranchId: r.target_branch_id,
       toBranchName: r.target_branch_name,
       suggestedQty: Number(r.recommended_quantity || 0),
+      currentStockSnapshot: r.current_stock_snapshot != null ? Number(r.current_stock_snapshot) : null,
       avgDailyDemand: Number(r.estimated_daily_demand || 0),
-      daysOfCover: r.estimated_daily_demand > 0 ? Math.round(Number(r.recommended_quantity || 0) / Number(r.estimated_daily_demand)) : 7,
+      daysOfCover: r.estimated_daily_demand > 0 ? Math.round(Number(r.recommended_quantity || 0) / Number(r.estimated_daily_demand)) : null,
       confidence: Number(r.confidence_score || 0) > 1 ? Number(r.confidence_score) / 100 : Number(r.confidence_score || 0.85),
       reason: r.reason || '',
       status: r.status,

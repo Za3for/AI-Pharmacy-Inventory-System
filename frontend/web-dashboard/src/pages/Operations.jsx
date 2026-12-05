@@ -11,10 +11,12 @@ import {
   getTransfers,
 } from '../services/pharmacyApi';
 import { canApprove, getUser } from '../services/authStore';
+import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { formatDateTime } from '../utils/dateUtils';
 
 export default function Operations() {
+  const { tr } = usePreferences();
   const [tab, setTab] = useState('transfers');
   const [transfers, setTransfers] = useState([]);
   const [purchases, setPurchases] = useState([]);
@@ -93,46 +95,46 @@ export default function Operations() {
   return (
     <div>
       <PageHeader
-        title="Transfers & Orders"
+        title={tr('Transfers & Orders', 'التحويلات والطلبات')}
         action={
           <Button onClick={() => setShowForm((v) => !v)}>
-            <Plus size={16} /> {showForm ? 'Close' : tab === 'transfers' ? 'New Transfer' : 'New Purchase'}
+            <Plus size={16} /> {showForm ? tr('Close', 'إغلاق') : tab === 'transfers' ? tr('New Transfer', 'تحويل جديد') : tr('New Purchase', 'أمر شراء جديد')}
           </Button>
         }
       />
 
       <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
         <Button variant={tab === 'transfers' ? 'primary' : 'secondary'} onClick={() => { setTab('transfers'); setSelected(null); }}>
-          <ArrowLeftRight size={15} /> Transfers ({transfers.length})
+          <ArrowLeftRight size={15} /> {tr('Transfers', 'التحويلات')} ({transfers.length})
         </Button>
         <Button variant={tab === 'purchases' ? 'primary' : 'secondary'} onClick={() => { setTab('purchases'); setSelected(null); }}>
-          <ShoppingCart size={15} /> Purchases ({purchases.length})
+          <ShoppingCart size={15} /> {tr('Purchases', 'المشتريات')} ({purchases.length})
         </Button>
       </div>
 
       {showForm && (
         <Card style={{ marginBottom: '16px' }}>
           <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>
-            {tab === 'transfers' ? 'New Transfer' : 'New Purchase Order'}
+            {tab === 'transfers' ? tr('New Transfer', 'تحويل جديد') : tr('New Purchase Order', 'أمر شراء جديد')}
           </h3>
           {tab === 'transfers' ? (
             <form onSubmit={handleCreateTransfer} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
               <select required value={transferForm.medicineId} onChange={(e) => setTransferForm({ ...transferForm, medicineId: e.target.value })} className="pill-input">
-                <option value="">Medicine *</option>
+                <option value="">{tr('Medicine *', 'الدواء *')}</option>
                 {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
               <select required value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} className="pill-input">
-                <option value="">From branch *</option>
+                <option value="">{tr('From branch *', 'من فرع *')}</option>
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
               <select required value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} className="pill-input">
-                <option value="">To branch *</option>
+                <option value="">{tr('To branch *', 'إلى فرع *')}</option>
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
-              <input type="number" min="1" required value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} placeholder="Quantity" className="pill-input" />
-              <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder="Notes" className="pill-input" />
+              <input type="number" min="1" required value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} className="pill-input" />
+              <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} className="pill-input" />
               <div>
-                <Button type="submit">Submit</Button>
+                <Button type="submit">{tr('Submit', 'إرسال')}</Button>
               </div>
             </form>
           ) : (

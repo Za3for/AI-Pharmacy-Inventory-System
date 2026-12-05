@@ -14,9 +14,50 @@ const findAll = async (isActive = null) => {
       b.phone,
       b.is_active,
       b.created_at,
-      COUNT(u.user_id) AS user_count
+      COALESCE(uc.user_count, 0) AS user_count,
+      (
+        SELECT u2.full_name
+        FROM users u2
+        JOIN roles r2 ON r2.role_id = u2.role_id
+        WHERE u2.branch_id = b.branch_id
+          AND u2.account_status = 'active'
+        ORDER BY CASE r2.role_name
+          WHEN 'manager' THEN 1
+          WHEN 'admin' THEN 2
+          WHEN 'pharmacist' THEN 3
+          ELSE 4
+        END, u2.user_id ASC
+        LIMIT 1
+      ) AS manager_name,
+      COALESCE(ist.total_units, 0) AS total_units,
+      COALESCE(ist.batch_count, 0) AS batch_count,
+      COALESCE(lst.low_stock_count, 0) AS low_stock_count
     FROM branches b
-    LEFT JOIN users u ON u.branch_id = b.branch_id
+    LEFT JOIN (
+      SELECT branch_id, COUNT(*) AS user_count
+      FROM users
+      GROUP BY branch_id
+    ) uc ON uc.branch_id = b.branch_id
+    LEFT JOIN (
+      SELECT
+        branch_id,
+        SUM(quantity) AS total_units,
+        SUM(CASE WHEN quantity > 0 THEN 1 ELSE 0 END) AS batch_count
+      FROM inventory
+      GROUP BY branch_id
+    ) ist ON ist.branch_id = b.branch_id
+    LEFT JOIN (
+      SELECT branch_id, COUNT(*) AS low_stock_count
+      FROM (
+        SELECT i.branch_id, m.medicine_id, m.minimum_stock, SUM(i.quantity) AS med_qty
+        FROM inventory i
+        JOIN batches ba ON ba.batch_id = i.batch_id
+        JOIN medicines m ON m.medicine_id = ba.medicine_id
+        GROUP BY i.branch_id, m.medicine_id, m.minimum_stock
+        HAVING med_qty <= m.minimum_stock
+      ) t
+      GROUP BY branch_id
+    ) lst ON lst.branch_id = b.branch_id
   `;
   const params = [];
 
@@ -25,7 +66,7 @@ const findAll = async (isActive = null) => {
     params.push(isActive ? 1 : 0);
   }
 
-  sql += ` GROUP BY b.branch_id ORDER BY b.branch_id ASC`;
+  sql += ` ORDER BY b.branch_id ASC`;
 
   const [rows] = await pool.execute(sql, params);
   return rows;

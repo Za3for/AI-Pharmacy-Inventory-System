@@ -15,12 +15,14 @@ import {
 } from 'lucide-react';
 import { getDashboardSummary, getReportsOverview, getTodaySales } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
+import { usePreferences } from '../services/preferences';
 import { AsyncState, Card, StatCard } from '../components/ui';
 import GlassFolder from '../components/ui/GlassFolder';
 import { DonutChart, SalesChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
 
 export default function Dashboard() {
+  const { tr } = usePreferences();
   const [summary, setSummary] = useState(null);
   const [reports, setReports] = useState(null);
   const [todaySales, setTodaySales] = useState([]);
@@ -77,12 +79,12 @@ export default function Dashboard() {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.4px' }}>
-              Welcome back, {user?.name || 'User'}!
+              {tr(`Welcome back, ${user?.name || 'User'}!`, `مرحباً بعودتك، ${user?.name || 'المستخدم'}!`)}
             </h1>
             <Sparkles size={20} color="#fbbf24" />
           </div>
           <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
-            Here&apos;s what&apos;s happening at your pharmacy today.
+            {tr("Here's what's happening at your pharmacy today.", 'إليك ملخص أداء صيدلياتك اليوم.')}
           </p>
         </div>
 
@@ -120,7 +122,7 @@ export default function Dashboard() {
                 fontWeight: 700,
               }}
             >
-              <ArrowLeftRight size={15} /> New Transfer
+              <ArrowLeftRight size={15} /> {tr('New Transfer', 'تحويل جديد')}
             </Link>
           )}
         </div>
@@ -130,36 +132,36 @@ export default function Dashboard() {
         {kpis && (
           <div className="kpi-grid">
             <StatCard
-              title="Today's Sales"
+              title={tr("Today's Sales", 'مبيعات اليوم')}
               value={`EGP ${kpis.todaySalesEgp.toLocaleString()}`}
-              subtitle={`↑ ${kpis.todayUnitsSold ?? 0} units today`}
+              subtitle={tr(`↑ ${kpis.todayUnitsSold ?? 0} units today`, `↑ ${kpis.todayUnitsSold ?? 0} وحدة اليوم`)}
               tone="rgba(16, 185, 129, 0.16)"
               accent="#34d399"
               icon={<TrendingUp size={17} />}
               to={isAdmin ? '/reports' : undefined}
             />
             <StatCard
-              title="Available Stock"
-              value={`${kpis.totalUnits} Units`}
-              subtitle={`↑ ${kpis.totalMedicines} Medicines`}
+              title={tr('Available Stock', 'المخزون المتاح')}
+              value={tr(`${kpis.totalUnits} Units`, `${kpis.totalUnits} وحدة`)}
+              subtitle={tr(`↑ ${kpis.totalMedicines} Medicines`, `↑ ${kpis.totalMedicines} دواء`)}
               tone="rgba(56, 189, 248, 0.16)"
               accent="#38bdf8"
               icon={<Pill size={17} />}
               to={isAdmin ? '/inventory' : undefined}
             />
             <StatCard
-              title="Low Stock & Expiry"
+              title={tr('Low Stock & Expiry', 'النواقص والصلاحية')}
               value={kpis.lowStockAlerts + kpis.expiringSoon}
-              subtitle={`${kpis.lowStockAlerts} low • ${kpis.expiringSoon} expiring`}
+              subtitle={tr(`${kpis.lowStockAlerts} low • ${kpis.expiringSoon} expiring`, `${kpis.lowStockAlerts} نقص • ${kpis.expiringSoon} قرب انتهاء`)}
               tone="rgba(251, 146, 60, 0.16)"
               accent="#fb923c"
               icon={<AlertTriangle size={17} />}
               to={isAdmin ? '/alerts' : undefined}
             />
             <StatCard
-              title="Pending Suggestions"
+              title={tr('Pending Suggestions', 'التوصيات المعلقة')}
               value={kpis.pendingRecommendations}
-              subtitle="↑ Review Soon"
+              subtitle={tr('↑ Review Soon', '↑ بانتظار المراجعة')}
               tone="rgba(139, 92, 246, 0.18)"
               accent="#a78bfa"
               icon={<Bot size={17} />}
@@ -172,17 +174,17 @@ export default function Dashboard() {
           <Card style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <BarChart3 size={17} color="#38bdf8" /> Stock Distribution
+                <BarChart3 size={17} color="#38bdf8" /> {tr('Stock Distribution', 'توزيع المخزون')}
               </h3>
               {isAdmin && (
                 <Link to="/branches" className="topbar-pill" style={{ textDecoration: 'none', padding: '5px 12px' }}>
-                  Branches
+                  {tr('Branches', 'الفروع')}
                 </Link>
               )}
             </div>
             <DonutChart
               segments={donutSegments}
-              centerLabel="Total"
+              centerLabel={tr('Total', 'الإجمالي')}
               centerValue={totalBranchUnits.toLocaleString()}
             />
           </Card>
@@ -190,13 +192,13 @@ export default function Dashboard() {
           <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Calendar size={17} color="#a78bfa" /> Monthly Sales Overview
+                <Calendar size={17} color="#a78bfa" /> {tr('Monthly Sales Overview', 'ملخص المبيعات الشهري')}
               </h3>
               <Link to="/reports" className="topbar-pill" style={{ textDecoration: 'none', padding: '5px 12px' }}>
-                Full Report →
+                {tr('Full Report →', 'التقرير الكامل ←')}
               </Link>
             </div>
-            <SalesChart items={reports?.salesByDay || []} emptyMessage="No sales recorded yet." />
+            <SalesChart items={reports?.salesByDay || []} emptyMessage={tr('No sales recorded yet.', 'لا توجد مبيعات مسجلة بعد.')} />
           </Card>
         </div>
 
@@ -214,30 +216,30 @@ export default function Dashboard() {
             <Card>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '12px' }}>
                 <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <ShoppingCart size={17} color="#38bdf8" /> Today&apos;s Sales Details
+                  <ShoppingCart size={17} color="#38bdf8" /> {tr("Today's Sales Details", 'تفاصيل مبيعات اليوم')}
                 </h3>
                 <Link to="/reports" className="topbar-pill" style={{ textDecoration: 'none', padding: '5px 12px' }}>
-                  View All →
+                  {tr('View All →', 'عرض الكل ←')}
                 </Link>
               </div>
 
               {todaySales.length === 0 ? (
                 <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '13.5px' }}>
-                  No sales recorded today yet.
+                  {tr('No sales recorded today yet.', 'لا توجد مبيعات مسجلة اليوم بعد.')}
                 </p>
               ) : (
                 <div className="table-scroll">
                   <table className="clean-table">
                     <thead>
                       <tr>
-                        <th>Medicine</th>
-                        <th>Branch</th>
-                        <th>Batch</th>
-                        <th>Qty</th>
-                        <th>Unit Price</th>
-                        <th>Total Price</th>
-                        <th>Sold By</th>
-                        <th>Time</th>
+                        <th>{tr('Medicine', 'الدواء')}</th>
+                        <th>{tr('Branch', 'الفرع')}</th>
+                        <th>{tr('Batch', 'التشغيلة')}</th>
+                        <th>{tr('Qty', 'الكمية')}</th>
+                        <th>{tr('Unit Price', 'سعر الوحدة')}</th>
+                        <th>{tr('Total Price', 'الإجمالي')}</th>
+                        <th>{tr('Sold By', 'البائع')}</th>
+                        <th>{tr('Time', 'الوقت')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -262,13 +264,13 @@ export default function Dashboard() {
 
           {isAdmin && (
             <GlassFolder
-              label="Quick Actions"
-              meta="4 shortcuts"
+              label={tr('Quick Actions', 'إجراءات سريعة')}
+              meta={tr('4 shortcuts', '4 اختصارات')}
               files={[
-                { href: '/medicines', name: 'Add Medicine', icon: Package, color: '#38bdf8' },
-                { href: '/operations', name: 'Transfer Stock', icon: ArrowLeftRight, color: '#34d399' },
-                { href: '/reports', name: 'View Reports', icon: BarChart3, color: '#a78bfa' },
-                { href: '/users', name: 'Users & Roles', icon: Users, color: '#fbbf24' },
+                { href: '/medicines', name: tr('Add Medicine', 'إضافة دواء'), icon: Package, color: '#38bdf8' },
+                { href: '/operations', name: tr('Transfer Stock', 'تحويل مخزون'), icon: ArrowLeftRight, color: '#34d399' },
+                { href: '/reports', name: tr('View Reports', 'عرض التقارير'), icon: BarChart3, color: '#a78bfa' },
+                { href: '/users', name: tr('Users & Roles', 'المستخدمون'), icon: Users, color: '#fbbf24' },
               ]}
             />
           )}

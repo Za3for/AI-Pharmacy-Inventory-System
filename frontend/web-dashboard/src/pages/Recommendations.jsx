@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { Bell, CheckCircle2, Plus, Send, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  Bell,
+  Calculator,
+  CheckCircle2,
+  Plus,
+  Send,
+  ShieldCheck,
+  TrendingUp,
+  XCircle,
+} from 'lucide-react';
 import {
   decideRecommendation,
   getMedicines,
@@ -13,8 +23,220 @@ import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 
+function parseRecommendationDetails(rec) {
+  const reason = String(rec.reason || '');
+  const targetMatch = reason.match(/Target\s+(\d+(?:\.\d+)?)\s+units/i) || reason.match(/minimum\s*\((\d+(?:\.\d+)?)\)/i);
+  const currentMatch = reason.match(/vs\s+(\d+(?:\.\d+)?)\s+on\s+hand/i) || reason.match(/stock\s*\((\d+(?:\.\d+)?)\)/i);
+  const sourceHoldsMatch = reason.match(/holds\s+(\d+(?:\.\d+)?)\s+(?:usable\s+)?units/i);
+  const safeExcessMatch = reason.match(/safe\s+transferable\s+excess:\s*(\d+(?:\.\d+)?)/i);
+
+  const currentStock =
+    rec.currentStockSnapshot != null
+      ? Number(rec.currentStockSnapshot)
+      : currentMatch
+        ? Number(currentMatch[1])
+        : null;
+  const targetStock = targetMatch ? Number(targetMatch[1]) : null;
+  const sourceCurrentStock = sourceHoldsMatch ? Number(sourceHoldsMatch[1]) : null;
+  const safeTransferableExcess = safeExcessMatch ? Number(safeExcessMatch[1]) : null;
+  const projectedAfter = currentStock != null ? currentStock + Number(rec.suggestedQty || 0) : null;
+
+  return {
+    currentStock,
+    targetStock,
+    sourceCurrentStock,
+    safeTransferableExcess,
+    projectedAfter,
+  };
+}
+
+function RecommendationBreakdown({ rec, tr, compact = false }) {
+  const details = parseRecommendationDetails(rec);
+  const hasDemand = rec.avgDailyDemand > 0;
+  const gapQty =
+    details.targetStock != null && details.currentStock != null
+      ? Math.max(0, details.targetStock - details.currentStock)
+      : rec.suggestedQty;
+  const isTransfer = rec.type === 'transfer';
+
+  return (
+    <div style={{ marginTop: compact ? '10px' : 0 }}>
+      {/* Before -> After KPI Strip */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+          gap: '8px',
+          marginBottom: '10px',
+        }}
+      >
+        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: 'rgba(15, 23, 42, 0.55)', border: '1px solid var(--border-soft)' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{tr('Current Stock (Destination)', 'المخزون الحالي (الفرع الطالب)')}</div>
+          <div style={{ fontSize: '15px', fontWeight: 700, color: '#f87171', marginTop: '2px' }}>
+            {details.currentStock != null ? `${details.currentStock} ${tr('units', 'وحدة')}` : tr('N/A', 'غير متاح')}
+          </div>
+        </div>
+        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: 'rgba(15, 23, 42, 0.55)', border: '1px solid var(--border-soft)' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{tr('Target / Required Stock', 'المخزون المستهدف المطلوب')}</div>
+          <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
+            {details.targetStock != null ? `${details.targetStock} ${tr('units', 'وحدة')}` : tr('Safety Threshold', 'حد الأمان')}
+          </div>
+        </div>
+        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: 'rgba(15, 23, 42, 0.55)', border: '1px solid var(--border-soft)' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{tr('Recommended Quantity', 'الكمية المقترحة')}</div>
+          <div style={{ fontSize: '15px', fontWeight: 700, color: '#38bdf8', marginTop: '2px' }}>
+            +{rec.suggestedQty} {tr('units', 'وحدة')}
+          </div>
+        </div>
+        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: 'rgba(15, 23, 42, 0.55)', border: '1px solid var(--border-soft)' }}>
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{tr('Projected Stock After Approval', 'المخزون المتوقع بعد الموافقة')}</div>
+          <div style={{ fontSize: '15px', fontWeight: 700, color: '#34d399', marginTop: '2px' }}>
+            {details.projectedAfter != null
+              ? `${details.currentStock} → ${details.projectedAfter} ${tr('units', 'وحدة')}`
+              : `+${rec.suggestedQty} ${tr('units', 'وحدة')}`}
+          </div>
+        </div>
+      </div>
+
+      {/* 4-Part Detailed Admin Decision Breakdown */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+          gap: '10px',
+          marginBottom: '10px',
+        }}
+      >
+        {/* 1. Why / Root Cause */}
+        <div style={{ padding: '11px 13px', borderRadius: '12px', backgroundColor: 'rgba(248, 113, 113, 0.06)', border: '1px solid rgba(248, 113, 113, 0.22)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#fca5a5', marginBottom: '5px' }}>
+            <AlertTriangle size={14} /> {tr('1. Why This Happened (Root Cause)', '١. سبب المشكلة (التشخيص)')}
+          </div>
+          <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+            {isTransfer
+              ? tr(
+                  `${rec.toBranchName} holds ${details.currentStock ?? 'low'} units${details.targetStock != null ? ` (below target of ${details.targetStock} units)` : ''}, creating a shortage risk. ${rec.fromBranchName} currently holds ${details.sourceCurrentStock ?? 'surplus'} units${details.safeTransferableExcess != null ? ` with ${details.safeTransferableExcess} safe transferable excess` : ''}.`,
+                  `يمتلك فرع ${rec.toBranchName} حالياً ${details.currentStock ?? 'كمية منخفضة'} وحدة${details.targetStock != null ? ` (أقل من الحد المستهدف ${details.targetStock} وحدة)` : ''} مما يسبب خطر نفاد المخزون، بينما يمتلك ${rec.fromBranchName} رصيداً قدره ${details.sourceCurrentStock ?? 'فائض'} وحدة${details.safeTransferableExcess != null ? ` (فائض آمن للتحويل: ${details.safeTransferableExcess} وحدة)` : ''}.`,
+                )
+              : tr(
+                  `${rec.toBranchName} holds ${details.currentStock ?? 'low'} units${details.targetStock != null ? ` (below target of ${details.targetStock} units)` : ''}, and no other branch has enough safe surplus to transfer, so external supplier purchase is required.`,
+                  `يمتلك فرع ${rec.toBranchName} حالياً ${details.currentStock ?? 'كمية منخفضة'} وحدة${details.targetStock != null ? ` (أقل من الحد المستهدف ${details.targetStock} وحدة)` : ''}، ولا يوجد فائض آمن كافٍ في الفروع الأخرى، لذلك يلزم الشراء من المورد الخارجي.`,
+                )}
+          </p>
+        </div>
+
+        {/* 2. Calculation Breakdown */}
+        <div style={{ padding: '11px 13px', borderRadius: '12px', backgroundColor: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.22)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#7dd3fc', marginBottom: '5px' }}>
+            <Calculator size={14} /> {tr('2. Exact Calculations', '٢. الحسابات والمعادلات')}
+          </div>
+          <ul style={{ margin: 0, paddingInlineStart: '16px', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+            <li>
+              {details.targetStock != null && details.currentStock != null
+                ? tr(
+                    `Shortage = Target (${details.targetStock}) − Current (${details.currentStock}) = ${gapQty} units`,
+                    `العجز = المستهدف (${details.targetStock}) − الحالي (${details.currentStock}) = ${gapQty} وحدة`,
+                  )
+                : tr(`Recommended replenishment = ${rec.suggestedQty} units`, `الكمية المقترحة للتعويض = ${rec.suggestedQty} وحدة`)}
+            </li>
+            <li>
+              {hasDemand
+                ? tr(
+                    `Demand rate: ${rec.avgDailyDemand}/day → covers ~${rec.daysOfCover} days`,
+                    `معدل الاستهلاك: ${rec.avgDailyDemand} وحدة/يوم ← يكفي تقريباً ${rec.daysOfCover} يوم`,
+                  )
+                : tr(
+                    'Daily sales history insufficient — calculated using branch Minimum/Target Stock threshold',
+                    'بيانات المبيعات اليومية غير كافية — تم الحساب باستخدام قاعدة الحد الأدنى المستهدف للفرع',
+                  )}
+            </li>
+            {isTransfer && details.safeTransferableExcess != null && (
+              <li>
+                {tr(
+                  `Source check: ${details.safeTransferableExcess} safe excess ≥ ${rec.suggestedQty} transfer qty`,
+                  `فحص المصدر: الفائض الآمن (${details.safeTransferableExcess}) ≥ الكمية المطلوبة (${rec.suggestedQty})`,
+                )}
+              </li>
+            )}
+          </ul>
+        </div>
+
+        {/* 3. Expected Benefit */}
+        <div style={{ padding: '11px 13px', borderRadius: '12px', backgroundColor: 'rgba(52, 211, 153, 0.06)', border: '1px solid rgba(52, 211, 153, 0.22)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#6ee7b7', marginBottom: '5px' }}>
+            <TrendingUp size={14} /> {tr('3. Expected Benefit & Impact', '٣. الفائدة والأثر المتوقع')}
+          </div>
+          <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+            {isTransfer
+              ? tr(
+                  `Raises ${rec.toBranchName} stock from ${details.currentStock ?? '?'} to ${details.projectedAfter ?? `+${rec.suggestedQty}`} units, preventing stockout without extra purchasing cost and balancing excess inventory across branches.`,
+                  `يرفع مخزون ${rec.toBranchName} من ${details.currentStock ?? '?'} إلى ${details.projectedAfter ?? `+${rec.suggestedQty}`} وحدة، مما يمنع نفاد الدواء دون تكلفة شراء جديدة ويوازن الفائض بين الفروع.`,
+                )
+              : tr(
+                  `Restores ${rec.toBranchName} stock to ${details.projectedAfter ?? `+${rec.suggestedQty}`} units before depletion, ensuring uninterrupted patient supply.`,
+                  `يعيد مخزون ${rec.toBranchName} إلى ${details.projectedAfter ?? `+${rec.suggestedQty}`} وحدة قبل النفاد، مما يضمن استمرار توفر الدواء للمرضى.`,
+                )}
+          </p>
+        </div>
+
+        {/* 4. Validation & Safety */}
+        <div style={{ padding: '11px 13px', borderRadius: '12px', backgroundColor: 'rgba(167, 139, 250, 0.06)', border: '1px solid rgba(167, 139, 250, 0.22)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#c4b5fd', marginBottom: '5px' }}>
+            <ShieldCheck size={14} /> {tr('4. Validation & Safety Checks', '٤. التحقق والأمان قبل الاعتماد')}
+          </div>
+          <ul style={{ margin: 0, paddingInlineStart: '16px', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+            <li>{rec.agentNotes.validation}</li>
+            <li>
+              {isTransfer
+                ? tr(
+                    'Source branch safety stock remains protected after transfer.',
+                    'مخزون الأمان في الفرع المصدر يظل محمياً بعد التحويل.',
+                  )
+                : tr(
+                    'Purchase order will be generated only after Admin approval.',
+                    'سيتم إنشاء أمر الشراء فقط بعد موافقة الأدمن.',
+                  )}
+            </li>
+            <li>
+              {tr(
+                'Backend revalidates live stock & permissions on Approve.',
+                'يعيد السيرفر فحص الرصيد الفعلي والصلاحيات لحظة الضغط على موافقة.',
+              )}
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      {/* Collapsible Raw Agent Logs */}
+      <details>
+        <summary style={{ cursor: 'pointer', fontSize: '12px', color: 'var(--text-muted)', userSelect: 'none' }}>
+          {tr('View raw AI Agent trace (Monitoring / Decision / Validation)', 'عرض السجل التقني الخام للوكلاء (المراقبة / القرار / التحقق)')}
+        </summary>
+        <div
+          style={{
+            marginTop: '8px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            border: '1px solid var(--border-soft)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '5px',
+            fontSize: '12px',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <div><strong style={{ color: 'var(--text-primary)' }}>Monitoring:</strong> {rec.agentNotes.monitoring}</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Decision:</strong> {rec.agentNotes.decision}</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Validation:</strong> {rec.agentNotes.validation}</div>
+        </div>
+      </details>
+    </div>
+  );
+}
+
 export default function Recommendations() {
-  const { lang } = usePreferences();
+  const { lang, tr } = usePreferences();
   const [items, setItems] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [medicines, setMedicines] = useState([]);
@@ -136,14 +358,18 @@ export default function Recommendations() {
                 <Plus size={15} /> {lang === 'ar' ? 'إبلاغ الأدمن بنواقص' : 'Report Shortage to Admin'}
               </Button>
             )}
-            {['all', 'pending', 'approved', 'rejected'].map((status) => (
+            {[
+              { key: 'all', label: tr('All', 'الكل') },
+              { key: 'pending', label: tr('Pending', 'قيد المراجعة') },
+              { key: 'approved', label: tr('Approved', 'تمت الموافقة') },
+              { key: 'rejected', label: tr('Rejected', 'مرفوض') },
+            ].map((tab) => (
               <Button
-                key={status}
-                variant={filter === status ? 'primary' : 'secondary'}
-                onClick={() => setFilter(status)}
-                style={{ textTransform: 'capitalize' }}
+                key={tab.key}
+                variant={filter === tab.key ? 'primary' : 'secondary'}
+                onClick={() => setFilter(tab.key)}
               >
-                {status}
+                {tab.label}
               </Button>
             ))}
           </div>
@@ -189,57 +415,98 @@ export default function Recommendations() {
                   key={n.notification_id}
                   style={{
                     display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '12px',
-                    padding: '12px 14px',
+                    flexDirection: 'column',
+                    gap: '10px',
+                    padding: '14px 16px',
                     borderRadius: '12px',
                     backgroundColor: 'var(--bg-muted)',
                     border: '1px solid var(--border-soft)',
-                    flexWrap: 'wrap',
                   }}
                 >
-                  <div style={{ fontSize: '13px', flex: '1 1 280px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{n.title}</span>
-                      {linkedRec && <StatusBadge status={linkedRec.status} />}
-                    </div>
-                    <div style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>{n.message}</div>
-                    {linkedRec && (
-                      <div style={{ color: 'var(--text-muted)', marginTop: '4px', fontSize: '12px' }}>
-                        {linkedRec.agentNotes.monitoring} • {linkedRec.agentNotes.decision}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: '13px', flex: '1 1 300px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text-primary)' }}>{n.title}</span>
+                        {linkedRec && <StatusBadge status={linkedRec.type} />}
+                        {linkedRec && <StatusBadge status={linkedRec.status} />}
+                        {linkedRec && (
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                              border: '1px solid rgba(56, 189, 248, 0.28)',
+                              color: '#7dd3fc',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {Math.round(linkedRec.confidence * 100)}% {tr('AI Confidence', 'ثقة الذكاء الاصطناعي')}
+                          </span>
+                        )}
                       </div>
-                    )}
+                      <div style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>{n.message}</div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      {linkedRec?.status === 'pending' && (
+                        <>
+                          <Button
+                            variant="danger"
+                            disabled={busyId === linkedRec.id}
+                            style={{ padding: '6px 12px', fontSize: '12px' }}
+                            onClick={() => handleDecision(linkedRec.id, 'reject', n.notification_id)}
+                          >
+                            <XCircle size={14} /> {tr('Reject', 'رفض')}
+                          </Button>
+                          <Button
+                            variant="success"
+                            disabled={busyId === linkedRec.id}
+                            style={{ padding: '6px 12px', fontSize: '12px' }}
+                            onClick={() => handleDecision(linkedRec.id, 'approve', n.notification_id)}
+                          >
+                            <CheckCircle2 size={14} /> {tr('Approve & Execute', 'موافقة وتنفيذ')}
+                          </Button>
+                        </>
+                      )}
+                      <Button
+                        variant="secondary"
+                        style={{ padding: '6px 10px', fontSize: '12px' }}
+                        onClick={() => markNotificationRead(n.notification_id).then(load).catch(() => {})}
+                      >
+                        {tr('Dismiss', 'تجاهل')}
+                      </Button>
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                    {linkedRec?.status === 'pending' && (
-                      <>
-                        <Button
-                          variant="danger"
-                          disabled={busyId === linkedRec.id}
-                          style={{ padding: '6px 12px', fontSize: '12px' }}
-                          onClick={() => handleDecision(linkedRec.id, 'reject', n.notification_id)}
-                        >
-                          <XCircle size={14} /> {lang === 'ar' ? 'رفض' : 'Reject'}
-                        </Button>
-                        <Button
-                          variant="success"
-                          disabled={busyId === linkedRec.id}
-                          style={{ padding: '6px 12px', fontSize: '12px' }}
-                          onClick={() => handleDecision(linkedRec.id, 'approve', n.notification_id)}
-                        >
-                          <CheckCircle2 size={14} /> {lang === 'ar' ? 'موافقة' : 'Approve'}
-                        </Button>
-                      </>
-                    )}
-                    <Button
-                      variant="secondary"
-                      style={{ padding: '6px 10px', fontSize: '12px' }}
-                      onClick={() => markNotificationRead(n.notification_id).then(load).catch(() => {})}
+
+                  {linkedRec ? (
+                    <RecommendationBreakdown rec={linkedRec} tr={tr} compact />
+                  ) : (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                        gap: '10px',
+                      }}
                     >
-                      {lang === 'ar' ? 'تجاهل' : 'Dismiss'}
-                    </Button>
-                  </div>
+                      <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.2)' }}>
+                        <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#7dd3fc', marginBottom: '4px' }}>
+                          {tr('Notification Summary', 'ملخص التنبيه')}
+                        </div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>{n.message}</div>
+                      </div>
+                      <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'rgba(167, 139, 250, 0.06)', border: '1px solid rgba(167, 139, 250, 0.2)' }}>
+                        <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#c4b5fd', marginBottom: '4px' }}>
+                          {tr('Status & Action', 'الحالة والإجراء')}
+                        </div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                          {tr(
+                            'Historical/archived escalation notice. Dismiss to clear from active queue, or review active recommendations below.',
+                            'تنبيه مؤرشف أو غير مرتبط بتوصية معلقة حالياً. يمكنك تجاهله لإخفائه أو مراجعة التوصيات النشطة بالأسفل.',
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -297,95 +564,110 @@ export default function Recommendations() {
         </p>
       )}
 
-      <AsyncState loading={loading} error={error} empty={!loading && filtered.length === 0} emptyMessage="No recommendations found.">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {filtered.map((rec) => (
-            <Card key={rec.id}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700 }}>{rec.medicineName}</h3>
-                    <StatusBadge status={rec.type} />
-                    <StatusBadge status={rec.status} />
+      <AsyncState loading={loading} error={error} empty={!loading && filtered.length === 0} emptyMessage={tr('No recommendations found.', 'لا توجد توصيات حالياً.')}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {filtered.map((rec) => {
+            const hasDemand = rec.avgDailyDemand > 0;
+
+            return (
+              <Card key={rec.id} style={{ padding: '20px' }}>
+                {/* Card Header */}
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>{rec.medicineName}</h3>
+                      <StatusBadge status={rec.type} />
+                      <StatusBadge status={rec.status} />
+                      <span
+                        style={{
+                          fontSize: '11.5px',
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                          backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                          border: '1px solid rgba(56, 189, 248, 0.28)',
+                          color: '#7dd3fc',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {Math.round(rec.confidence * 100)}% {tr('AI Confidence', 'ثقة الذكاء الاصطناعي')}
+                      </span>
+                    </div>
+                    <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
+                      {tr('Action:', 'الإجراء:')} <strong style={{ color: '#38bdf8' }}>{rec.suggestedQty} {tr('units', 'وحدة')}</strong>{' '}
+                      {tr('from', 'من')} <strong style={{ color: 'var(--text-primary)' }}>{rec.fromBranchName}</strong>{' '}
+                      {tr('to', 'إلى')} <strong style={{ color: 'var(--text-primary)' }}>{rec.toBranchName}</strong>
+                      {rec.batchNumber ? ` (${tr('Batch', 'تشغيلة')} ${rec.batchNumber})` : ''}
+                    </p>
                   </div>
-                  <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
-                    {rec.suggestedQty} units from <strong style={{ color: 'var(--text-primary)' }}>{rec.fromBranchName}</strong> to{' '}
-                    <strong style={{ color: 'var(--text-primary)' }}>{rec.toBranchName}</strong>
-                    {rec.batchNumber ? ` (Batch ${rec.batchNumber})` : ''}
-                  </p>
+
+                  <div style={{ textAlign: 'end', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                    <div>
+                      <strong style={{ color: 'var(--text-primary)' }}>{tr('Avg Demand:', 'متوسط الاستهلاك:')}</strong>{' '}
+                      {hasDemand
+                        ? `${rec.avgDailyDemand} ${tr('units/day', 'وحدة/يوم')}`
+                        : tr('No sales history (Min-stock rule)', 'لا توجد مبيعات كافية (قاعدة الحد الأدنى)')}
+                    </div>
+                    <div style={{ marginTop: '3px' }}>
+                      <strong style={{ color: 'var(--text-primary)' }}>{tr('Coverage:', 'التغطية:')}</strong>{' '}
+                      {rec.daysOfCover != null
+                        ? `${rec.daysOfCover} ${tr('days', 'يوم')}`
+                        : tr('Target-stock based', 'بناءً على المخزون المستهدف')}
+                      {rec.createdAt ? ` • ${new Date(rec.createdAt).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}
+                    </div>
+                  </div>
                 </div>
 
-                <div style={{ textAlign: 'end', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-                  <div>Avg demand: {rec.avgDailyDemand}/day</div>
-                  <div>Cover: {rec.daysOfCover} days • {Math.round(rec.confidence * 100)}% match</div>
+                <div style={{ marginBottom: rec.status === 'pending' ? '14px' : 0 }}>
+                  <RecommendationBreakdown rec={rec} tr={tr} />
                 </div>
-              </div>
 
-              <div
-                style={{
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  backgroundColor: 'var(--bg-muted)',
-                  border: '1px solid var(--border-soft)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px',
-                  fontSize: '13px',
-                  color: 'var(--text-secondary)',
-                  marginBottom: rec.status === 'pending' ? '14px' : 0,
-                }}
-              >
-                <div><strong style={{ color: 'var(--text-primary)' }}>Stock check:</strong> {rec.agentNotes.monitoring}</div>
-                <div><strong style={{ color: 'var(--text-primary)' }}>Plan:</strong> {rec.agentNotes.decision}</div>
-                <div><strong style={{ color: 'var(--text-primary)' }}>Validation:</strong> {rec.agentNotes.validation}</div>
-              </div>
+                {rec.status === 'pending' && isAdmin && (
+                  <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                    <Button
+                      variant="danger"
+                      disabled={busyId === rec.id}
+                      onClick={() => handleDecision(rec.id, 'reject')}
+                    >
+                      <XCircle size={15} /> {tr('Reject', 'رفض')}
+                    </Button>
+                    <Button
+                      variant="success"
+                      disabled={busyId === rec.id}
+                      onClick={() => handleDecision(rec.id, 'approve')}
+                    >
+                      <CheckCircle2 size={15} /> {tr('Approve & Execute', 'موافقة وتنفيذ')}
+                    </Button>
+                  </div>
+                )}
 
-              {rec.status === 'pending' && isAdmin && (
-                <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-                  <Button
-                    variant="danger"
-                    disabled={busyId === rec.id}
-                    onClick={() => handleDecision(rec.id, 'reject')}
-                  >
-                    <XCircle size={15} /> Reject
-                  </Button>
-                  <Button
-                    variant="success"
-                    disabled={busyId === rec.id}
-                    onClick={() => handleDecision(rec.id, 'approve')}
-                  >
-                    <CheckCircle2 size={15} /> Approve
-                  </Button>
-                </div>
-              )}
-
-              {rec.status === 'pending' && !isAdmin && (
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                  <input
-                    type="text"
-                    value={noteById[rec.id] || ''}
-                    onChange={(e) => setNoteById((prev) => ({ ...prev, [rec.id]: e.target.value }))}
-                    placeholder={lang === 'ar' ? 'أضف ملاحظة للأدمن (اختياري)...' : 'Add note for Admin (optional)...'}
-                    className="field-input"
-                    style={{ flex: '1 1 220px', maxWidth: '340px' }}
-                  />
-                  <Button
-                    disabled={busyId === rec.id || sentIds[rec.id]}
-                    onClick={() => handleSendToAdmin(rec.id)}
-                  >
-                    <Send size={14} />{' '}
-                    {sentIds[rec.id]
-                      ? lang === 'ar'
-                        ? 'تم الإرسال للأدمن ✓'
-                        : 'Sent to Admin ✓'
-                      : lang === 'ar'
-                        ? 'إرسال للأدمن'
-                        : 'Send to Admin'}
-                  </Button>
-                </div>
-              )}
-            </Card>
-          ))}
+                {rec.status === 'pending' && !isAdmin && (
+                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    <input
+                      type="text"
+                      value={noteById[rec.id] || ''}
+                      onChange={(e) => setNoteById((prev) => ({ ...prev, [rec.id]: e.target.value }))}
+                      placeholder={lang === 'ar' ? 'أضف ملاحظة للأدمن (اختياري)...' : 'Add note for Admin (optional)...'}
+                      className="field-input"
+                      style={{ flex: '1 1 220px', maxWidth: '340px' }}
+                    />
+                    <Button
+                      disabled={busyId === rec.id || sentIds[rec.id]}
+                      onClick={() => handleSendToAdmin(rec.id)}
+                    >
+                      <Send size={14} />{' '}
+                      {sentIds[rec.id]
+                        ? lang === 'ar'
+                          ? 'تم الإرسال للأدمن ✓'
+                          : 'Sent to Admin ✓'
+                        : lang === 'ar'
+                          ? 'إرسال للأدمن'
+                          : 'Send to Admin'}
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            );
+          })}
         </div>
       </AsyncState>
     </div>

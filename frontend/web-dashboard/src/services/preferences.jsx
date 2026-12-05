@@ -39,6 +39,7 @@ const TRANSLATIONS = {
     salesAnalytics: 'Sales Analytics',
     assistant: 'AI Assistant',
     users: 'Users & Roles',
+    aiMonitoring: 'AI Agents Monitoring Center',
     changePassword: 'Change Password',
     logout: 'Sign Out',
     searchPlaceholder: 'Search medicines or batches...',
@@ -107,6 +108,7 @@ const TRANSLATIONS = {
     salesAnalytics: 'تحليل المبيعات',
     assistant: 'المساعد الذكي',
     users: 'المستخدمون والصلاحيات',
+    aiMonitoring: 'مركز مراقبة الوكلاء',
     changePassword: 'تغيير كلمة المرور',
     logout: 'تسجيل الخروج',
     searchPlaceholder: 'ابحث عن دواء أو تشغيلة...',
@@ -228,6 +230,7 @@ export function PreferencesProvider({ children }) {
       isDark: resolvedTheme === 'dark',
       toggleTheme,
       t: (key) => TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS.en[key] ?? key,
+      tr: (en, ar) => (lang === 'ar' ? ar : en),
     }),
     [lang, resolvedTheme, systemScheme],
   );

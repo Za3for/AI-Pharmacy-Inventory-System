@@ -17,7 +17,6 @@ import {
   createUser,
   deleteBranch,
   getBranches,
-  getMedicines,
   getRoles,
   updateBranchStatus,
 } from '../services/pharmacyApi';
@@ -31,7 +30,6 @@ export default function Branches() {
   const isAdmin = canManageAdmin(currentUser);
 
   const [branches, setBranches] = useState([]);
-  const [inventoryItems, setInventoryItems] = useState([]);
   const [roles, setRoles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,10 +53,9 @@ export default function Branches() {
   });
 
   const loadAll = () =>
-    Promise.all([getBranches(), getMedicines().catch(() => ({ items: [] }))])
-      .then(([bRes, invRes]) => {
+    getBranches()
+      .then((bRes) => {
         setBranches(bRes.items || []);
-        setInventoryItems(invRes.items || []);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
@@ -80,19 +77,15 @@ export default function Branches() {
 
   const branchStats = useMemo(() => {
     const map = new Map();
-    for (const item of inventoryItems) {
-      const key = String(item.branchId || item.branch_id || '');
-      if (!key) continue;
-      const entry = map.get(key) || { totalUnits: 0, batches: 0, lowStock: 0 };
-      const qty = Number(item.quantity ?? item.quantity_on_hand ?? 0);
-      const min = Number(item.minStock ?? item.reorder_level ?? 20);
-      entry.totalUnits += qty;
-      entry.batches += 1;
-      if (qty <= min) entry.lowStock += 1;
-      map.set(key, entry);
+    for (const b of branches) {
+      map.set(String(b.id), {
+        totalUnits: Number(b.totalUnits || 0),
+        batches: Number(b.batchCount || 0),
+        lowStock: Number(b.lowStockCount || 0),
+      });
     }
     return map;
-  }, [inventoryItems]);
+  }, [branches]);
 
   const networkTotals = useMemo(() => {
     let activeCount = 0;

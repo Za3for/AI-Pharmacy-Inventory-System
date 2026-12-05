@@ -3,7 +3,13 @@ import { apiRequest } from './apiClient';
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 export const getInventory = async (params = {}) => {
-  const query = new URLSearchParams(params).toString();
+  const queryParams = {};
+  const bId = params.branch_id ?? params.branchId;
+  if (bId) queryParams.branch_id = bId;
+  const mId = params.medicine_id ?? params.medicineId;
+  if (mId) queryParams.medicine_id = mId;
+
+  const query = new URLSearchParams(queryParams).toString();
   const data = await apiRequest(`/inventory${query ? `?${query}` : ''}`);
   if (USE_MOCK) return data;
 

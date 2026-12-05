@@ -1,20 +1,24 @@
 import { Link } from 'react-router-dom';
+import { usePreferences } from '../services/preferences';
 
 const STATUS_VARIANTS = {
-  pending: { bg: '#f2cf9b', color: '#4d3206', label: 'Pending' },
-  approved: { bg: '#d8ef9f', color: '#1b380b', label: 'Approved' },
-  completed: { bg: '#9fe0d3', color: '#0a2d28', label: 'Completed' },
-  active: { bg: '#9fe0d3', color: '#0a2d28', label: 'Active' },
-  rejected: { bg: '#f5b7b9', color: '#5c1419', label: 'Rejected' },
-  expired: { bg: '#f5b7b9', color: '#5c1419', label: 'Expired' },
-  warning: { bg: '#f2cf9b', color: '#4d3206', label: 'Expiring Soon' },
-  transfer: { bg: '#9fe0d3', color: '#0a2d28', label: 'Transfer' },
-  purchase: { bg: '#c5caf8', color: '#1e2257', label: 'Purchase' },
+  pending: { bg: '#f2cf9b', color: '#4d3206', label: 'Pending', ar: 'قيد الانتظار' },
+  approved: { bg: '#d8ef9f', color: '#1b380b', label: 'Approved', ar: 'موافق عليه' },
+  completed: { bg: '#9fe0d3', color: '#0a2d28', label: 'Completed', ar: 'مكتمل' },
+  active: { bg: '#9fe0d3', color: '#0a2d28', label: 'Active', ar: 'نشط' },
+  inactive: { bg: '#cbd5e1', color: '#1e293b', label: 'Inactive', ar: 'غير نشط' },
+  rejected: { bg: '#f5b7b9', color: '#5c1419', label: 'Rejected', ar: 'مرفوض' },
+  expired: { bg: '#f5b7b9', color: '#5c1419', label: 'Expired', ar: 'منتهي الصلاحية' },
+  warning: { bg: '#f2cf9b', color: '#4d3206', label: 'Expiring Soon', ar: 'قرب الانتهاء' },
+  transfer: { bg: '#9fe0d3', color: '#0a2d28', label: 'Transfer', ar: 'تحويل' },
+  purchase: { bg: '#c5caf8', color: '#1e2257', label: 'Purchase', ar: 'شراء' },
+  executed: { bg: '#9fe0d3', color: '#0a2d28', label: 'Executed', ar: 'تم التنفيذ' },
 };
 
 export function StatusBadge({ status, label }) {
+  const { isRtl } = usePreferences();
   const key = String(status || '').toLowerCase();
-  const variant = STATUS_VARIANTS[key] || { bg: '#e6f0ee', color: '#0f2421', label: status };
+  const variant = STATUS_VARIANTS[key] || { bg: '#e6f0ee', color: '#0f2421', label: status, ar: status };
   return (
     <span
       style={{
@@ -28,7 +32,7 @@ export function StatusBadge({ status, label }) {
         whiteSpace: 'nowrap',
       }}
     >
-      {label || variant.label}
+      {label || (isRtl ? variant.ar || variant.label : variant.label)}
     </span>
   );
 }
@@ -58,9 +62,9 @@ export function PageHeader({ title, subtitle, action }) {
   );
 }
 
-export function Card({ children, style = {} }) {
+export function Card({ children, style = {}, ...props }) {
   return (
-    <div className="surface-card" style={style}>
+    <div className="surface-card" style={style} {...props}>
       {children}
     </div>
   );

@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getInventory } from '../services/inventoryApi';
 import { getBranches } from '../services/pharmacyApi';
+import { usePreferences } from '../services/preferences';
 import { AsyncState, Card, PageHeader, StatusBadge } from '../components/ui';
 import { daysUntil } from '../utils/dateUtils';
 
 const EXPIRY_WARNING_DAYS = 30;
 
 export default function Inventory() {
+  const { tr } = usePreferences();
   const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [branches, setBranches] = useState([]);
@@ -36,14 +38,14 @@ export default function Inventory() {
 
   const renderExpiry = (date) => {
     const days = daysUntil(date);
-    if (days < 0) return <StatusBadge status="expired" label={`${date} (Expired)`} />;
-    if (days <= EXPIRY_WARNING_DAYS) return <StatusBadge status="warning" label={`${date} (${days}d left)`} />;
+    if (days < 0) return <StatusBadge status="expired" label={`${date} (${tr('Expired', 'منتهي')})`} />;
+    if (days <= EXPIRY_WARNING_DAYS) return <StatusBadge status="warning" label={`${date} (${tr(`${days}d left`, `باقي ${days} يوم`)})`} />;
     return date;
   };
 
   return (
     <div>
-      <PageHeader title="Inventory" />
+      <PageHeader title={tr('Inventory', 'المخزون')} />
 
       <Card>
         <div
@@ -57,21 +59,21 @@ export default function Inventory() {
         >
           <div style={{ flex: '1 1 240px', maxWidth: '320px' }}>
             <label htmlFor="search" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
-              Search medicine or batch
+              {tr('Search medicine or batch', 'ابحث عن دواء أو تشغيلة')}
             </label>
             <input
               id="search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="e.g. Panadol or P-2027"
+              placeholder={tr('e.g. Panadol or P-2027', 'مثال: Panadol أو P-2027')}
               className="pill-input"
             />
           </div>
 
           <div style={{ flex: '0 1 220px' }}>
             <label htmlFor="branchFilter" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
-              Branch
+              {tr('Branch', 'الفرع')}
             </label>
             <select
               id="branchFilter"
@@ -82,7 +84,7 @@ export default function Inventory() {
               }}
               className="pill-input"
             >
-              <option value="">All Branches</option>
+              <option value="">{tr('All Branches', 'كل الفروع')}</option>
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
@@ -96,17 +98,17 @@ export default function Inventory() {
           loading={loading}
           error={error}
           empty={!loading && !error && filtered.length === 0}
-          emptyMessage={items.length === 0 ? 'No inventory records found.' : 'No medicines match your search.'}
+          emptyMessage={items.length === 0 ? tr('No inventory records found.', 'لا توجد سجلات مخزون.') : tr('No medicines match your search.', 'لا توجد أدوية مطابقة للبحث.')}
         >
           <div className="table-scroll">
             <table className="clean-table">
               <thead>
                 <tr>
-                  <th>Medicine</th>
-                  <th>Branch</th>
-                  <th>Batch</th>
-                  <th>Expiry</th>
-                  <th>Qty</th>
+                  <th>{tr('Medicine', 'الدواء')}</th>
+                  <th>{tr('Branch', 'الفرع')}</th>
+                  <th>{tr('Batch', 'التشغيلة')}</th>
+                  <th>{tr('Expiry', 'تاريخ الانتهاء')}</th>
+                  <th>{tr('Qty', 'الكمية')}</th>
                 </tr>
               </thead>
               <tbody>
