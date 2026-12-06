@@ -1,12 +1,8 @@
-const { execFile } = require("child_process");
-const path = require("path");
-const { promisify } = require("util");
 const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
+const { executeAiAudit } = require("../../shared/utils/ai-audit-client");
 const auditRepository = require("./audit.repository");
-
-const execFileAsync = promisify(execFile);
 
 const AUDIT_STEPS = [
   { step: 1, name: "Initializing Audit", agent: "System" },
@@ -41,10 +37,6 @@ async function markStep(auditId, traceId, stepNumber, status, message, startedAt
 }
 
 async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actorUserId }) {
-  const aiDir = path.resolve(__dirname, "../../../../AI");
-  const pythonExe = path.join(aiDir, ".venv", "Scripts", "python.exe");
-  const scriptPath = path.join(aiDir, "run_audit_cli.py");
-
   const t1 = new Date();
   try {
     // Step 1: Initializing Audit
@@ -61,31 +53,12 @@ async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actor
     await auditRepository.updateAudit(auditId, { current_stage: 3 });
     await markStep(auditId, traceId, 3, "Running", "Agent 1 scanning stock levels, surplus & expiration dates...", t3);
 
-    const args = [
-      scriptPath,
-      "--audit-id",
+    const parsed = await executeAiAudit({
       auditId,
-      "--trace-id",
       traceId,
-      "--scope",
       scope,
-      "--branch-ids",
-      (branchIds || []).join(","),
-    ];
-
-    const aiEnv = { ...process.env };
-    for (const k of ["DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT", "DB_NAME", "DB_READ_HOST", "DB_READ_PORT", "JWT_SECRET", "ADMIN_SETUP_SECRET"]) {
-      delete aiEnv[k];
-    }
-
-    const { stdout } = await execFileAsync(pythonExe, args, {
-      cwd: aiDir,
-      env: aiEnv,
-      timeout: 60000,
-      maxBuffer: 10 * 1024 * 1024,
+      branchIds,
     });
-
-    const parsed = JSON.parse(stdout);
     const nowAfterAi = new Date();
 
     await markStep(

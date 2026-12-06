@@ -25,7 +25,7 @@ export default function AuthPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const timer = setTimeout(() => setIntroDone(true), 3000);
+    const timer = setTimeout(() => setIntroDone(true), 4500);
     getSetupStatus()
       .then((res) => {
         const req = Boolean(res?.setupRequired ?? res?.setup_required);

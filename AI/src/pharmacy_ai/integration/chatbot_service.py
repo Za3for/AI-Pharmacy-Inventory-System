@@ -29,6 +29,7 @@ from typing import Any, Callable
 from pharmacy_ai.chatbot import get_batch_status, get_branch_alerts, get_data_quality_summary, get_inventory_status
 from pharmacy_ai.config import PolicyConfig, load_policy_config
 from pharmacy_ai.data_access.repository import InventoryReadRepository
+from pharmacy_ai.integration.audit_runner import run_audit_pipeline
 
 
 _ALERT_WORDS = (
@@ -595,11 +596,7 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: dict[str, Any]) -> None:
-
             raw = json.dumps(body, default=str).encode("utf-8")
-
-            raw = json.dumps(body).encode("utf-8")
-
             self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(raw)))
             self.end_headers(); self.wfile.write(raw)
 
@@ -613,9 +610,22 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                 payload = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0") or 0)) or b"{}")
             except (ValueError, json.JSONDecodeError):
                 return self._send(400, {"error": "invalid JSON"})
+            route = self.path.split("?", 1)[0].rstrip("/")
             repo, close = repo_factory()
             try:
-                self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, config, date.today()))
+                if route == "/audit/run":
+                    result = run_audit_pipeline(
+                        repo,
+                        audit_id=str(payload.get("audit_id") or "AUTO-HTTP"),
+                        trace_id=str(payload.get("trace_id") or "TRC-HTTP"),
+                        scope=str(payload.get("scope") or "FULL_INVENTORY"),
+                        branch_ids=payload.get("branch_ids") or "",
+                        db_user=os.getenv("DB_USER", "ai_agents_ro"),
+                        config=config,
+                    )
+                    self._send(200, result)
+                else:
+                    self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, config, date.today()))
             except Exception as error:  # the backend falls back to its built-in assistant on non-2xx
                 self._send(500, {"error": type(error).__name__})
             finally:

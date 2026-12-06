@@ -1,11 +1,6 @@
 import { apiRequest } from './apiClient';
 import { getAlerts, getBranches, getRecommendations } from './pharmacyApi';
-import {
-  AGENT_DEFINITIONS,
-  BASELINE_TELEMETRY,
-  INITIAL_AGENT_LOGS,
-  PERFORMANCE_SERIES,
-} from './agentMonitoringMock';
+import { AGENT_DEFINITIONS } from './agentMonitoringMock';
 
 const STORAGE_AUDIT_KEY = 'ai_monitoring_admin_audit';
 const STORAGE_STATE_KEY = 'ai_monitoring_agent_overrides';
@@ -132,45 +127,59 @@ export async function checkBackendAndDbHealth() {
 }
 
 export async function fetchMonitoringSnapshot() {
-  const [health, branchesRes, alertsRes, recsRes] = await Promise.all([
+  const [health, branchesRes, alertsRes, recsRes, liveAgentsRes, historyRes] = await Promise.all([
     checkBackendAndDbHealth(),
     getBranches().catch(() => ({ items: [] })),
     getAlerts().catch(() => ({ items: [] })),
     getRecommendations().catch(() => ({ items: [] })),
+    getLiveAgentsTelemetry().catch(() => []),
+    getMonitoringHistory({ range: '7d' }).catch(() => null),
   ]);
 
   const branches = branchesRes.items || [];
   const alerts = alertsRes.items || [];
   const recs = recsRes.items || [];
+  const liveAgents = Array.isArray(liveAgentsRes) ? liveAgentsRes : [];
+  const liveMap = new Map(liveAgents.map((a) => [a.agent_id, a]));
   const branchMap = new Map(branches.map((b) => [String(b.id), b.name]));
 
   const overrides = readJsonStorage(STORAGE_STATE_KEY, {});
   const auditLogs = readJsonStorage(STORAGE_AUDIT_KEY, []);
 
   const agents = AGENT_DEFINITIONS.map((def) => {
-    const base = BASELINE_TELEMETRY[def.id];
+    const live = liveMap.get(def.id) || {};
     const override = overrides[def.id] || {};
-    const total = override.totalExecutions ?? base.totalExecutions;
-    const success = override.successfulExecutions ?? base.successfulExecutions;
-    const failed = override.failedExecutions ?? base.failedExecutions;
-    const successRate = total > 0 ? Number(((success / total) * 100).toFixed(1)) : 100;
+    const total = Number(live.total_executions ?? 0);
+    const success = Number(live.successful_executions ?? 0);
+    const failed = Number(live.failed_executions ?? 0);
+    const successRate = total > 0 ? Number(((success / total) * 100).toFixed(1)) : 0;
+    const avgDurationMs = Number(live.avg_duration_ms ?? 0);
 
-    let computedStatus = override.status ?? base.status;
+    let computedStatus = live.status || (health.databaseConnected ? 'Idle' : 'Degraded');
     if (override.schedulePaused) {
       computedStatus = 'Idle';
     } else if (!health.databaseConnected && def.id === 'monitoring-agent') {
       computedStatus = 'Degraded';
     }
 
+    const latestMetrics = live.latest_metrics || {};
+
     return {
       ...def,
-      ...base,
       ...override,
       status: computedStatus,
       totalExecutions: total,
       successfulExecutions: success,
       failedExecutions: failed,
       successRate,
+      avgDurationMs,
+      availabilityPct: health.databaseConnected ? (total > 0 ? successRate : 100) : 0,
+      qualityScorePct: total > 0 ? successRate : 0,
+      lastExecutionAt: live.last_run_at || null,
+      lastSuccessAt: live.last_success_at || null,
+      recentRuns: Array.isArray(live.recent_runs) ? live.recent_runs : [],
+      latestMetrics,
+      summaryCounts: latestMetrics,
     };
   });
 
@@ -179,36 +188,81 @@ export async function fetchMonitoringSnapshot() {
   const workflows = [...recWorkflows, ...alertWorkflows];
 
   const approvedCount = recs.filter((r) => ['approved', 'executed'].includes(String(r.status).toLowerCase())).length;
-  const rejectedCount = recs.filter((r) => String(r.status).toLowerCase() === 'rejected').length;
+  const rejectedCount = recs.filter((r) => ['rejected', 'validation_rejected'].includes(String(r.status).toLowerCase())).length;
   const pendingCount = recs.filter((r) => String(r.status).toLowerCase() === 'pending').length;
 
   const totalExecutions = agents.reduce((acc, a) => acc + a.totalExecutions, 0);
   const totalSuccess = agents.reduce((acc, a) => acc + a.successfulExecutions, 0);
   const totalFailed = agents.reduce((acc, a) => acc + a.failedExecutions, 0);
-  const avgDurationMs = Math.round(agents.reduce((acc, a) => acc + a.avgDurationMs, 0) / agents.length);
+  const activeAgentsWithRuns = agents.filter((a) => a.avgDurationMs > 0);
+  const avgDurationMs =
+    activeAgentsWithRuns.length > 0
+      ? Math.round(activeAgentsWithRuns.reduce((acc, a) => acc + a.avgDurationMs, 0) / activeAgentsWithRuns.length)
+      : 0;
   const avgAvailability = Number((agents.reduce((acc, a) => acc + a.availabilityPct, 0) / agents.length).toFixed(1));
-  const avgQuality = Number((agents.reduce((acc, a) => acc + a.qualityScorePct, 0) / agents.length).toFixed(1));
+  const avgQuality = totalExecutions > 0 ? Number(((totalSuccess / totalExecutions) * 100).toFixed(1)) : 0;
+
+  const realLogs = [];
+  for (const ag of liveAgents) {
+    for (const run of ag.recent_runs || []) {
+      realLogs.push({
+        id: run.execution_id || `LOG-${ag.agent_id}-${run.started_at}`,
+        timestamp: run.completed_at || run.started_at,
+        agentId: ag.agent_id,
+        agentName: ag.agent_name || ag.agent_id,
+        eventType: run.trigger_type || 'CYCLE',
+        executionId: run.execution_id,
+        message: `${ag.agent_name || ag.agent_id}: scanned ${run.items_scanned ?? 0} items, detected ${run.issues_detected ?? 0} issues, generated ${run.recommendations_generated ?? 0} recommendations (${run.duration_ms ?? 0}ms).`,
+        severity: run.status === 'Failed' ? 'Warning' : 'Info',
+        executionStatus: run.status === 'Failed' ? 'Failed' : 'Success',
+        details: run,
+      });
+    }
+  }
+  for (const ev of historyRes?.events || []) {
+    realLogs.push({
+      id: ev.event_id || `EV-${ev.created_at}`,
+      timestamp: ev.created_at,
+      agentId: 'monitoring-agent',
+      agentName: ev.actor || 'System',
+      eventType: ev.event_type || 'MONITORING_EVENT',
+      executionId: ev.event_id,
+      message: ev.message,
+      severity: 'Info',
+      executionStatus: 'Success',
+      details: ev,
+    });
+  }
+  realLogs.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
+
+  const series = (historyRes?.executions || []).slice(0, 14).reverse().map((ex, idx) => ({
+    label: ex.started_at ? new Date(ex.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : `#${idx + 1}`,
+    executions: 1,
+    successRate: ex.status === 'Failed' ? 0 : 100,
+    durationMs: Number(ex.duration_ms || 0),
+    recommendations: Number(ex.recommendations_generated || 0),
+  }));
 
   const analytics = {
     totalExecutions,
-    successRate: totalExecutions > 0 ? Number(((totalSuccess / totalExecutions) * 100).toFixed(1)) : 100,
+    successRate: totalExecutions > 0 ? Number(((totalSuccess / totalExecutions) * 100).toFixed(1)) : 0,
     failureRate: totalExecutions > 0 ? Number(((totalFailed / totalExecutions) * 100).toFixed(1)) : 0,
     avgDurationMs,
     availabilityPct: avgAvailability,
     qualityScorePct: avgQuality,
-    generatedRecommendations: Math.max(recs.length, 18),
-    validatedRecommendations: Math.max(approvedCount + pendingCount, 15),
-    rejectedRecommendations: Math.max(rejectedCount, 3),
+    generatedRecommendations: recs.length,
+    validatedRecommendations: approvedCount + pendingCount,
+    rejectedRecommendations: rejectedCount,
     liveDbRecommendationsCount: recs.length,
     liveDbAlertsCount: alerts.length,
-    series: PERFORMANCE_SERIES,
+    series,
   };
 
   return {
     health,
     agents,
     workflows,
-    logs: [...(overrides._extraLogs || []), ...INITIAL_AGENT_LOGS],
+    logs: [...(overrides._extraLogs || []), ...realLogs].slice(0, 60),
     analytics,
     auditLogs,
   };
@@ -232,7 +286,6 @@ export function recordAdminAudit({ actorName, agentId, agentName, action, outcom
 
 export async function executeAgentAdminAction({ agent, actionType, actorName }) {
   const overrides = readJsonStorage(STORAGE_STATE_KEY, {});
-  const base = BASELINE_TELEMETRY[agent.id];
   const curr = overrides[agent.id] || {};
   const nowIso = new Date().toISOString();
   const extraLogs = overrides._extraLogs || [];
@@ -260,55 +313,23 @@ export async function executeAgentAdminAction({ agent, actionType, actorName }) 
       executionStatus: ok ? 'Success' : 'Failed',
       details: { ...health, readOnly: true },
     };
-  } else if (actionType === 'test_run') {
-    const total = (curr.totalExecutions ?? base.totalExecutions) + 1;
-    const success = (curr.successfulExecutions ?? base.successfulExecutions) + 1;
-    overrides[agent.id] = {
-      ...curr,
-      status: curr.schedulePaused ? 'Idle' : 'Healthy',
-      lastExecutionAt: nowIso,
-      lastSuccessAt: nowIso,
-      totalExecutions: total,
-      successfulExecutions: success,
-    };
-    outcome = 'Test execution passed (read-only dry run, 0 DB writes)';
+  } else if (actionType === 'test_run' || actionType === 'retry_failed') {
+    const runRes = await runAutomaticMonitoringNow();
+    outcome = `Live monitoring cycle completed (${runRes?.alerts_processed ?? 0} alerts, ${runRes?.recommendations_processed ?? 0} recommendations, ${runRes?.duration_ms ?? 0}ms)`;
     newLog = {
       id: `LOG-${Date.now().toString().slice(-5)}`,
       timestamp: nowIso,
       agentId: agent.id,
       agentName: agent.shortName,
-      eventType: 'ADMIN_TEST_EXECUTION',
-      executionId: `TST-${Date.now().toString().slice(-4)}`,
-      message: 'Admin-triggered read-only test execution completed cleanly.',
+      eventType: actionType === 'retry_failed' ? 'ADMIN_RETRY_EXECUTION' : 'ADMIN_LIVE_EXECUTION',
+      executionId: `RUN-${Date.now().toString().slice(-4)}`,
+      message: outcome,
       severity: 'Info',
       executionStatus: 'Success',
-      details: { mode: 'READ_ONLY_TEST', dbWrites: 0 },
-    };
-  } else if (actionType === 'retry_failed') {
-    const total = (curr.totalExecutions ?? base.totalExecutions) + 1;
-    const success = (curr.successfulExecutions ?? base.successfulExecutions) + 1;
-    overrides[agent.id] = {
-      ...curr,
-      status: curr.schedulePaused ? 'Idle' : 'Healthy',
-      lastExecutionAt: nowIso,
-      lastSuccessAt: nowIso,
-      totalExecutions: total,
-      successfulExecutions: success,
-    };
-    outcome = 'Retry succeeded cleanly (read-only)';
-    newLog = {
-      id: `LOG-${Date.now().toString().slice(-5)}`,
-      timestamp: nowIso,
-      agentId: agent.id,
-      agentName: agent.shortName,
-      eventType: 'ADMIN_RETRY_EXECUTION',
-      executionId: `RTY-${Date.now().toString().slice(-4)}`,
-      message: 'Retried latest failed job in read-only mode; execution succeeded.',
-      severity: 'Info',
-      executionStatus: 'Success',
-      details: { triggeredBy: actorName, writeAccess: false },
+      details: runRes || {},
     };
   } else if (actionType === 'pause_schedule') {
+    await pauseAutomaticMonitoring();
     overrides[agent.id] = {
       ...curr,
       schedulePaused: true,
@@ -328,6 +349,7 @@ export async function executeAgentAdminAction({ agent, actionType, actorName }) 
       details: { schedulePaused: true },
     };
   } else if (actionType === 'resume_schedule') {
+    await resumeAutomaticMonitoring();
     overrides[agent.id] = {
       ...curr,
       schedulePaused: false,

@@ -1,12 +1,8 @@
-const { execFile } = require("child_process");
-const path = require("path");
-const { promisify } = require("util");
 const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
+const { executeAiAudit } = require("../../shared/utils/ai-audit-client");
 const monitoringRepo = require("./monitoring.repository");
 const auditRepo = require("../audits/audit.repository");
-
-const execFileAsync = promisify(execFile);
 
 let timerHandle = null;
 let isCycleRunning = false;
@@ -41,31 +37,16 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
 
   isCycleRunning = true;
   const startedAt = new Date();
-  const aiDir = path.resolve(__dirname, "../../../../AI");
-  const pythonExe = path.join(aiDir, ".venv", "Scripts", "python.exe");
-  const scriptPath = path.join(aiDir, "run_audit_cli.py");
   const runKey = Date.now().toString().slice(-6);
 
   try {
     const branchIds = Array.isArray(settings.included_branch_ids) ? settings.included_branch_ids : [];
-    const args = [
-      scriptPath,
-      "--audit-id",
-      `AUTO-${runKey}`,
-      "--trace-id",
-      `TRC-${runKey}`,
-      "--scope",
-      "FULL_INVENTORY",
-      "--branch-ids",
-      branchIds.join(","),
-    ];
-
-    const { stdout } = await execFileAsync(pythonExe, args, {
-      cwd: aiDir,
-      timeout: 60000,
-      maxBuffer: 10 * 1024 * 1024,
+    const parsed = await executeAiAudit({
+      auditId: `AUTO-${runKey}`,
+      traceId: `TRC-${runKey}`,
+      scope: "FULL_INVENTORY",
+      branchIds,
     });
-    const parsed = JSON.parse(stdout);
     const completedAt = new Date();
     const totalDuration = Math.max(1, completedAt - startedAt);
 
