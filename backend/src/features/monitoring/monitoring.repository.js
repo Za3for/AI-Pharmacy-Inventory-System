@@ -179,9 +179,9 @@ const recordExecution = async (exec) =>
 const getExecutions = async (limit = 100) =>
   tryDb(
     async () => {
+      const safeLimit = Math.max(1, Math.min(500, parseInt(limit, 10) || 100));
       const [rows] = await pool.execute(
-        `SELECT * FROM agent_executions ORDER BY started_at DESC LIMIT ?`,
-        [Number(limit)],
+        `SELECT * FROM agent_executions ORDER BY started_at DESC LIMIT ${safeLimit}`,
       );
       return rows;
     },
@@ -330,9 +330,9 @@ const logMonitoringEvent = async (ev) =>
 const getMonitoringEvents = async (limit = 40) =>
   tryDb(
     async () => {
+      const safeLimit = Math.max(1, Math.min(500, parseInt(limit, 10) || 40));
       const [rows] = await pool.execute(
-        `SELECT * FROM monitoring_events ORDER BY created_at DESC LIMIT ?`,
-        [Number(limit)],
+        `SELECT * FROM monitoring_events ORDER BY created_at DESC LIMIT ${safeLimit}`,
       );
       return rows;
     },
