@@ -142,6 +142,13 @@ const upsertAuditEvent = async (event) =>
     },
   );
 
+const normalizeFindingSeverity = (severity) => {
+  const s = String(severity || "").trim().toUpperCase();
+  if (s === "CRITICAL" || s === "HIGH") return "CRITICAL";
+  if (s === "WARNING" || s === "MEDIUM") return "WARNING";
+  return "INFO";
+};
+
 const saveAuditResults = async (auditId, { findings, recommendations, validations }) =>
   tryDb(
     async () => {
@@ -161,7 +168,7 @@ const saveAuditResults = async (auditId, { findings, recommendations, validation
               f.current_stock,
               f.required_stock,
               f.variance_qty,
-              f.severity,
+              normalizeFindingSeverity(f.severity),
               f.supporting_evidence,
             ],
           );

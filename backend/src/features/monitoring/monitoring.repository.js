@@ -68,6 +68,17 @@ async function tryDb(fn, fallbackFn) {
   }
 }
 
+const parseJsonArray = (raw) => {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== "string" || !raw.trim()) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
 const getSettings = async () =>
   tryDb(
     async () => {
@@ -86,7 +97,7 @@ const getSettings = async () =>
         enabled: Boolean(r.enabled),
         is_paused: Boolean(r.is_paused),
         auto_analyze_on_alert: Boolean(r.auto_analyze_on_alert),
-        included_branch_ids: r.included_branch_ids_json ? JSON.parse(r.included_branch_ids_json) : [],
+        included_branch_ids: parseJsonArray(r.included_branch_ids_json),
       };
     },
     () => readStore().settings,
