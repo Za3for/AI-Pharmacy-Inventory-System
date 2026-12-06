@@ -5,6 +5,7 @@ const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
 const auditRepository = require("./audit.repository");
+const { resolvePythonExecutable } = require("../../shared/utils/python-exec");
 
 const execFileAsync = promisify(execFile);
 
@@ -42,7 +43,7 @@ async function markStep(auditId, traceId, stepNumber, status, message, startedAt
 
 async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actorUserId }) {
   const aiDir = path.resolve(__dirname, "../../../../AI");
-  const pythonExe = path.join(aiDir, ".venv", "Scripts", "python.exe");
+  const pythonExe = resolvePythonExecutable(aiDir);
   const scriptPath = path.join(aiDir, "run_audit_cli.py");
 
   const t1 = new Date();

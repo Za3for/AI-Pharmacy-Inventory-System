@@ -1,6 +1,7 @@
 const { execFile } = require("child_process");
 const path = require("path");
 const { promisify } = require("util");
+const { resolvePythonExecutable } = require("../../shared/utils/python-exec");
 const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
 const monitoringRepo = require("./monitoring.repository");
@@ -42,7 +43,7 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
   isCycleRunning = true;
   const startedAt = new Date();
   const aiDir = path.resolve(__dirname, "../../../../AI");
-  const pythonExe = path.join(aiDir, ".venv", "Scripts", "python.exe");
+  const pythonExe = resolvePythonExecutable(aiDir);
   const scriptPath = path.join(aiDir, "run_audit_cli.py");
   const runKey = Date.now().toString().slice(-6);
 

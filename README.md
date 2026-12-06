@@ -24,10 +24,9 @@ Instead of relying on manual spreadsheets or reactive restocking, the system con
 
 | Role | Branch Scope | Email | Password |
 | :--- | :--- | :--- | :--- |
-| **System Admin** | All Branches | `memo@gmail.com` | `Memo@1234` |
-| **Branch Manager** | Maadi Branch (`#2`) | `test.mg@gmail.com` | `Manager@1234567` |
-| **Pharmacist** | Maadi Branch (`#2`) | `test.pharma@gmail.com` | `Pharma@1234` |
-| **Inventory Staff** | Maadi Branch (`#2`) | `test.staff@gmail.com` | `Staff@1234` |
+| **System Admin** | All Branches | `msalah130272@gmail.com` | `Ogb@1ghpwqr#` |
+
+> **Local Seeded Accounts:** If running locally with `npm run seed:demo` (see [`DEPLOY_DEMO.md`](./DEPLOY_DEMO.md)), the seeded branch-level accounts (`memo@gmail.com`, `test.mg@gmail.com`, `test.pharma@gmail.com`, `test.staff@gmail.com`) are also created.
 
 ---
 
