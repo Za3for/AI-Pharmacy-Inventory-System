@@ -142,6 +142,23 @@ export default function HygeiaIntro({ onEnded, width, height }) {
 
     video.addEventListener('play', startLoop);
     video.addEventListener('loadeddata', renderFrame);
+    video.addEventListener('seeked', renderFrame);
+    video.addEventListener('ended', renderFrame);
+
+    const tryPlay = () => {
+      const p = video.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // Autoplay blocked: jump to final frame so the white snake + chalice emblem is visible
+          if (Number.isFinite(video.duration) && video.duration > 0.1) {
+            video.currentTime = Math.max(0, video.duration - 0.05);
+          }
+        });
+      }
+    };
+
+    video.addEventListener('canplay', tryPlay, { once: true });
+    if (video.readyState >= 2) tryPlay();
     startLoop();
 
     return () => {
@@ -149,17 +166,23 @@ export default function HygeiaIntro({ onEnded, width, height }) {
       cancelAnimationFrame(rafId);
       video.removeEventListener('play', startLoop);
       video.removeEventListener('loadeddata', renderFrame);
+      video.removeEventListener('seeked', renderFrame);
+      video.removeEventListener('ended', renderFrame);
+      video.removeEventListener('canplay', tryPlay);
     };
   }, []);
 
   return (
     <div
       style={{
+        position: 'relative',
         width,
         height,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        background: 'radial-gradient(circle at 50% 48%, rgba(56, 189, 248, 0.14) 0%, rgba(148, 163, 184, 0.06) 42%, transparent 72%)',
+        borderRadius: '24px',
         transition: 'width 0.95s cubic-bezier(0.16, 1, 0.3, 1), height 0.95s cubic-bezier(0.16, 1, 0.3, 1)',
       }}
     >
@@ -169,8 +192,9 @@ export default function HygeiaIntro({ onEnded, width, height }) {
         autoPlay
         muted
         playsInline
+        preload="auto"
         onEnded={onEnded}
-        style={{ display: 'none' }}
+        style={{ position: 'absolute', width: '1px', height: '1px', opacity: 0, pointerEvents: 'none' }}
       />
       <canvas
         ref={canvasRef}

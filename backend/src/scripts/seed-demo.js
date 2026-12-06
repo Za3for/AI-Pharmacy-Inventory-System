@@ -18,6 +18,8 @@ const DEMO_USERS = [
   { full_name: "test.staff", email: "test.staff@gmail.com", pass: "Staff@1234", role: "inventory_staff", branchCode: "MAADI-002" },
 ];
 
+const NO_ADMIN = process.argv.includes("--no-admin");
+
 async function seedDemo() {
   console.log(`Seeding idempotent demo state on database "${env.db.name}"...`);
 
@@ -51,8 +53,9 @@ async function seedDemo() {
       branchIdByCode[b.branch_code] = row.branch_id;
     }
 
-    // 3. Ensure 4 Demo accounts exist and are active with known passwords
-    for (const u of DEMO_USERS) {
+    // 3. Ensure Demo accounts exist and are active with known passwords
+    const usersToSeed = NO_ADMIN ? DEMO_USERS.filter((u) => u.role !== "admin") : DEMO_USERS;
+    for (const u of usersToSeed) {
       const [[roleRow]] = await conn.execute(
         "SELECT role_id FROM roles WHERE role_name = ? LIMIT 1",
         [u.role],
@@ -90,48 +93,50 @@ async function seedDemo() {
     );
 
     // 5. Reset demo inventory scenarios (Augmentin transfer B->A, Amoxil POS, Cefotax purchase)
-    const [[med1]] = await conn.execute("SELECT medicine_id FROM medicines WHERE medicine_id = 1 LIMIT 1");
-    if (med1) {
+    const [[b1]] = await conn.execute("SELECT batch_id FROM batches WHERE medicine_id = 1 ORDER BY batch_id ASC LIMIT 1");
+    if (b1) {
       await conn.execute("UPDATE medicines SET minimum_stock = 20 WHERE medicine_id = 1");
       await conn.execute(
         `UPDATE inventory i JOIN batches b ON i.batch_id = b.batch_id
          SET i.quantity = 0, i.reserved_quantity = 0
-         WHERE b.medicine_id = 1 AND i.batch_id <> 1`,
+         WHERE b.medicine_id = 1 AND i.batch_id <> ?`,
+        [b1.batch_id],
       );
       for (const [bId, qty] of [[maadiId, 5], [mainId, 100], [zamalekId, 20], [alexId, 20], [gizaId, 20]]) {
         await conn.execute(
           `INSERT INTO inventory (branch_id, batch_id, quantity, reserved_quantity)
-           VALUES (?, 1, ?, 0)
+           VALUES (?, ?, ?, 0)
            ON DUPLICATE KEY UPDATE quantity = VALUES(quantity), reserved_quantity = 0`,
-          [bId, qty],
+          [bId, b1.batch_id, qty],
         );
       }
     }
 
-    const [[batch3]] = await conn.execute("SELECT batch_id FROM batches WHERE batch_id = 3 LIMIT 1");
-    if (batch3) {
+    const [[b2]] = await conn.execute("SELECT batch_id FROM batches WHERE medicine_id = 2 ORDER BY batch_id ASC LIMIT 1");
+    if (b2) {
       await conn.execute(
         `INSERT INTO inventory (branch_id, batch_id, quantity, reserved_quantity)
-         VALUES (?, 3, 40, 0)
+         VALUES (?, ?, 40, 0)
          ON DUPLICATE KEY UPDATE quantity = VALUES(quantity), reserved_quantity = 0`,
-        [maadiId],
+        [maadiId, b2.batch_id],
       );
     }
 
-    const [[med5]] = await conn.execute("SELECT medicine_id FROM medicines WHERE medicine_id = 5 LIMIT 1");
-    if (med5) {
+    const [[b5]] = await conn.execute("SELECT batch_id FROM batches WHERE medicine_id = 5 ORDER BY batch_id ASC LIMIT 1");
+    if (b5) {
       await conn.execute("UPDATE medicines SET minimum_stock = 20 WHERE medicine_id = 5");
       await conn.execute(
         `UPDATE inventory i JOIN batches b ON i.batch_id = b.batch_id
          SET i.quantity = 0, i.reserved_quantity = 0
-         WHERE b.medicine_id = 5 AND i.batch_id <> 44`,
+         WHERE b.medicine_id = 5 AND i.batch_id <> ?`,
+        [b5.batch_id],
       );
       for (const [bId, qty] of [[maadiId, 3], [mainId, 5], [zamalekId, 5], [alexId, 5], [gizaId, 5]]) {
         await conn.execute(
           `INSERT INTO inventory (branch_id, batch_id, quantity, reserved_quantity)
-           VALUES (?, 44, ?, 0)
+           VALUES (?, ?, ?, 0)
            ON DUPLICATE KEY UPDATE quantity = VALUES(quantity), reserved_quantity = 0`,
-          [bId, qty],
+          [bId, b5.batch_id, qty],
         );
       }
     }

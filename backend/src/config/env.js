@@ -59,6 +59,19 @@ const env = Object.freeze({
       ? process.env.AI_CHATBOT_URL.trim()
       : null;
   },
+  get aiAuditUrl() {
+    if (process.env.AI_AUDIT_URL && process.env.AI_AUDIT_URL.trim()) {
+      return process.env.AI_AUDIT_URL.trim();
+    }
+    if (process.env.AI_CHATBOT_URL && process.env.AI_CHATBOT_URL.trim()) {
+      try {
+        return `${new URL(process.env.AI_CHATBOT_URL.trim()).origin}/audit/run`;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  },
   get adminSetupSecret() {
     return process.env.ADMIN_SETUP_SECRET
       ? process.env.ADMIN_SETUP_SECRET.trim()
