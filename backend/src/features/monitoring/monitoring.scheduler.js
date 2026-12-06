@@ -1,6 +1,7 @@
 const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
 const { executeAiAudit } = require("../../shared/utils/ai-audit-client");
+const notificationRepo = require("../notifications/notification.repository");
 const monitoringRepo = require("./monitoring.repository");
 const auditRepo = require("../audits/audit.repository");
 
@@ -234,6 +235,16 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
       metadata: { triggerType, duration_ms: totalDuration },
     });
 
+    await notificationRepo
+      .createNotification({
+        role_name: "admin",
+        title: "Periodic AI Monitoring Report",
+        message: `AI Agents scanned ${parsed.branches_analyzed} branches & ${parsed.medicines_analyzed} medicines: ${alertsToUpsert.length} alerts (${alertsToUpsert.filter((a) => a.severity === "Critical").length} critical) and ${recs.length} recommendations awaiting review.`,
+        entity_type: "ai_monitoring",
+        entity_id: null,
+      })
+      .catch(() => {});
+
     return {
       success: true,
       duration_ms: totalDuration,
@@ -350,7 +361,19 @@ async function getAgentsTelemetry() {
       failed_executions: failed,
       avg_execution_duration_ms: avgDurationMs,
       recent_errors: runs.filter((e) => e.error_message).slice(0, 5),
-      latest_metrics: latest?.metrics || (latest?.metrics_json ? JSON.parse(latest.metrics_json) : {}),
+      latest_metrics:
+        latest?.metrics ||
+        (typeof latest?.metrics_json === "string"
+          ? (() => {
+              try {
+                return JSON.parse(latest.metrics_json);
+              } catch {
+                return {};
+              }
+            })()
+          : latest?.metrics_json && typeof latest.metrics_json === "object"
+            ? latest.metrics_json
+            : {}),
       recent_runs: runs.slice(0, 10),
     };
   });
