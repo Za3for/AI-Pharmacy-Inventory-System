@@ -95,7 +95,7 @@ def run_audit_pipeline(
         variance = round(curr_qty - req_qty)
 
         findings.append({
-            "finding_id": f"FND-{audit_id[-6:]}-{idx + 1:03d}",
+            "finding_id": f"FND-{audit_id[-6:]}-{len(findings) + 1:03d}",
             "medicine_id": int(alert.medicine_id),
             "medicine_name": med_names.get(str(alert.medicine_id), f"Medicine #{alert.medicine_id}"),
             "branch_id": int(b_id),
