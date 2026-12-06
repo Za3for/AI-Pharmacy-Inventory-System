@@ -10,7 +10,8 @@
     "test:postman": "node tests/postman/run-postman.js",
     "test:all": "npm test && npm run test:postman",
     "start": "node src/server.js",
-    "dev": "nodemon src/server.js"
+    "dev": "nodemon src/server.js",
+    "seed:demo": "node src/scripts/seed-demo.js"
   },
   "keywords": [],
   "author": "",
