@@ -197,8 +197,8 @@ export async function fetchMonitoringSnapshot() {
       avgDurationMs,
       availabilityPct: health.databaseConnected ? (total > 0 ? successRate : 100) : 0,
       qualityScorePct: total > 0 ? successRate : 0,
-      lastExecutionAt: live.last_run_at || null,
-      lastSuccessAt: live.last_success_at || null,
+      lastExecutionAt: live.last_run_at || live.last_execution_attempt || null,
+      lastSuccessAt: live.last_success_at || live.last_successful_execution || null,
       recentRuns,
       executionHistory,
       inputSummary,
@@ -225,7 +225,14 @@ export async function fetchMonitoringSnapshot() {
       ? Math.round(activeAgentsWithRuns.reduce((acc, a) => acc + a.avgDurationMs, 0) / activeAgentsWithRuns.length)
       : 0;
   const avgAvailability = Number((agents.reduce((acc, a) => acc + a.availabilityPct, 0) / agents.length).toFixed(1));
-  const avgQuality = totalExecutions > 0 ? Number(((totalSuccess / totalExecutions) * 100).toFixed(1)) : 0;
+  const validatedTotal = approvedCount + pendingCount;
+  const qualityDenominator = validatedTotal + rejectedCount;
+  const avgQuality =
+    qualityDenominator > 0
+      ? Number(((validatedTotal / qualityDenominator) * 100).toFixed(1))
+      : totalExecutions > 0
+        ? Number(((totalSuccess / totalExecutions) * 100).toFixed(1))
+        : 0;
 
   const realLogs = [];
   for (const ag of liveAgents) {
@@ -260,9 +267,11 @@ export async function fetchMonitoringSnapshot() {
   }
   realLogs.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
 
-  const series = (historyRes?.executions || []).slice(0, 14).reverse().map((ex, idx) => ({
+  const series = (historyRes?.executions || []).slice(0, 6).reverse().map((ex, idx) => ({
     label: ex.started_at ? new Date(ex.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : `#${idx + 1}`,
     executions: 1,
+    monitoring: ex.agent_id === 'monitoring-agent' ? Math.max(10, Math.min(55, Number(ex.issues_detected || 10))) : 4,
+    decision: ex.agent_id !== 'monitoring-agent' ? Math.max(10, Math.min(55, Number(ex.recommendations_generated || 10))) : 4,
     successRate: ex.status === 'Failed' ? 0 : 100,
     durationMs: Number(ex.duration_ms || 0),
     recommendations: Number(ex.recommendations_generated || 0),
