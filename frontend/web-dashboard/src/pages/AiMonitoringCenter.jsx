@@ -1441,15 +1441,23 @@ export default function AiMonitoringCenter() {
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedAgent.executionHistory.map((run) => (
-                    <tr key={run.id}>
-                      <td style={{ fontFamily: 'monospace', fontSize: '12px' }}>{run.id}</td>
-                      <td style={{ fontSize: '11.5px', color: '#94a3b8' }}>{formatTime(run.timestamp)}</td>
-                      <td style={{ fontWeight: 700, color: run.status === 'Success' ? '#34d399' : '#fda4af' }}>{run.status}</td>
-                      <td>{run.durationMs} ms</td>
-                      <td style={{ fontSize: '12px' }}>{run.summary}</td>
+                  {(selectedAgent.executionHistory || []).length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', color: '#94a3b8', padding: '16px' }}>
+                        No execution runs recorded yet.
+                      </td>
                     </tr>
-                  ))}
+                  ) : (
+                    (selectedAgent.executionHistory || []).map((run) => (
+                      <tr key={run.id}>
+                        <td style={{ fontFamily: 'monospace', fontSize: '12px' }}>{run.id}</td>
+                        <td style={{ fontSize: '11.5px', color: '#94a3b8' }}>{formatTime(run.timestamp)}</td>
+                        <td style={{ fontWeight: 700, color: run.status === 'Success' ? '#34d399' : '#fda4af' }}>{run.status}</td>
+                        <td>{run.durationMs} ms</td>
+                        <td style={{ fontSize: '12px' }}>{run.summary}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>

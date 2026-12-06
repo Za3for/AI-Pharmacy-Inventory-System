@@ -163,6 +163,28 @@ export async function fetchMonitoringSnapshot() {
     }
 
     const latestMetrics = live.latest_metrics || {};
+    const recentRuns = Array.isArray(live.recent_runs) ? live.recent_runs : [];
+    const executionHistory = recentRuns.map((run) => ({
+      id: run.execution_id || `RUN-${run.started_at}`,
+      timestamp: run.completed_at || run.started_at,
+      status: run.status === 'Failed' ? 'Failed' : 'Success',
+      durationMs: Number(run.duration_ms ?? 0),
+      summary:
+        run.error_message ||
+        `Scanned ${run.items_scanned ?? 0} items, ${run.issues_detected ?? 0} issues, ${run.recommendations_generated ?? 0} recs`,
+    }));
+
+    const inputSummary =
+      def.id === 'monitoring-agent'
+        ? `Read-only inventory, batches, and branch thresholds (${latestMetrics.branches_scanned ?? branches.length} branches).`
+        : def.id === 'decision-agent'
+          ? `Demand history & monitoring alerts (${alerts.length} alerts).`
+          : `Decision Agent proposals (${recs.length} recommendations).`;
+
+    const outputSummary =
+      total > 0
+        ? `${success} successful / ${failed} failed runs (${latestMetrics.shortages ?? 0} shortages, ${latestMetrics.surplus ?? 0} surplus).`
+        : 'No executions recorded yet.';
 
     return {
       ...def,
@@ -177,7 +199,10 @@ export async function fetchMonitoringSnapshot() {
       qualityScorePct: total > 0 ? successRate : 0,
       lastExecutionAt: live.last_run_at || null,
       lastSuccessAt: live.last_success_at || null,
-      recentRuns: Array.isArray(live.recent_runs) ? live.recent_runs : [],
+      recentRuns,
+      executionHistory,
+      inputSummary,
+      outputSummary,
       latestMetrics,
       summaryCounts: latestMetrics,
     };
