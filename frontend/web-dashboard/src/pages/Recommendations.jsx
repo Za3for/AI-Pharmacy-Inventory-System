@@ -241,6 +241,8 @@ export default function Recommendations() {
   const [notifications, setNotifications] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [filter, setFilter] = useState('all');
+  const [recPage, setRecPage] = useState(1);
+  const REC_PAGE_SIZE = 10;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -346,6 +348,13 @@ export default function Recommendations() {
   };
 
   const filtered = filter === 'all' ? items : items.filter((r) => r.status === filter);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / REC_PAGE_SIZE));
+  const safePage = Math.min(recPage, totalPages);
+  const pagedItems = filtered.slice((safePage - 1) * REC_PAGE_SIZE, safePage * REC_PAGE_SIZE);
+
+  useEffect(() => {
+    setRecPage(1);
+  }, [filter]);
 
   return (
     <div>
@@ -566,7 +575,7 @@ export default function Recommendations() {
 
       <AsyncState loading={loading} error={error} empty={!loading && filtered.length === 0} emptyMessage={tr('No recommendations found.', 'لا توجد توصيات حالياً.')}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {filtered.map((rec) => {
+          {pagedItems.map((rec) => {
             const hasDemand = rec.avgDailyDemand > 0;
 
             return (
@@ -669,6 +678,21 @@ export default function Recommendations() {
             );
           })}
         </div>
+        {filtered.length > REC_PAGE_SIZE && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '8px' }}>
+            <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+              {tr(`Page ${safePage} of ${totalPages} (${filtered.length} recommendations)`, `صفحة ${safePage} من ${totalPages} (${filtered.length} توصية)`)}
+            </span>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <Button variant="secondary" disabled={safePage <= 1} onClick={() => setRecPage((p) => Math.max(1, p - 1))}>
+                {tr('Previous', 'السابق')}
+              </Button>
+              <Button variant="secondary" disabled={safePage >= totalPages} onClick={() => setRecPage((p) => Math.min(totalPages, p + 1))}>
+                {tr('Next', 'التالي')}
+              </Button>
+            </div>
+          </div>
+        )}
       </AsyncState>
     </div>
   );

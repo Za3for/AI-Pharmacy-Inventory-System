@@ -27,6 +27,8 @@ export const getDashboardSummary = async () => {
       lowStockAlerts: normalizeArray(lowStock).length,
       expiringSoon: Number(stats?.expiring_soon_batches_count ?? normalizeArray(expiring).length),
       pendingRecommendations: normalizeArray(pendingRecs).length,
+      pendingTransfers: Number(stats?.pending_transfers || 0),
+      pendingPurchases: Number(stats?.pending_purchases || 0),
       pendingOperations: Number(stats?.pending_transfers || 0) + Number(stats?.pending_purchases || 0),
     },
   };
@@ -84,22 +86,56 @@ export const getMedicines = async (params = {}) => {
     return apiRequest(`/medicines${query ? `?${query}` : ''}`);
   }
 
-  const [rawMeds, rawCats] = await Promise.all([
+  const userRole = getUser()?.role || '';
+  const canReadSalesPrice = ['admin', 'central_management', 'system_admin', 'manager', 'branch_manager', 'pharmacist'].includes(userRole);
+
+  const [rawMeds, rawCats, rawInv, rawSales] = await Promise.all([
     apiRequest('/products/medicines'),
     apiRequest('/products/categories').catch(() => []),
+    apiRequest('/inventory').catch(() => []),
+    canReadSalesPrice ? apiRequest('/sales?type=sale&limit=200').catch(() => []) : Promise.resolve([]),
   ]);
 
+  const stockMap = new Map();
+  for (const inv of normalizeArray(rawInv)) {
+    const medId = inv.medicine_id;
+    if (!medId) continue;
+    const entry = stockMap.get(medId) || { totalStock: 0, branches: new Set(), unitPrice: 0 };
+    entry.totalStock += Number(inv.available_quantity ?? inv.quantity ?? 0);
+    if (inv.branch_id) entry.branches.add(inv.branch_id);
+    const invPrice = Number(inv.selling_price || inv.unit_price || 0);
+    if (invPrice > 0 && entry.unitPrice === 0) entry.unitPrice = invPrice;
+    stockMap.set(medId, entry);
+  }
+
+  for (const s of normalizeArray(rawSales)) {
+    const medId = s.medicine_id;
+    if (!medId) continue;
+    const price = Number(s.selling_price || 0);
+    if (price > 0) {
+      const entry = stockMap.get(medId) || { totalStock: 0, branches: new Set(), unitPrice: 0 };
+      if (entry.unitPrice === 0) entry.unitPrice = price;
+      stockMap.set(medId, entry);
+    }
+  }
+
   const categories = normalizeArray(rawCats).map((c) => c.category_name || c.name).filter(Boolean);
-  let items = normalizeArray(rawMeds).map((m) => ({
-    id: m.medicine_id,
-    name: m.medicine_name,
-    genericName: m.generic_name || '—',
-    category: m.category_name || 'General',
-    categoryId: m.category_id,
-    unit: m.unit || 'Box',
-    minThreshold: Number(m.minimum_stock || 0),
-    unitPrice: Number(m.unit_price || m.selling_price || 0),
-  }));
+  let items = normalizeArray(rawMeds).map((m) => {
+    const stockInfo = stockMap.get(m.medicine_id);
+    const medPrice = Number(m.unit_price || m.selling_price || 0);
+    return {
+      id: m.medicine_id,
+      name: m.medicine_name,
+      genericName: m.generic_name || '—',
+      category: m.category_name || 'General',
+      categoryId: m.category_id,
+      unit: m.unit || 'Box',
+      minThreshold: Number(m.minimum_stock || 0),
+      unitPrice: medPrice > 0 ? medPrice : (stockInfo?.unitPrice || 0),
+      totalStock: stockInfo?.totalStock ?? 0,
+      branchCount: stockInfo?.branches?.size ?? 0,
+    };
+  });
 
   if (params.search) {
     const q = params.search.toLowerCase();
@@ -155,7 +191,7 @@ export const getAlerts = async () => {
     medicineId: item.medicine_id,
     medicineName: item.medicine_name,
     batchNumber: item.batch_number || 'ALL',
-    quantity: Number(item.available_quantity ?? item.total_quantity ?? item.quantity ?? 0),
+    quantity: Number(item.usable_available_quantity ?? item.available_quantity ?? item.total_quantity ?? item.quantity ?? 0),
     minThreshold: Number(item.minimum_stock ?? 0),
     avgDailyDemand: Number(item.avg_daily_demand || 0),
   }));
@@ -232,10 +268,10 @@ export const createTransfer = (payload) => {
   return apiRequest('/transfers', {
     method: 'POST',
     body: JSON.stringify({
-      sourceBranchId: Number(payload.fromBranchId),
-      destinationBranchId: Number(payload.toBranchId),
+      source_branch_id: Number(payload.fromBranchId),
+      destination_branch_id: Number(payload.toBranchId),
       notes: payload.notes || '',
-      items: [{ medicineId: Number(payload.medicineId), quantity: Number(payload.quantity) }],
+      items: [{ batch_id: Number(payload.batchId), quantity: Number(payload.quantity) }],
     }),
   });
 };
@@ -285,10 +321,10 @@ export const createPurchase = async (payload) => {
   return apiRequest('/purchases', {
     method: 'POST',
     body: JSON.stringify({
-      branchId: Number(payload.branchId),
-      supplierId: matchedSup?.supplier_id || 1,
+      branch_id: Number(payload.branchId),
+      supplier_id: matchedSup?.supplier_id || 1,
       notes: payload.notes || '',
-      items: [{ medicineId: Number(payload.medicineId), quantity: Number(payload.quantity), unitPrice: 50 }],
+      items: [{ medicine_id: Number(payload.medicineId), quantity: Number(payload.quantity), unit_cost: 50 }],
     }),
   });
 };
@@ -356,10 +392,13 @@ export const decideRecommendation = (id, action, actor) => {
 export const getReportsOverview = async () => {
   if (USE_MOCK) return apiRequest('/reports/overview');
 
+  const role = getUser()?.role || '';
+  const canViewSales = ['admin', 'manager', 'pharmacist', 'central_management', 'system_admin', 'branch_manager'].includes(role);
+
   const [inv, salesRows, rawSales, auditRows] = await Promise.all([
     getInventory().catch(() => ({ items: [] })),
-    apiRequest('/reports/sales-summary').catch(() => []),
-    apiRequest('/sales?type=sale&limit=100').catch(() => []),
+    canViewSales ? apiRequest('/reports/sales-summary').catch(() => []) : Promise.resolve([]),
+    canViewSales ? apiRequest('/sales?type=sale&limit=100').catch(() => []) : Promise.resolve([]),
     canManageAdmin(getUser())
       ? apiRequest('/reports/audit-logs?limit=15').catch(() => [])
       : Promise.resolve([]),
@@ -554,10 +593,11 @@ export const getSalesAnalytics = async () => {
     };
   }
 
+  const canViewBranches = ['admin', 'super_admin', 'manager', 'branch_manager'].includes(getUser()?.role);
   const [rawSales, summaryRows, rawBranches] = await Promise.all([
     apiRequest('/sales?type=sale&limit=500'),
     apiRequest('/reports/sales-summary?days=365'),
-    apiRequest('/branches').catch(() => []),
+    canViewBranches ? apiRequest('/branches').catch(() => []) : Promise.resolve([]),
   ]);
 
   const sales = normalizeArray(rawSales).map((s) => ({
@@ -717,6 +757,15 @@ export const getSalesAnalytics = async () => {
   const mStart = new Date(now.getTime() - 30 * 86400000);
   const yStart = new Date(now.getTime() - 365 * 86400000);
   for (const s of sales) {
+    if (!branchYearMap.has(s.branchId) && s.branchId) {
+      branchYearMap.set(s.branchId, {
+        branchId: s.branchId,
+        name: s.branchName || `Branch #${s.branchId}`,
+        weekly: 0,
+        monthly: 0,
+        yearly: 0,
+      });
+    }
     const entry = branchYearMap.get(s.branchId);
     if (!entry) continue;
     if (s.createdAt >= wStart) entry.weekly += s.totalPrice;
@@ -763,3 +812,71 @@ export const getSalesAnalytics = async () => {
 
 export const markNotificationRead = (id) =>
   apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+
+export const markAllNotificationsRead = () =>
+  apiRequest('/notifications/read-all', { method: 'PATCH' });
+
+export const getSalesHistory = async (limit = 100, type = 'sale') => {
+  const data = await apiRequest(`/sales?type=${type}&limit=${limit}`);
+  return {
+    items: normalizeArray(data).map((s) => ({
+      id: s.movement_id,
+      saleId: s.reference_id || s.movement_id,
+      medicineId: s.medicine_id,
+      medicineName: s.medicine_name,
+      branchId: s.branch_id,
+      branchName: s.branch_name,
+      batchId: s.batch_id,
+      batchNumber: s.batch_number,
+      quantity: Number(s.quantity || 0),
+      unitPrice: Number(s.selling_price || 0),
+      totalPrice: Number(s.line_total ?? Number(s.quantity || 0) * Number(s.selling_price || 0)),
+      soldBy: s.performed_by_name || 'Staff',
+      notes: s.notes || '',
+      createdAt: s.created_at,
+    })),
+  };
+};
+
+export const getReturnsHistory = (limit = 100) => getSalesHistory(limit, 'return');
+
+export const createSale = (payload) =>
+  apiRequest('/sales', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const returnSale = (payload) =>
+  apiRequest('/sales/return', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const receivePurchase = async (purchaseId, items) => {
+  let payloadItems = items;
+  if (!payloadItems) {
+    const po = await apiRequest(`/purchases/${purchaseId}`);
+    const dbItems = po?.items || po?.data?.items || [];
+    payloadItems = dbItems.map((it) => ({
+      purchase_item_id: it.purchase_item_id,
+      received_quantity: Math.max(1, Number(it.quantity ?? it.quantity_ordered ?? 20) - Number(it.received_quantity ?? it.quantity_received ?? 0)),
+      batch_number: `PO${purchaseId}-M${it.medicine_id}-${Date.now().toString().slice(-4)}`,
+      expiry_date: '2028-12-31',
+      selling_price: Number(it.unit_cost || 50) * 1.2,
+    }));
+  }
+  return apiRequest(`/purchases/${purchaseId}/receive`, {
+    method: 'PATCH',
+    body: JSON.stringify({ items: payloadItems }),
+  });
+};
+
+export const dispatchTransfer = (transferId) =>
+  apiRequest(`/transfers/${transferId}/dispatch`, {
+    method: 'PATCH',
+  });
+
+export const completeTransfer = (transferId) =>
+  apiRequest(`/transfers/${transferId}/complete`, {
+    method: 'PATCH',
+  });

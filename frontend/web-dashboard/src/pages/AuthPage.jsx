@@ -108,44 +108,52 @@ export default function AuthPage() {
       <div
         style={{
           width: '100%',
-          maxWidth: showForm ? '880px' : '440px',
+          maxWidth: showForm ? '860px' : '430px',
           background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.86) 0%, rgba(10, 16, 30, 0.94) 100%)',
           backdropFilter: 'blur(22px)',
           WebkitBackdropFilter: 'blur(22px)',
           borderRadius: '22px',
           border: '1px solid rgba(148, 163, 184, 0.16)',
           boxShadow: '0 28px 70px rgba(2, 6, 23, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
-          padding: showForm ? '42px 44px' : '40px 32px',
-          display: 'flex',
-          flexWrap: 'wrap',
+          padding: showForm ? '40px 44px' : '38px 32px',
+          display: 'grid',
+          gridTemplateColumns: showForm ? 'minmax(240px, 0.92fr) minmax(280px, 1.08fr)' : '1fr 0fr',
           alignItems: 'center',
-          justifyContent: 'center',
           gap: showForm ? '36px' : '0px',
           transition:
-            'max-width 0.95s cubic-bezier(0.16, 1, 0.3, 1), padding 0.95s cubic-bezier(0.16, 1, 0.3, 1), gap 0.95s cubic-bezier(0.16, 1, 0.3, 1)',
+            'max-width 0.75s cubic-bezier(0.22, 1, 0.36, 1), padding 0.75s cubic-bezier(0.22, 1, 0.36, 1), grid-template-columns 0.75s cubic-bezier(0.22, 1, 0.36, 1), gap 0.75s cubic-bezier(0.22, 1, 0.36, 1)',
           overflow: 'hidden',
+          willChange: 'max-width, grid-template-columns',
         }}
       >
         {/* Left / Center Brand + Animated Intro Column */}
         <div
           style={{
-            flex: '1 1 280px',
+            minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             textAlign: 'center',
-            transition: 'transform 0.95s cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
-          <HygeiaIntro
-            width={showForm ? '225px' : '300px'}
-            height={showForm ? '190px' : '240px'}
-            onEnded={() => setIntroDone(true)}
-          />
+          <div
+            style={{
+              transform: showForm ? 'scale(0.88)' : 'scale(1)',
+              transformOrigin: 'center center',
+              transition: 'transform 0.75s cubic-bezier(0.22, 1, 0.36, 1)',
+              willChange: 'transform',
+            }}
+          >
+            <HygeiaIntro
+              width="270px"
+              height="215px"
+              onEnded={() => setIntroDone(true)}
+            />
+          </div>
 
           <h1
             style={{
-              margin: '10px 0 4px',
+              margin: '6px 0 4px',
               fontSize: '27px',
               fontWeight: 800,
               color: '#f8fafc',
@@ -158,12 +166,22 @@ export default function AuthPage() {
             {t('brandSubtitle')}
           </p>
 
-          {!introDone && (
+          <div
+            style={{
+              maxHeight: introDone ? '0px' : '64px',
+              opacity: introDone ? 0 : 1,
+              overflow: 'hidden',
+              transform: introDone ? 'translateY(-6px) scale(0.96)' : 'translateY(0) scale(1)',
+              transition:
+                'max-height 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1)',
+              pointerEvents: introDone ? 'none' : 'auto',
+            }}
+          >
             <button
               type="button"
               onClick={() => setIntroDone(true)}
               style={{
-                marginTop: '20px',
+                marginTop: '18px',
                 padding: '9px 22px',
                 borderRadius: '999px',
                 border: 'none',
@@ -177,22 +195,21 @@ export default function AuthPage() {
             >
               {t('skipIntro')}
             </button>
-          )}
+          </div>
         </div>
 
         {/* Right Column: First-Time Admin Setup or Sign In (Smoothly expands inside the same card) */}
         <div
           aria-hidden={!showForm}
           style={{
-            flex: showForm ? '1 1 310px' : '0 0 0px',
-            maxWidth: showForm ? '420px' : '0px',
-            maxHeight: showForm ? '800px' : '0px',
+            minWidth: 0,
             opacity: showForm ? 1 : 0,
-            transform: showForm ? 'translateX(0)' : 'translateX(24px)',
+            transform: showForm ? 'translateX(0)' : 'translateX(18px)',
             overflow: 'hidden',
             pointerEvents: showForm ? 'auto' : 'none',
             transition:
-              'flex-basis 0.95s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.95s cubic-bezier(0.16, 1, 0.3, 1), max-height 0.95s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.7s ease 0.18s, transform 0.95s cubic-bezier(0.16, 1, 0.3, 1)',
+              'opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.16s, transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.12s',
+            willChange: 'opacity, transform',
           }}
         >
           <form

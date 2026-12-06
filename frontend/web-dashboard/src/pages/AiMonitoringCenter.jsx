@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
@@ -138,7 +139,19 @@ export default function AiMonitoringCenter() {
   const [historyRange, setHistoryRange] = useState('7d');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState('overview'); // overview | alerts | audit | analytics | settings
+  const [searchParams] = useSearchParams();
+  const initialTabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(
+    ['overview', 'alerts', 'audit', 'simulation', 'analytics', 'settings'].includes(initialTabParam)
+      ? initialTabParam
+      : 'overview',
+  );
+
+  useEffect(() => {
+    if (['overview', 'alerts', 'audit', 'simulation', 'analytics', 'settings'].includes(initialTabParam)) {
+      setActiveTab(initialTabParam);
+    }
+  }, [initialTabParam]);
   const [alertSeverityFilter, setAlertSeverityFilter] = useState('');
   const [auditInitialSection, setAuditInitialSection] = useState('summary');
   const [navNonce, setNavNonce] = useState(0);

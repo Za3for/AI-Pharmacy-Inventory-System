@@ -1,22 +1,38 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Activity,
   AlertTriangle,
   ArrowLeftRight,
   BarChart3,
   Bot,
+  Building2,
   Calendar,
+  ClipboardCheck,
   Package,
   Pill,
+  RefreshCw,
   ShoppingCart,
   Sparkles,
   TrendingUp,
+  Truck,
   Users,
 } from 'lucide-react';
-import { getDashboardSummary, getReportsOverview, getTodaySales } from '../services/pharmacyApi';
-import { canManageAdmin, getUser } from '../services/authStore';
+import {
+  getBranches,
+  getDashboardSummary,
+  getPurchases,
+  getRecommendations,
+  getReportsOverview,
+  getTodaySales,
+  getTransfers,
+  getUsers,
+} from '../services/pharmacyApi';
+import { getAiAlerts } from '../services/agentMonitoringApi';
+import { canManageAdmin, getUser, ROLE_LABELS } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
-import { AsyncState, Card, StatCard } from '../components/ui';
+import AdminActionCenter from '../components/AdminActionCenter';
+import { AsyncState, Button, Card, StatCard, StatusBadge } from '../components/ui';
 import GlassFolder from '../components/ui/GlassFolder';
 import { DonutChart, SalesChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
@@ -26,34 +42,84 @@ export default function Dashboard() {
   const [summary, setSummary] = useState(null);
   const [reports, setReports] = useState(null);
   const [todaySales, setTodaySales] = useState([]);
+  const [transfers, setTransfers] = useState([]);
+  const [purchases, setPurchases] = useState([]);
+  const [recs, setRecs] = useState([]);
+  const [adminMeta, setAdminMeta] = useState({ branchesCount: 0, usersCount: 0, criticalAlertsCount: 0 });
+  const [lastUpdated, setLastUpdated] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const user = getUser();
+  const role = user?.role || '';
   const isAdmin = canManageAdmin(user);
-  const canViewSales = ['admin', 'manager', 'pharmacist'].includes(user?.role);
+  const isManager = role === 'manager' || role === 'branch_manager';
+  const isPharmacist = role === 'pharmacist';
+  const isInventoryStaff = !isAdmin && !isManager && !isPharmacist;
+  const canViewSales = isAdmin || isManager || isPharmacist;
+  const canViewOps = isAdmin || isManager || isInventoryStaff;
 
-  useEffect(() => {
-    Promise.all([
+  const loadAll = () => {
+    setError('');
+    setLoading(true);
+    return Promise.all([
       getDashboardSummary(),
       getReportsOverview(),
-      canViewSales ? getTodaySales() : Promise.resolve({ items: [] }),
+      canViewSales ? getTodaySales().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      canViewOps ? getTransfers().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      canViewOps ? getPurchases().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      getRecommendations().catch(() => ({ items: [] })),
+      isAdmin ? getBranches().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      isAdmin ? getUsers().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      isAdmin ? getAiAlerts({ severity: 'Critical', status: 'Open' }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
     ])
-      .then(([sum, rep, salesRes]) => {
+      .then(([sum, rep, salesRes, trRes, puRes, recRes, brRes, usRes, critRes]) => {
         setSummary(sum);
         setReports(rep);
         setTodaySales(salesRes.items || []);
+        setTransfers(trRes.items || []);
+        setPurchases(puRes.items || []);
+        setRecs(recRes.items || []);
+        if (isAdmin) {
+          setAdminMeta({
+            branchesCount: (brRes.items || []).length,
+            usersCount: (usRes.items || []).length,
+            criticalAlertsCount: (critRes.items || []).length,
+          });
+        }
+        setLastUpdated(new Date());
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [canViewSales]);
+  };
 
-  const kpis = summary?.kpis;
+  useEffect(() => {
+    loadAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
+
+  const kpis = summary?.kpis || {};
   const totalBranchUnits = (reports?.branchStock || []).reduce((s, b) => s + b.units, 0);
   const donutSegments = (reports?.branchStock || []).map((b) => ({
     label: b.branchName.split(' ')[0],
     value: b.units,
   }));
+
+  const pendingTransfers = transfers.filter((t) => t.status === 'pending');
+  const incomingShipments = transfers.filter(
+    (t) => ['approved', 'in_transit'].includes(t.status) && (!user?.branchId || Number(t.toBranchId) === Number(user.branchId)),
+  );
+  const pendingPurchases = purchases.filter((p) => p.status === 'pending');
+  const receivingTasks = purchases.filter((p) => ['approved', 'ordered', 'partially_received'].includes(p.status));
+  const pendingRecs = recs.filter((r) => r.status === 'pending');
+
+  const roleSubtitle = isAdmin
+    ? tr('Central Network Command — All Branches Live Overview', 'لوحة القيادة المركزية — متابعة شاملة لجميع الفروع')
+    : isManager
+      ? tr(`Branch Manager Console — ${user?.branchName || 'Assigned Branch'}`, `لوحة مدير الفرع — ${user?.branchName || 'الفرع'}`)
+      : isPharmacist
+        ? tr(`Pharmacist Desk — ${user?.branchName || 'Assigned Branch'}`, `مكتب الصيدلي — ${user?.branchName || 'الفرع'}`)
+        : tr(`Warehouse & Stock Desk — ${user?.branchName || 'Assigned Branch'}`, `مكتب المخزن والتشغيل — ${user?.branchName || 'الفرع'}`);
 
   return (
     <div>
@@ -62,7 +128,7 @@ export default function Dashboard() {
         style={{
           position: 'relative',
           borderRadius: '22px',
-          padding: '24px 28px',
+          padding: '22px 26px',
           marginBottom: '18px',
           background:
             'radial-gradient(circle at 82% 30%, rgba(56, 189, 248, 0.22) 0%, rgba(139, 92, 246, 0.14) 38%, rgba(18, 27, 54, 0.88) 100%)',
@@ -73,208 +139,321 @@ export default function Dashboard() {
           justifyContent: 'space-between',
           flexWrap: 'wrap',
           gap: '16px',
-          overflow: 'hidden',
         }}
       >
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <h1 style={{ margin: 0, fontSize: '26px', fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.4px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <h1 style={{ margin: 0, fontSize: '25px', fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.4px' }}>
               {tr(`Welcome back, ${user?.name || 'User'}!`, `مرحباً بعودتك، ${user?.name || 'المستخدم'}!`)}
             </h1>
-            <Sparkles size={20} color="#fbbf24" />
+            <Sparkles size={19} color="#fbbf24" />
+            <span style={{ fontSize: '11.5px', fontWeight: 700, padding: '3px 10px', borderRadius: '999px', background: 'rgba(56,189,248,0.16)', border: '1px solid rgba(56,189,248,0.35)', color: '#7dd3fc' }}>
+              {ROLE_LABELS[role] || role}
+            </span>
           </div>
           <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
-            {tr("Here's what's happening at your pharmacy today.", 'إليك ملخص أداء صيدلياتك اليوم.')}
+            {roleSubtitle}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-          {/* Decorative Pharmacy Pill Bottle SVG */}
-          <svg viewBox="0 0 110 70" width="98" height="62" aria-hidden="true" style={{ opacity: 0.9 }}>
-            <defs>
-              <linearGradient id="bottleGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#a5b4fc" />
-                <stop offset="100%" stopColor="#6366f1" />
-              </linearGradient>
-              <linearGradient id="pillCyan" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#67e8f9" />
-                <stop offset="100%" stopColor="#3b82f6" />
-              </linearGradient>
-            </defs>
-            <g transform="rotate(-10 55 35)">
-              <rect x="42" y="6" width="26" height="9" rx="3" fill="#475569" />
-              <rect x="37" y="14" width="36" height="44" rx="9" fill="url(#bottleGrad)" />
-              <rect x="48" y="29" width="14" height="4" rx="2" fill="#e0e7ff" />
-              <rect x="53" y="24" width="4" height="14" rx="2" fill="#e0e7ff" />
-            </g>
-            <rect x="14" y="46" width="20" height="10" rx="5" transform="rotate(-24 24 51)" fill="#c084fc" />
-            <rect x="78" y="42" width="22" height="10" rx="5" transform="rotate(28 89 47)" fill="url(#pillCyan)" />
-          </svg>
-
-          {isAdmin && (
-            <Link
-              to="/operations"
-              className="btn-pill btn-pill-dark"
-              style={{
-                background: 'linear-gradient(135deg, #67e8f9, #38bdf8)',
-                color: '#06182c',
-                boxShadow: '0 8px 22px rgba(56, 189, 248, 0.35)',
-                fontWeight: 700,
-              }}
-            >
-              <ArrowLeftRight size={15} /> {tr('New Transfer', 'تحويل جديد')}
-            </Link>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          {lastUpdated && (
+            <span className="topbar-pill">
+              <Calendar size={14} color="#38bdf8" />
+              <span>{tr('Updated:', 'آخر تحديث:')} {lastUpdated.toLocaleTimeString()}</span>
+            </span>
           )}
+          <Button variant="secondary" onClick={loadAll} disabled={loading}>
+            <RefreshCw size={14} /> {tr('Refresh', 'تحديث')}
+          </Button>
         </div>
       </div>
 
       <AsyncState loading={loading} error={error}>
-        {kpis && (
-          <div className="kpi-grid">
-            <StatCard
-              title={tr("Today's Sales", 'مبيعات اليوم')}
-              value={`EGP ${kpis.todaySalesEgp.toLocaleString()}`}
-              subtitle={tr(`↑ ${kpis.todayUnitsSold ?? 0} units today`, `↑ ${kpis.todayUnitsSold ?? 0} وحدة اليوم`)}
-              tone="rgba(16, 185, 129, 0.16)"
-              accent="#34d399"
-              icon={<TrendingUp size={17} />}
-              to={isAdmin ? '/reports' : undefined}
-            />
-            <StatCard
-              title={tr('Available Stock', 'المخزون المتاح')}
-              value={tr(`${kpis.totalUnits} Units`, `${kpis.totalUnits} وحدة`)}
-              subtitle={tr(`↑ ${kpis.totalMedicines} Medicines`, `↑ ${kpis.totalMedicines} دواء`)}
-              tone="rgba(56, 189, 248, 0.16)"
-              accent="#38bdf8"
-              icon={<Pill size={17} />}
-              to={isAdmin ? '/inventory' : undefined}
-            />
-            <StatCard
-              title={tr('Low Stock & Expiry', 'النواقص والصلاحية')}
-              value={kpis.lowStockAlerts + kpis.expiringSoon}
-              subtitle={tr(`${kpis.lowStockAlerts} low • ${kpis.expiringSoon} expiring`, `${kpis.lowStockAlerts} نقص • ${kpis.expiringSoon} قرب انتهاء`)}
-              tone="rgba(251, 146, 60, 0.16)"
-              accent="#fb923c"
-              icon={<AlertTriangle size={17} />}
-              to={isAdmin ? '/alerts' : undefined}
-            />
-            <StatCard
-              title={tr('Pending Suggestions', 'التوصيات المعلقة')}
-              value={kpis.pendingRecommendations}
-              subtitle={tr('↑ Review Soon', '↑ بانتظار المراجعة')}
-              tone="rgba(139, 92, 246, 0.18)"
-              accent="#a78bfa"
-              icon={<Bot size={17} />}
-              to={isAdmin ? '/recommendations' : undefined}
-            />
-          </div>
-        )}
-
-        <div className="dashboard-charts-grid">
-          <Card style={{ display: 'flex', flexDirection: 'column' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <BarChart3 size={17} color="#38bdf8" /> {tr('Stock Distribution', 'توزيع المخزون')}
-              </h3>
-              {isAdmin && (
-                <Link to="/branches" className="topbar-pill" style={{ textDecoration: 'none', padding: '5px 12px' }}>
-                  {tr('Branches', 'الفروع')}
-                </Link>
-              )}
-            </div>
-            <DonutChart
-              segments={donutSegments}
-              centerLabel={tr('Total', 'الإجمالي')}
-              centerValue={totalBranchUnits.toLocaleString()}
-            />
-          </Card>
-
-          <Card>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Calendar size={17} color="#a78bfa" /> {tr('Monthly Sales Overview', 'ملخص المبيعات الشهري')}
-              </h3>
-              <Link to="/reports" className="topbar-pill" style={{ textDecoration: 'none', padding: '5px 12px' }}>
-                {tr('Full Report →', 'التقرير الكامل ←')}
-              </Link>
-            </div>
-            <SalesChart items={reports?.salesByDay || []} emptyMessage={tr('No sales recorded yet.', 'لا توجد مبيعات مسجلة بعد.')} />
-          </Card>
-        </div>
-
-        {/* Bottom Row: Today's Sales Details + Quick Actions */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: isAdmin ? 'minmax(320px, 1.8fr) minmax(250px, 1fr)' : '1fr',
-            alignItems: 'start',
-            gap: '16px',
-            marginTop: '16px',
-          }}
-        >
-          {canViewSales && (
-            <Card>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <ShoppingCart size={17} color="#38bdf8" /> {tr("Today's Sales Details", 'تفاصيل مبيعات اليوم')}
-                </h3>
-                <Link to="/reports" className="topbar-pill" style={{ textDecoration: 'none', padding: '5px 12px' }}>
-                  {tr('View All →', 'عرض الكل ←')}
-                </Link>
-              </div>
-
-              {todaySales.length === 0 ? (
-                <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '13.5px' }}>
-                  {tr('No sales recorded today yet.', 'لا توجد مبيعات مسجلة اليوم بعد.')}
-                </p>
-              ) : (
-                <div className="table-scroll">
-                  <table className="clean-table">
-                    <thead>
-                      <tr>
-                        <th>{tr('Medicine', 'الدواء')}</th>
-                        <th>{tr('Branch', 'الفرع')}</th>
-                        <th>{tr('Batch', 'التشغيلة')}</th>
-                        <th>{tr('Qty', 'الكمية')}</th>
-                        <th>{tr('Unit Price', 'سعر الوحدة')}</th>
-                        <th>{tr('Total Price', 'الإجمالي')}</th>
-                        <th>{tr('Sold By', 'البائع')}</th>
-                        <th>{tr('Time', 'الوقت')}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {todaySales.map((sale) => (
-                        <tr key={sale.id}>
-                          <td style={{ fontWeight: 600 }}>{sale.medicineName}</td>
-                          <td>{sale.branchName}</td>
-                          <td>{sale.batchNumber}</td>
-                          <td style={{ fontWeight: 600 }}>{sale.quantity} {sale.unit}</td>
-                          <td>EGP {sale.unitPrice.toLocaleString()}</td>
-                          <td style={{ color: '#34d399', fontWeight: 700 }}>EGP {sale.totalPrice.toLocaleString()}</td>
-                          <td>{sale.soldBy}</td>
-                          <td style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>{formatDateTime(sale.createdAt)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+        {summary && (
+          <>
+            {/* ================= A. ADMIN DASHBOARD ================= */}
+            {isAdmin && (
+              <>
+                <div className="kpi-grid" style={{ marginBottom: '18px' }}>
+                  <StatCard title={tr('Total Branches', 'إجمالي الفروع')} value={adminMeta.branchesCount} subtitle={tr('Active chain', 'سلسلة الفروع')} accent="#34d399" icon={<Building2 size={18} />} />
+                  <StatCard title={tr('Total Users', 'إجمالي المستخدمين')} value={adminMeta.usersCount} subtitle={tr('All roles', 'كل الأدوار')} accent="#a78bfa" icon={<Users size={18} />} />
+                  <StatCard title={tr('Total Inventory', 'إجمالي المخزون')} value={`${(kpis.totalUnits || 0).toLocaleString()} ${tr('Units', 'وحدة')}`} subtitle={`${kpis.totalMedicines || 0} ${tr('Medicines', 'دواء')}`} accent="#10b981" icon={<Package size={18} />} />
+                  <StatCard title={tr('Today Sales', 'مبيعات اليوم')} value={`EGP ${(kpis.todaySalesEgp || 0).toLocaleString()}`} subtitle={`${kpis.todayUnitsSold || 0} ${tr('units today', 'وحدة اليوم')}`} accent="#38bdf8" icon={<ShoppingCart size={18} />} />
+                  <StatCard title={tr('Critical Alerts', 'تنبيهات حرجة')} value={adminMeta.criticalAlertsCount || kpis.lowStockAlerts || 0} subtitle={`${kpis.expiringSoon || 0} ${tr('expiring', 'قريب الانتهاء')}`} accent="#fb7185" icon={<AlertTriangle size={18} />} />
+                  <StatCard title={tr('Pending Approvals', 'موافقات معلقة')} value={(kpis.pendingRecommendations || 0) + (kpis.pendingOperations || 0)} subtitle={tr('Recs + Transfers + POs', 'توصيات وتحويلات وشراء')} accent="#fbbf24" icon={<Bot size={18} />} />
                 </div>
-              )}
-            </Card>
-          )}
 
-          {isAdmin && (
-            <GlassFolder
-              label={tr('Quick Actions', 'إجراءات سريعة')}
-              meta={tr('4 shortcuts', '4 اختصارات')}
-              files={[
-                { href: '/medicines', name: tr('Add Medicine', 'إضافة دواء'), icon: Package, color: '#38bdf8' },
-                { href: '/operations', name: tr('Transfer Stock', 'تحويل مخزون'), icon: ArrowLeftRight, color: '#34d399' },
-                { href: '/reports', name: tr('View Reports', 'عرض التقارير'), icon: BarChart3, color: '#a78bfa' },
-                { href: '/users', name: tr('Users & Roles', 'المستخدمون'), icon: Users, color: '#fbbf24' },
-              ]}
-            />
-          )}
-        </div>
+                {/* Centralized Admin Action Center */}
+                <AdminActionCenter onActionCompleted={loadAll} />
+              </>
+            )}
+
+            {/* ================= B. BRANCH MANAGER DASHBOARD ================= */}
+            {isManager && (
+              <>
+                <div className="kpi-grid" style={{ marginBottom: '18px' }}>
+                  <StatCard title={tr('Branch Stock', 'مخزون الفرع')} value={`${(kpis.totalUnits || 0).toLocaleString()} ${tr('Units', 'وحدة')}`} subtitle={`${kpis.totalMedicines || 0} ${tr('Medicines', 'دواء')}`} accent="#34d399" icon={<Package size={18} />} />
+                  <StatCard title={tr('Low Stock', 'نواقص الفرع')} value={kpis.lowStockAlerts || 0} subtitle={tr('Below min level', 'أقل من الحد الأدنى')} accent="#fb7185" icon={<AlertTriangle size={18} />} />
+                  <StatCard title={tr('Expiring Soon', 'قريب الانتهاء')} value={kpis.expiringSoon || 0} subtitle={tr('Within 30 days', 'خلال 30 يوم')} accent="#fbbf24" icon={<Pill size={18} />} />
+                  <StatCard title={tr("Today's Sales", 'مبيعات اليوم')} value={`EGP ${(kpis.todaySalesEgp || 0).toLocaleString()}`} subtitle={`${kpis.todayUnitsSold || 0} ${tr('units', 'وحدة')}`} accent="#10b981" icon={<ShoppingCart size={18} />} />
+                  <StatCard title={tr('Pending Transfers', 'تحويلات معلقة')} value={pendingTransfers.length} subtitle={tr('Awaiting review', 'بانتظار المراجعة')} accent="#a78bfa" icon={<ArrowLeftRight size={18} />} />
+                  <StatCard title={tr('Pending Recs & POs', 'توصيات وطلبات شراء')} value={pendingRecs.length + pendingPurchases.length} subtitle={tr('Branch queue', 'قائمة الفرع')} accent="#38bdf8" icon={<Bot size={18} />} />
+                </div>
+
+                <Card style={{ marginBottom: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>{tr('Branch Operations Center', 'مركز عمليات الفرع')}</h3>
+                      <p style={{ margin: '2px 0 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                        {tr('Review pending branch transfers, purchase orders, AI recommendations, and stock alerts.', 'مراجعة طلبات التحويل والشراء وتوصيات الذكاء الاصطناعي وتنبيهات الفرع.')}
+                      </p>
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '11.5px',
+                        fontWeight: 700,
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        background: (kpis.lowStockAlerts || 0) > 0 ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.16)',
+                        color: (kpis.lowStockAlerts || 0) > 0 ? '#fbbf24' : '#34d399',
+                        border: `1px solid ${(kpis.lowStockAlerts || 0) > 0 ? 'rgba(245, 158, 11, 0.35)' : 'rgba(16, 185, 129, 0.35)'}`,
+                      }}
+                    >
+                      {(kpis.lowStockAlerts || 0) > 0
+                        ? tr(`${kpis.lowStockAlerts} alerts need attention`, `${kpis.lowStockAlerts} تنبيهات تحتاج متابعة`)
+                        : tr('Branch Status: All systems running well', 'حالة الفرع: كل الأنظمة تعمل بكفاءة')}
+                    </span>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                    {[
+                      { title: tr('Pending Transfers', 'تحويلات معلقة'), count: pendingTransfers.length, to: '/operations?tab=transfers', color: '#f59e0b', action: tr('Review', 'مراجعة') },
+                      { title: tr('Pending Purchases', 'طلبات شراء معلقة'), count: pendingPurchases.length, to: '/operations?tab=purchases', color: '#10b981', action: tr('Review', 'مراجعة') },
+                      { title: tr('AI Recommendations', 'توصيات الذكاء الاصطناعي'), count: pendingRecs.length, to: '/recommendations', color: '#a78bfa', action: tr('Review', 'مراجعة') },
+                      { title: tr('Branch Alerts', 'تنبيهات الفرع'), count: (kpis.lowStockAlerts || 0) + (kpis.expiringSoon || 0), to: '/alerts', color: '#fb7185', action: tr('View', 'عرض') },
+                    ].map((row) => (
+                      <div
+                        key={row.to}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          padding: '12px 14px',
+                          borderRadius: '12px',
+                          background: 'var(--bg-muted)',
+                          border: `1px solid ${row.color}33`,
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>{row.title}</div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            {row.count} {tr('items', 'عناصر')}
+                          </div>
+                        </div>
+                        <Link to={row.to} style={{ textDecoration: 'none' }}>
+                          <Button variant="secondary" style={{ padding: '6px 12px', fontSize: '12px' }}>
+                            {row.action} →
+                          </Button>
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              </>
+            )}
+
+            {/* ================= C. PHARMACIST DASHBOARD ================= */}
+            {isPharmacist && (
+              <>
+                <div className="kpi-grid" style={{ marginBottom: '18px' }}>
+                  <StatCard title={tr("Today's Sales", 'مبيعات اليوم')} value={`EGP ${(kpis.todaySalesEgp || 0).toLocaleString()}`} subtitle={`${kpis.todayUnitsSold || 0} ${tr('units today', 'وحدة اليوم')}`} accent="#34d399" icon={<ShoppingCart size={18} />} />
+                  <StatCard title={tr('Available Stock', 'المخزون المتاح')} value={`${(kpis.totalUnits || 0).toLocaleString()}`} subtitle={`${kpis.totalMedicines || 0} ${tr('Medicines', 'دواء')}`} accent="#10b981" icon={<Package size={18} />} />
+                  <StatCard title={tr('Low Stock Alerts', 'تنبيهات النواقص')} value={kpis.lowStockAlerts || 0} subtitle={tr('Report to Admin', 'إبلاغ الأدمن')} accent="#fb7185" icon={<AlertTriangle size={18} />} />
+                  <StatCard title={tr('Expiring Medicines', 'أدوية قريبة الانتهاء')} value={kpis.expiringSoon || 0} subtitle={tr('FEFO priority', 'أولوية الصرف')} accent="#fbbf24" icon={<Pill size={18} />} />
+                </div>
+
+                <Card style={{ marginBottom: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>{tr('Pharmacist Quick Actions', 'إجراءات الصيدلي السريعة')}</h3>
+                      <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                        {tr('Register POS sales & returns or escalate branch shortages directly to Admin.', 'تسجيل المبيعات والمرتجعات أو إرسال بلاغ نواقص للأدمن.')}
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                      <Link to="/sales" style={{ textDecoration: 'none' }}>
+                        <Button><ShoppingCart size={15} /> {tr('Open Sales & Returns POS', 'فتح نقطة البيع والمرتجعات')}</Button>
+                      </Link>
+                      <Link to="/inventory" style={{ textDecoration: 'none' }}>
+                        <Button variant="secondary"><Pill size={15} /> {tr('Check Stock', 'فحص المخزون')}</Button>
+                      </Link>
+                      <Link to="/recommendations" style={{ textDecoration: 'none' }}>
+                        <Button variant="secondary"><Bot size={15} /> {tr('Report Shortage', 'إبلاغ بنواقص')}</Button>
+                      </Link>
+                      <Link to="/reports" style={{ textDecoration: 'none' }}>
+                        <Button variant="secondary"><BarChart3 size={15} /> {tr('View Reports', 'عرض التقارير')}</Button>
+                      </Link>
+                    </div>
+                  </div>
+                </Card>
+              </>
+            )}
+
+            {/* ================= D. INVENTORY STAFF DASHBOARD ================= */}
+            {isInventoryStaff && (
+              <>
+                <div className="kpi-grid" style={{ marginBottom: '18px' }}>
+                  <StatCard title={tr('Current Stock', 'الرصيد الحالي')} value={`${(kpis.totalUnits || 0).toLocaleString()} ${tr('Units', 'وحدة')}`} subtitle={`${kpis.totalMedicines || 0} ${tr('Medicines', 'دواء')}`} accent="#34d399" icon={<Package size={18} />} />
+                  <StatCard title={tr('Low Stock Items', 'أصناف منخفضة')} value={kpis.lowStockAlerts || 0} subtitle={`${kpis.expiringSoon || 0} ${tr('expiring', 'قريب الانتهاء')}`} accent="#fb7185" icon={<AlertTriangle size={18} />} />
+                  <StatCard title={tr('Pending Transfers', 'تحويلات معلقة')} value={pendingTransfers.length} subtitle={tr('Requested', 'قيد الانتظار')} accent="#fbbf24" icon={<ArrowLeftRight size={18} />} />
+                  <StatCard title={tr('Pending Purchases', 'طلبات شراء معلقة')} value={pendingPurchases.length} subtitle={tr('Awaiting approval', 'بانتظار الاعتماد')} accent="#a78bfa" icon={<ShoppingCart size={18} />} />
+                  <StatCard title={tr('Incoming Shipments', 'شحنات واردة')} value={incomingShipments.length} subtitle={tr('In transit / approved', 'في الطريق / معتمدة')} accent="#10b981" icon={<Truck size={18} />} />
+                  <StatCard title={tr('Receiving Tasks', 'مهام الاستلام')} value={receivingTasks.length} subtitle={tr('Purchase deliveries', 'توريدات قيد الاستلام')} accent="#38bdf8" icon={<ClipboardCheck size={18} />} />
+                </div>
+
+                <Card style={{ marginBottom: '18px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>{tr('Warehouse Quick Workflows', 'إجراءات المخزن السريعة')}</h3>
+                      <p style={{ margin: '3px 0 0', fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                        {tr('Create transfer or purchase requests, track shipment status, and confirm incoming stock.', 'إنشاء طلبات التحويل والشراء، متابعة حالة الشحنات، وتأكيد الاستلام.')}
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                      <Link to="/operations?tab=transfers" style={{ textDecoration: 'none' }}>
+                        <Button><ArrowLeftRight size={15} /> {tr('Create Transfer Request', 'طلب تحويل')}</Button>
+                      </Link>
+                      <Link to="/operations?tab=purchases" style={{ textDecoration: 'none' }}>
+                        <Button variant="secondary"><ShoppingCart size={15} /> {tr('Create Purchase Request', 'طلب شراء')}</Button>
+                      </Link>
+                      <Link to="/operations?tab=receiving" style={{ textDecoration: 'none' }}>
+                        <Button variant="secondary"><ClipboardCheck size={15} /> {tr('Receiving Tasks', 'مهام الاستلام')}</Button>
+                      </Link>
+                    </div>
+                  </div>
+                </Card>
+              </>
+            )}
+
+            {/* Shared Analytics / Stock Visuals */}
+            <div className="dashboard-charts-grid" style={{ marginBottom: '18px' }}>
+              <Card>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                  <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>
+                    {isAdmin ? tr('Branch Performance & Stock Share', 'أداء الفروع وتوزيع المخزون') : tr('Branch Stock Distribution', 'توزيع مخزون الفرع')}
+                  </h3>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    {totalBranchUnits.toLocaleString()} {tr('units', 'وحدة')}
+                  </span>
+                </div>
+                <DonutChart segments={donutSegments} centerLabel={tr('Total', 'الإجمالي')} centerValue={totalBranchUnits.toLocaleString()} />
+              </Card>
+
+              {canViewSales ? (
+                <Card>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>{tr('Monthly Sales Overview', 'نظرة عامة على المبيعات')}</h3>
+                    <Link to="/reports" style={{ fontSize: '12.5px', color: 'var(--forest)', fontWeight: 600, textDecoration: 'none' }}>
+                      {tr('View reports →', 'عرض التقارير ←')}
+                    </Link>
+                  </div>
+                  <SalesChart items={reports?.salesByDay || []} />
+                </Card>
+              ) : (
+                <Card>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                    <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>{tr('Incoming & Pending Operations', 'العمليات الواردة والمعلقة')}</h3>
+                    <Link to="/operations" style={{ fontSize: '12.5px', color: 'var(--forest)', fontWeight: 600, textDecoration: 'none' }}>
+                      {tr('Open Operations →', 'فتح العمليات ←')}
+                    </Link>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {[...incomingShipments, ...pendingTransfers].slice(0, 5).map((t) => (
+                      <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderRadius: '10px', background: 'var(--bg-muted)' }}>
+                        <div>
+                          <div style={{ fontWeight: 600, fontSize: '13px' }}>{t.medicineName} ({t.quantity} {tr('units', 'وحدة')})</div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>{t.fromBranchName} → {t.toBranchName}</div>
+                        </div>
+                        <StatusBadge status={t.status} />
+                      </div>
+                    ))}
+                    {incomingShipments.length === 0 && pendingTransfers.length === 0 && (
+                      <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px' }}>{tr('No active transfers for this branch.', 'لا توجد تحويلات نشطة لهذا الفرع.')}</p>
+                    )}
+                  </div>
+                </Card>
+              )}
+            </div>
+
+            {/* Recent Sales Transactions (Admin, Manager, Pharmacist) */}
+            {canViewSales && (
+              <Card style={{ marginBottom: '18px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                  <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>{tr("Recent Sales Transactions", 'أحدث عمليات البيع')}</h3>
+                  <Link to="/sales" style={{ fontSize: '12.5px', color: 'var(--forest)', fontWeight: 600, textDecoration: 'none' }}>
+                    {tr('Go to Sales & Returns →', 'الذهاب للمبيعات والمرتجعات ←')}
+                  </Link>
+                </div>
+                {todaySales.length === 0 ? (
+                  <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '13px' }}>{tr('No sales recorded today yet.', 'لم يتم تسجيل مبيعات اليوم بعد.')}</p>
+                ) : (
+                  <div className="table-scroll">
+                    <table className="clean-table">
+                      <thead>
+                        <tr>
+                          <th>{tr('Time', 'الوقت')}</th>
+                          <th>{tr('Medicine', 'الدواء')}</th>
+                          <th>{tr('Branch', 'الفرع')}</th>
+                          <th>{tr('Qty', 'الكمية')}</th>
+                          <th>{tr('Total', 'الإجمالي')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {todaySales.slice(0, 6).map((s) => (
+                          <tr key={s.id}>
+                            <td style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>{formatDateTime(s.createdAt)}</td>
+                            <td style={{ fontWeight: 600 }}>{s.medicineName}</td>
+                            <td>{s.branchName}</td>
+                            <td>{s.quantity}</td>
+                            <td style={{ fontWeight: 700 }}>EGP {s.totalPrice.toLocaleString()}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+            )}
+
+            {/* Quick Navigation Folder Shortcuts */}
+            <Card>
+              <div style={{ marginBottom: '12px' }}>
+                <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>{tr('Quick Workspace Shortcuts', 'اختصارات سريعة')}</h3>
+              </div>
+              {(() => {
+                const shortcutFiles = [
+                  { href: '/inventory', name: tr('Inventory', 'المخزون'), color: '#38bdf8', icon: Pill },
+                  ...(canViewOps ? [{ href: '/recommendations', name: tr('AI Recommendations', 'التوصيات'), color: '#a78bfa', icon: Bot }] : []),
+                  ...(canViewOps ? [{ href: '/operations', name: tr('Operations', 'العمليات'), color: '#f59e0b', icon: ArrowLeftRight }] : []),
+                  ...(canViewSales ? [{ href: '/sales', name: tr('Sales & Returns', 'المبيعات'), color: '#10b981', icon: TrendingUp }] : []),
+                  ...(isAdmin ? [{ href: '/ai-monitoring', name: tr('AI Monitoring', 'مراقبة الـ AI'), color: '#ec4899', icon: Activity }] : []),
+                  ...(canViewOps && canViewSales ? [{ href: '/reports', name: tr('Reports', 'التقارير'), color: '#6366f1', icon: BarChart3 }] : []),
+                ];
+                return (
+                  <div style={{ maxWidth: '560px' }}>
+                    <GlassFolder
+                      label={tr('Quick Actions', 'إجراءات سريعة')}
+                      meta={`${shortcutFiles.length} ${tr('shortcuts', 'اختصارات')}`}
+                      files={shortcutFiles}
+                    />
+                  </div>
+                );
+              })()}
+            </Card>
+          </>
+        )}
       </AsyncState>
     </div>
   );

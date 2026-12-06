@@ -16,7 +16,21 @@ const findAll = async ({ branchId = null, status = null } = {}) => {
       t.notes,
       t.requested_at,
       t.approved_at,
-      t.completed_at
+      t.completed_at,
+      COALESCE(
+        (SELECT SUM(ti.quantity) FROM transfer_items ti WHERE ti.transfer_id = t.transfer_id),
+        0
+      ) AS total_quantity,
+      COALESCE(
+        (SELECT m.medicine_name
+         FROM transfer_items ti
+         INNER JOIN batches b ON ti.batch_id = b.batch_id
+         INNER JOIN medicines m ON b.medicine_id = m.medicine_id
+         WHERE ti.transfer_id = t.transfer_id
+         ORDER BY ti.transfer_item_id ASC
+         LIMIT 1),
+        CONCAT('Transfer #', t.transfer_id)
+      ) AS medicine_name
     FROM transfers t
     INNER JOIN branches sb ON t.source_branch_id = sb.branch_id
     INNER JOIN branches db ON t.destination_branch_id = db.branch_id

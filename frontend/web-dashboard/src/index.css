@@ -13,6 +13,8 @@
   --text-secondary: #a3b3d1;
   --text-muted: #7082a6;
   --border-soft: rgba(125, 165, 255, 0.14);
+  --scrollbar-thumb: rgba(148, 178, 238, 0.36);
+  --scrollbar-track: rgba(11, 17, 36, 0.25);
 
   --pastel-lime: #3f6212;
   --pastel-mint: #115e59;
@@ -26,6 +28,23 @@
   margin: 0;
   padding: 0;
   font-family: 'Plus Jakarta Sans', 'Cairo', system-ui, -apple-system, sans-serif;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
 }
 
 body {
@@ -75,6 +94,35 @@ a:focus-visible {
   height: 100vh;
   overflow-y: auto;
   align-self: flex-start;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 178, 238, 0.28) transparent;
+}
+
+.app-sidebar.is-collapsed {
+  scrollbar-width: none;
+}
+
+@supports not (scrollbar-color: auto) {
+  .app-sidebar {
+    scrollbar-width: auto;
+  }
+
+  .app-sidebar::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  .app-sidebar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .app-sidebar::-webkit-scrollbar-thumb {
+    background: rgba(148, 178, 238, 0.28);
+    border-radius: 999px;
+  }
+
+  .app-sidebar.is-collapsed::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .sidebar-brand {

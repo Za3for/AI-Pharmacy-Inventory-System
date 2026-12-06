@@ -16,7 +16,20 @@ const findAll = async ({ branchId = null, supplierId = null, status = null } = {
       p.total_amount,
       p.notes,
       p.created_at,
-      p.approved_at
+      p.approved_at,
+      COALESCE(
+        (SELECT SUM(pi.quantity) FROM purchase_items pi WHERE pi.purchase_id = p.purchase_id),
+        0
+      ) AS total_quantity,
+      COALESCE(
+        (SELECT m.medicine_name
+         FROM purchase_items pi
+         INNER JOIN medicines m ON pi.medicine_id = m.medicine_id
+         WHERE pi.purchase_id = p.purchase_id
+         ORDER BY pi.purchase_item_id ASC
+         LIMIT 1),
+        CONCAT('Purchase #', p.purchase_id)
+      ) AS medicine_name
     FROM purchases p
     INNER JOIN branches br ON p.branch_id = br.branch_id
     INNER JOIN suppliers s ON p.supplier_id = s.supplier_id
