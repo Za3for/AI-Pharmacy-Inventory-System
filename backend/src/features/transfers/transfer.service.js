@@ -7,6 +7,7 @@ const {
 } = require("../../shared/utils/branch-scope");
 const userRepository = require("../users/user.repository");
 const inventoryRepository = require("../inventory/inventory.repository");
+const notificationRepository = require("../notifications/notification.repository");
 const transferRepository = require("./transfer.repository");
 
 const assertTransferParticipant = (user, transfer, requiredSide = "either") => {
@@ -141,6 +142,50 @@ const createTransfer = async (
           destination_branch_id,
           items_count: items.length,
         },
+      },
+      conn,
+    );
+
+    const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
+    const routeLabel = `${sourceBranch.branch_name} → ${destBranch.branch_name}`;
+    const requesterLabel = user.fullName || user.email || `User #${user.userId}`;
+    const notifTitle = `New Transfer Request #${createdId}`;
+    const notifMessage = `${requesterLabel} requested transfer of ${totalQty} unit(s) (${routeLabel}).`;
+
+    await notificationRepository.createNotification(
+      {
+        branch_id: source_branch_id,
+        role_name: "manager",
+        title: notifTitle,
+        message: `${notifMessage} Action: Source branch approval required.`,
+        entity_type: "transfer",
+        entity_id: createdId,
+      },
+      conn,
+    );
+
+    if (destination_branch_id !== source_branch_id) {
+      await notificationRepository.createNotification(
+        {
+          branch_id: destination_branch_id,
+          role_name: "manager",
+          title: notifTitle,
+          message: `${notifMessage} Status: Pending source branch/admin approval.`,
+          entity_type: "transfer",
+          entity_id: createdId,
+        },
+        conn,
+      );
+    }
+
+    await notificationRepository.createNotification(
+      {
+        branch_id: destination_branch_id,
+        role_name: "admin",
+        title: notifTitle,
+        message: notifMessage,
+        entity_type: "transfer",
+        entity_id: createdId,
       },
       conn,
     );

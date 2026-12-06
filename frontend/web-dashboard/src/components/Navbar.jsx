@@ -1,16 +1,37 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, KeyRound, Languages, LogOut, Menu, Search } from 'lucide-react';
-import { ROLE_LABELS, clearSession, getUser } from '../services/authStore';
+import { Bell, Building2, KeyRound, Languages, LogOut, Menu, Search, ShieldCheck, UserCircle } from 'lucide-react';
+import { ROLE_LABELS, canManageAdmin, clearSession, getUser } from '../services/authStore';
+import { getNotifications } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import ChangePasswordModal from './ChangePasswordModal';
 
 export default function Navbar({ onToggleMenu }) {
   const navigate = useNavigate();
-  const { lang, toggleLang, t } = usePreferences();
+  const { lang, toggleLang, t, tr } = usePreferences();
   const [quickQuery, setQuickQuery] = useState('');
   const [pwdOpen, setPwdOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const user = getUser();
+  const isAdmin = canManageAdmin(user);
+  const branchLabel =
+    user?.branchName ||
+    user?.branch_name ||
+    (isAdmin ? tr('All Branches', 'جميع الفروع') : user?.branchId ? `${tr('Branch', 'فرع')} #${user.branchId}` : '');
+
+  useEffect(() => {
+    let active = true;
+    getNotifications()
+      .then((res) => {
+        if (!active) return;
+        const items = Array.isArray(res) ? res : res?.items || [];
+        setUnreadCount(items.filter((n) => !n.isRead && !n.is_read).length);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const initials = (user?.name || 'U')
     .split(' ')
@@ -69,14 +90,55 @@ export default function Navbar({ onToggleMenu }) {
           </button>
 
           <Link
-            to="/alerts"
+            to="/notifications"
             className="topbar-pill"
-            style={{ textDecoration: 'none' }}
-            title="View stock and expiry alerts"
+            style={{ textDecoration: 'none', position: 'relative' }}
+            title={tr('Notifications Center', 'مركز الإشعارات')}
+            aria-label={tr('Notifications', 'الإشعارات')}
           >
             <Bell size={15} />
-            <span>{user?.role ? ROLE_LABELS[user.role] || user.role : 'Staff'}</span>
+            <span>{tr('Notifications', 'الإشعارات')}</span>
+            {unreadCount > 0 && (
+              <span
+                style={{
+                  minWidth: '18px',
+                  height: '18px',
+                  padding: '0 5px',
+                  borderRadius: '999px',
+                  background: '#ef4444',
+                  color: '#fff',
+                  fontSize: '10.5px',
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                {unreadCount}
+              </span>
+            )}
           </Link>
+
+          <span
+            className="topbar-pill"
+            style={{
+              background: 'rgba(56, 189, 248, 0.14)',
+              borderColor: 'rgba(56, 189, 248, 0.3)',
+              color: '#7dd3fc',
+              fontWeight: 700,
+            }}
+            title={tr('Assigned Role', 'الدور الوظيفي')}
+          >
+            <ShieldCheck size={14} />
+            <span>{user?.role ? ROLE_LABELS[user.role] || user.role : 'Staff'}</span>
+          </span>
+
+          {branchLabel && (
+            <span className="topbar-pill" title={tr('Branch Scope', 'نطاق الفرع')}>
+              <Building2 size={14} />
+              <span>{branchLabel}</span>
+            </span>
+          )}
 
           <button
             type="button"
@@ -89,17 +151,23 @@ export default function Navbar({ onToggleMenu }) {
             <span>{t('changePassword')}</span>
           </button>
 
-          <div className="topbar-user">
+          <Link
+            to="/profile"
+            className="topbar-user"
+            style={{ textDecoration: 'none' }}
+            title={tr('View Profile', 'الملف الشخصي')}
+          >
             <span className="topbar-avatar">{initials}</span>
             <div>
-              <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
-                {user?.name || 'User'}
+              <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span>{user?.name || 'User'}</span>
+                <UserCircle size={13} color="var(--text-muted)" />
               </div>
               <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                {user?.email || ''}
+                {branchLabel || user?.email || ''}
               </div>
             </div>
-          </div>
+          </Link>
 
           <button
             type="button"

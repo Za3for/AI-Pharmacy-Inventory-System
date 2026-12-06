@@ -1,0 +1,153 @@
+import { useEffect, useState } from 'react';
+import { Bell, CheckCheck, RefreshCw } from 'lucide-react';
+import {
+  getAlerts,
+  getNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../services/pharmacyApi';
+import { canManageAdmin } from '../services/authStore';
+import { usePreferences } from '../services/preferences';
+import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
+import { formatDateTime } from '../utils/dateUtils';
+
+export default function Notifications() {
+  const { tr } = usePreferences();
+  const isAdmin = canManageAdmin();
+  const [notifications, setNotifications] = useState([]);
+  const [alertsSummary, setAlertsSummary] = useState(null);
+  const [lastUpdated, setLastUpdated] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const load = () => {
+    setLoading(true);
+    setError('');
+    Promise.all([
+      getNotifications().catch(() => ({ items: [] })),
+      getAlerts().catch(() => null),
+    ])
+      .then(([notifRes, alertsRes]) => {
+        setNotifications(notifRes.items || []);
+        setAlertsSummary(alertsRes?.summary || null);
+        setLastUpdated(new Date());
+      })
+      .catch((err) => setError(err.message || 'Failed to load notifications'))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+
+  return (
+    <div>
+      <PageHeader
+        title={tr('Notifications Center', 'مركز الإشعارات')}
+        action={
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+            {lastUpdated && (
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                {tr('Updated:', 'آخر تحديث:')} {lastUpdated.toLocaleTimeString()}
+              </span>
+            )}
+            {unreadCount > 0 && (
+              <Button
+                variant="secondary"
+                onClick={() => markAllNotificationsRead().then(load).catch(() => {})}
+              >
+                <CheckCheck size={14} /> {tr('Mark All Read', 'تحديد الكل كمقروء')}
+              </Button>
+            )}
+            <Button variant="secondary" onClick={load} disabled={loading}>
+              <RefreshCw size={14} /> {tr('Refresh', 'تحديث')}
+            </Button>
+          </div>
+        }
+      />
+
+      {alertsSummary && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+          <Card style={{ padding: '14px 16px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{tr('Unread Notifications', 'إشعارات غير مقروءة')}</div>
+            <div style={{ fontSize: '22px', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>{unreadCount}</div>
+          </Card>
+          <Card style={{ padding: '14px 16px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{tr('Low Stock Alerts', 'تنبيهات نقص المخزون')}</div>
+            <div style={{ fontSize: '22px', fontWeight: 800, color: '#fbbf24', marginTop: '4px' }}>{alertsSummary.lowStockCount}</div>
+          </Card>
+          <Card style={{ padding: '14px 16px' }}>
+            <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{tr('Expiring / Expired', 'قريب الانتهاء / منتهي')}</div>
+            <div style={{ fontSize: '22px', fontWeight: 800, color: '#fb7185', marginTop: '4px' }}>
+              {(alertsSummary.expiringCount || 0) + (alertsSummary.expiredCount || 0)}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      <AsyncState
+        loading={loading}
+        error={error}
+        empty={!loading && notifications.length === 0}
+        emptyMessage={tr(
+          isAdmin ? 'No system notifications yet.' : 'No branch notifications yet.',
+          'لا توجد إشعارات حالياً.',
+        )}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {notifications.map((n) => (
+            <Card
+              key={n.notification_id}
+              style={{
+                padding: '14px 18px',
+                borderColor: n.is_read ? undefined : 'rgba(56, 189, 248, 0.35)',
+                background: n.is_read ? undefined : 'rgba(56, 189, 248, 0.05)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', flex: '1 1 260px' }}>
+                  <span
+                    style={{
+                      width: '34px',
+                      height: '34px',
+                      borderRadius: '10px',
+                      background: 'rgba(56, 189, 248, 0.14)',
+                      color: '#38bdf8',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Bell size={16} />
+                  </span>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: '14px', color: 'var(--text-primary)' }}>{n.title}</strong>
+                      <StatusBadge status={n.is_read ? 'completed' : 'pending'} label={n.is_read ? tr('Read', 'مقروء') : tr('New', 'جديد')} />
+                    </div>
+                    <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-secondary)' }}>{n.message}</p>
+                    <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                      {formatDateTime(n.created_at)}
+                    </div>
+                  </div>
+                </div>
+                {!n.is_read && (
+                  <Button
+                    variant="secondary"
+                    style={{ fontSize: '12px', padding: '6px 12px' }}
+                    onClick={() => markNotificationRead(n.notification_id).then(load).catch(() => {})}
+                  >
+                    {tr('Mark Read', 'تحديد كمقروء')}
+                  </Button>
+                )}
+              </div>
+            </Card>
+          ))}
+        </div>
+      </AsyncState>
+    </div>
+  );
+}

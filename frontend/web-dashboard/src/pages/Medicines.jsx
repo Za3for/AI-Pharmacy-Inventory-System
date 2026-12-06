@@ -132,12 +132,12 @@ export default function Medicines() {
             <table className="clean-table">
               <thead>
                 <tr>
-                  <th>Medicine</th>
-                  <th>Generic</th>
-                  <th>Category</th>
-                  <th>Unit Price</th>
-                  <th>Min Threshold</th>
-                  <th>Network Stock</th>
+                  <th>{tr('Medicine', 'الدواء')}</th>
+                  <th>{tr('Generic', 'الاسم العلمي')}</th>
+                  <th>{tr('Category', 'التصنيف')}</th>
+                  <th>{tr('Unit Price', 'سعر الوحدة')}</th>
+                  <th>{tr('Min Threshold', 'الحد الأدنى')}</th>
+                  <th>{isAdmin ? tr('Network Stock', 'رصيد الشبكة') : tr('Branch Stock', 'رصيد الفرع')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -146,9 +146,18 @@ export default function Medicines() {
                     <td style={{ fontWeight: 600 }}>{m.name}</td>
                     <td style={{ color: 'var(--text-secondary)' }}>{m.genericName}</td>
                     <td>{m.category}</td>
-                    <td>EGP {m.unitPrice}</td>
+                    <td>{m.unitPrice > 0 ? `EGP ${m.unitPrice.toLocaleString()}` : '—'}</td>
                     <td>{m.minThreshold} {m.unit}</td>
-                    <td>{m.totalStock} ({m.branchCount} branches)</td>
+                    <td>
+                      <span style={{ fontWeight: 700, color: m.totalStock <= m.minThreshold ? '#fb7185' : '#34d399' }}>
+                        {m.totalStock.toLocaleString()} {m.unit}
+                      </span>
+                      {m.branchCount > 0 && (
+                        <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginInlineStart: '6px' }}>
+                          ({m.branchCount} {m.branchCount === 1 ? tr('branch', 'فرع') : tr('branches', 'فروع')})
+                        </span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -5,14 +5,20 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BarChart3,
+  Bell,
   Bot,
   Building2,
+  ClipboardList,
+  FlaskConical,
   LayoutDashboard,
   MessageSquare,
   Package,
   Pill,
   Plus,
+  Settings,
+  ShoppingCart,
   TrendingUp,
+  UserCircle,
   Users,
   X,
 } from 'lucide-react';
@@ -20,7 +26,7 @@ import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 
 export default function Sidebar({ isOpen, onClose }) {
-  const { t } = usePreferences();
+  const { t, tr } = usePreferences();
   const location = useLocation();
   const navRef = useRef(null);
   const itemRefs = useRef({});
@@ -37,62 +43,165 @@ export default function Sidebar({ isOpen, onClose }) {
   const isAdmin = canManageAdmin(user);
   const role = user?.role || '';
 
-  const navGroups = [
-    {
-      label: t('mainMenu'),
-      accent: '#34d399',
-      contrast: '#06211c',
-      items: [
-        { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
-        { to: '/inventory', label: t('inventory'), icon: Pill },
-        { to: '/medicines', label: t('medicines'), icon: Package },
-        ...(isAdmin ? [{ to: '/branches', label: t('branches'), icon: Building2 }] : []),
-      ],
-    },
-    {
-      label: t('operations'),
-      accent: '#fbbf24',
-      contrast: '#271700',
-      items: [
-        { to: '/alerts', label: t('alerts'), icon: AlertTriangle },
-        { to: '/operations', label: t('transfersOrders'), icon: ArrowLeftRight },
-        { to: '/recommendations', label: t('recommendations'), icon: Bot },
-      ],
-    },
-    {
-      label: t('insights'),
-      accent: '#a78bfa',
-      contrast: '#1a103c',
-      items: [
-        ...(role !== 'inventory_staff' ? [{ to: '/reports', label: t('reports'), icon: BarChart3 }] : []),
-        ...(role !== 'inventory_staff' ? [{ to: '/sales', label: t('salesAnalytics'), icon: TrendingUp }] : []),
-        { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
-      ],
-    },
-    ...(isAdmin
+  const navGroups = isAdmin
+    ? [
+        {
+          label: tr('Central Overview', 'الإدارة المركزية'),
+          accent: '#34d399',
+          contrast: '#06211c',
+          items: [
+            { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
+            { to: '/branches', label: t('branches'), icon: Building2 },
+            { to: '/users', label: t('users'), icon: Users },
+            { to: '/inventory', label: t('inventory'), icon: Pill },
+            { to: '/medicines', label: t('medicines'), icon: Package },
+          ],
+        },
+        {
+          label: tr('Operations & Sales', 'العمليات والمبيعات'),
+          accent: '#fbbf24',
+          contrast: '#271700',
+          items: [
+            { to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp },
+            { to: '/operations', label: t('transfersOrders'), icon: ArrowLeftRight },
+            { to: '/recommendations', label: t('recommendations'), icon: Bot },
+            { to: '/alerts', label: t('alerts'), icon: AlertTriangle },
+          ],
+        },
+        {
+          label: tr('AI & Governance', 'الذكاء الاصطناعي والتقارير'),
+          accent: '#38bdf8',
+          contrast: '#082f49',
+          items: [
+            { to: '/ai-monitoring', label: t('aiMonitoring'), icon: Activity },
+            { to: '/ai-monitoring?tab=simulation', label: tr('Simulation Center', 'مركز المحاكاة'), icon: FlaskConical },
+            { to: '/reports', label: t('reports'), icon: BarChart3 },
+            { to: '/reports?tab=audit', label: tr('Audit Logs', 'سجل التدقيق'), icon: ClipboardList },
+            { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
+            { to: '/ai-monitoring?tab=settings', label: tr('Settings', 'الإعدادات'), icon: Settings },
+          ],
+        },
+      ]
+    : role === 'manager'
       ? [
           {
-            label: t('adminSection'),
-            accent: '#38bdf8',
-            contrast: '#082f49',
+            label: tr('Branch Management', 'إدارة الفرع'),
+            accent: '#34d399',
+            contrast: '#06211c',
             items: [
-              { to: '/users', label: t('users'), icon: Users },
-              { to: '/ai-monitoring', label: t('aiMonitoring'), icon: Activity },
+              { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
+              { to: '/inventory', label: t('inventory'), icon: Pill },
+              { to: '/medicines', label: t('medicines'), icon: Package },
+              { to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp },
+              { to: '/operations', label: t('transfersOrders'), icon: ArrowLeftRight },
+            ],
+          },
+          {
+            label: tr('AI & Insights', 'التوصيات والتقارير'),
+            accent: '#fbbf24',
+            contrast: '#271700',
+            items: [
+              { to: '/recommendations', label: t('recommendations'), icon: Bot },
+              { to: '/reports', label: t('reports'), icon: BarChart3 },
+              { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
+            ],
+          },
+          {
+            label: tr('Account', 'الحساب'),
+            accent: '#a78bfa',
+            contrast: '#1a103c',
+            items: [
+              { to: '/notifications', label: tr('Notifications', 'الإشعارات'), icon: Bell },
+              { to: '/profile', label: tr('Profile', 'الملف الشخصي'), icon: UserCircle },
             ],
           },
         ]
-      : []),
-  ];
+      : role === 'pharmacist'
+        ? [
+            {
+              label: tr('Pharmacy Desk', 'مكتب الصيدلي'),
+              accent: '#34d399',
+              contrast: '#06211c',
+              items: [
+                { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
+                { to: '/inventory', label: t('inventory'), icon: Pill },
+                { to: '/medicines', label: t('medicines'), icon: Package },
+                { to: '/sales', label: tr('Sales & Returns', 'المبيعات والمرتجعات'), icon: ShoppingCart },
+              ],
+            },
+            {
+              label: tr('Alerts & Assistance', 'التنبيهات والمساعد'),
+              accent: '#fbbf24',
+              contrast: '#271700',
+              items: [
+                { to: '/recommendations', label: t('recommendations'), icon: Bot },
+                { to: '/reports', label: t('reports'), icon: BarChart3 },
+                { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
+              ],
+            },
+            {
+              label: tr('Account', 'الحساب'),
+              accent: '#a78bfa',
+              contrast: '#1a103c',
+              items: [
+                { to: '/notifications', label: tr('Notifications', 'الإشعارات'), icon: Bell },
+                { to: '/profile', label: tr('Profile', 'الملف الشخصي'), icon: UserCircle },
+              ],
+            },
+          ]
+        : [
+            {
+              label: tr('Warehouse & Stock', 'المخزن والتشغيل'),
+              accent: '#34d399',
+              contrast: '#06211c',
+              items: [
+                { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
+                { to: '/inventory', label: t('inventory'), icon: Pill },
+                { to: '/medicines', label: t('medicines'), icon: Package },
+                { to: '/operations', label: tr('Operations', 'العمليات'), icon: ClipboardList },
+                { to: '/operations?tab=transfers', label: tr('Transfers', 'التحويلات'), icon: ArrowLeftRight },
+                { to: '/operations?tab=purchases', label: tr('Purchases', 'المشتريات'), icon: ShoppingCart },
+              ],
+            },
+            {
+              label: tr('Requests & AI', 'الطلبات والمساعد'),
+              accent: '#fbbf24',
+              contrast: '#271700',
+              items: [
+                { to: '/recommendations', label: t('recommendations'), icon: Bot },
+                { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
+              ],
+            },
+            {
+              label: tr('Account', 'الحساب'),
+              accent: '#a78bfa',
+              contrast: '#1a103c',
+              items: [
+                { to: '/notifications', label: tr('Notifications', 'الإشعارات'), icon: Bell },
+                { to: '/profile', label: tr('Profile', 'الملف الشخصي'), icon: UserCircle },
+              ],
+            },
+          ];
+
+  const isItemActive = (item) => {
+    if (item.to.includes('?')) {
+      return `${location.pathname}${location.search}` === item.to;
+    }
+    if (item.end) {
+      return location.pathname === item.to;
+    }
+    const hasQueryVariant = navGroups.some((g) =>
+      g.items.some((other) => other.to.startsWith(`${item.to}?`)),
+    );
+    if (hasQueryVariant && location.search) {
+      return `${location.pathname}${location.search}` === item.to;
+    }
+    return location.pathname.startsWith(item.to);
+  };
 
   useEffect(() => {
-    const activeGroup = navGroups.find((g) =>
-      g.items.some((item) =>
-        item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
-      ),
-    );
-    const activeItem = activeGroup?.items.find((item) =>
-      item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
-    );
+    const activeGroup = navGroups.find((g) => g.items.some(isItemActive));
+    const activeItem = activeGroup?.items.find(isItemActive);
     const el = activeItem ? itemRefs.current[activeItem.to] : null;
     const navEl = navRef.current;
     if (el && navEl) {
@@ -105,7 +214,7 @@ export default function Sidebar({ isOpen, onClose }) {
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname, isAdmin, role, expanded]);
+  }, [location.pathname, location.search, isAdmin, role, expanded]);
 
   return (
     <aside
@@ -114,7 +223,7 @@ export default function Sidebar({ isOpen, onClose }) {
       onMouseLeave={() => setHovered(false)}
       className={`app-sidebar ${isOpen ? 'is-open' : ''} ${expanded ? 'is-expanded' : 'is-collapsed'}`}
       style={{
-        width: expanded ? '248px' : '76px',
+        width: expanded ? '264px' : '76px',
         padding: '24px 12px',
         transition: 'width 0.48s cubic-bezier(0.22, 1, 0.36, 1)',
         overflowX: 'hidden',
@@ -201,7 +310,10 @@ export default function Sidebar({ isOpen, onClose }) {
             >
               {group.label}
             </div>
-            {group.items.map(({ to, label, icon: Icon, end }) => (
+            {group.items.map((item) => {
+              const { to, label, icon: Icon, end } = item;
+              const active = isItemActive(item);
+              return (
               <NavLink
                 key={to}
                 ref={(node) => {
@@ -211,8 +323,8 @@ export default function Sidebar({ isOpen, onClose }) {
                 end={end}
                 title={!expanded ? label : undefined}
                 onClick={onClose}
-                className={({ isActive }) =>
-                  `sidebar-link ${isActive ? 'is-active' : ''}`
+                className={() =>
+                  `sidebar-link ${active ? 'is-active' : ''}`
                 }
                 style={{
                   justifyContent: 'flex-start',
@@ -233,7 +345,8 @@ export default function Sidebar({ isOpen, onClose }) {
                   {label}
                 </span>
               </NavLink>
-            ))}
+              );
+            })}
           </div>
         ))}
       </nav>
