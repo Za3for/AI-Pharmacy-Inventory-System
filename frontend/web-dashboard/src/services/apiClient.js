@@ -1,7 +1,7 @@
 import { mockRequest } from './mockApi';
 import { clearSession, getToken } from './authStore';
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL;
+const BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '';
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 export async function apiRequest(path, options = {}) {
