@@ -595,23 +595,37 @@ export const getNotifications = async () => {
   return { items: normalizeArray(data) };
 };
 
+const toCairoOrLocalDateKey = (value) => {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value || '').slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
 export const getTodaySales = async () => {
   if (USE_MOCK) return { items: [] };
-  const today = new Date().toISOString().slice(0, 10);
-  const data = await apiRequest(`/sales?type=sale&from=${today}&to=${today}&limit=50`).catch(() => []);
+  const now = new Date();
+  const fromUtc = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const toUtc = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const localToday = toCairoOrLocalDateKey(now);
+  const data = await apiRequest(`/sales?type=sale&from=${fromUtc}&to=${toUtc}&limit=50`).catch(() => []);
   return {
-    items: normalizeArray(data).map((s) => ({
-      id: s.movement_id,
-      medicineName: s.medicine_name,
-      branchName: s.branch_name,
-      batchNumber: s.batch_number,
-      unit: s.unit || 'Box',
-      quantity: Number(s.quantity || 0),
-      unitPrice: Number(s.selling_price || 0),
-      totalPrice: Number(s.line_total ?? Number(s.quantity || 0) * Number(s.selling_price || 0)),
-      soldBy: s.performed_by_name || 'Staff',
-      createdAt: s.created_at,
-    })),
+    items: normalizeArray(data)
+      .filter((s) => toCairoOrLocalDateKey(s.created_at) === localToday)
+      .map((s) => ({
+        id: s.movement_id,
+        medicineName: s.medicine_name,
+        branchName: s.branch_name,
+        batchNumber: s.batch_number,
+        unit: s.unit || 'Box',
+        quantity: Number(s.quantity || 0),
+        unitPrice: Number(s.selling_price || 0),
+        totalPrice: Number(s.line_total ?? Number(s.quantity || 0) * Number(s.selling_price || 0)),
+        soldBy: s.performed_by_name || 'Staff',
+        createdAt: s.created_at,
+      })),
   };
 };
 

@@ -29,7 +29,7 @@ import {
   getUsers,
 } from '../services/pharmacyApi';
 import { getAiAlerts } from '../services/agentMonitoringApi';
-import { canManageAdmin, getUser, ROLE_LABELS } from '../services/authStore';
+import { canManageAdmin, getRoleLabel, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import AdminActionCenter from '../components/AdminActionCenter';
 import { AsyncState, Button, Card, StatCard, StatusBadge } from '../components/ui';
@@ -81,10 +81,11 @@ export default function Dashboard() {
         setPurchases(puRes.items || []);
         setRecs(recRes.items || []);
         if (isAdmin) {
+          const criticalItems = Array.isArray(critRes) ? critRes : (critRes?.items || []);
           setAdminMeta({
             branchesCount: (brRes.items || []).length,
             usersCount: (usRes.items || []).length,
-            criticalAlertsCount: (critRes.items || []).length,
+            criticalAlertsCount: criticalItems.length,
           });
         }
         setLastUpdated(new Date());
@@ -98,7 +99,17 @@ export default function Dashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 
-  const kpis = summary?.kpis || {};
+  const rawKpis = summary?.kpis || {};
+  const todayLocalKey = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const todayChartRow = (reports?.salesByDay || []).find((row) => row.label === todayLocalKey);
+  const kpis = {
+    ...rawKpis,
+    todaySalesEgp: todayChartRow ? todayChartRow.revenueEgp : (rawKpis.todaySalesEgp || 0),
+    todayUnitsSold: todayChartRow ? todayChartRow.units : (rawKpis.todayUnitsSold || 0),
+  };
   const totalBranchUnits = (reports?.branchStock || []).reduce((s, b) => s + b.units, 0);
   const donutSegments = (reports?.branchStock || []).map((b) => ({
     label: b.branchName.split(' ')[0],
@@ -148,7 +159,7 @@ export default function Dashboard() {
             </h1>
             <Sparkles size={19} color="#fbbf24" />
             <span style={{ fontSize: '11.5px', fontWeight: 700, padding: '3px 10px', borderRadius: '999px', background: 'rgba(56,189,248,0.16)', border: '1px solid rgba(56,189,248,0.35)', color: '#7dd3fc' }}>
-              {ROLE_LABELS[role] || role}
+              {getRoleLabel(role, isRtl)}
             </span>
           </div>
           <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
