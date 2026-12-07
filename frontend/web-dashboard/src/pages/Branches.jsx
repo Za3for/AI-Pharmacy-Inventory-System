@@ -348,7 +348,7 @@ export default function Branches() {
             )}
 
             <div>
-              <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Branch'}</Button>
+              <Button type="submit" disabled={saving}>{saving ? (isRtl ? 'جاري الحفظ...' : 'Saving...') : (isRtl ? 'حفظ الفرع' : 'Save Branch')}</Button>
             </div>
           </form>
         </Card>
