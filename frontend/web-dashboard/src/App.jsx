@@ -1,23 +1,25 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { Suspense, lazy } from 'react';
+import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
 import { PreferencesProvider } from './services/preferences';
 import AppLayout from './layouts/AppLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 import RoleGuard from './components/RoleGuard';
 import Dashboard from './pages/Dashboard';
-import Inventory from './pages/Inventory';
-import Branches from './pages/Branches';
-import Medicines from './pages/Medicines';
-import Alerts from './pages/Alerts';
-import Operations from './pages/Operations';
-import Recommendations from './pages/Recommendations';
-import Reports from './pages/Reports';
-import Sales from './pages/Sales';
-import Chatbot from './pages/Chatbot';
-import Users from './pages/Users';
-import AiMonitoringCenter from './pages/AiMonitoringCenter';
-import Notifications from './pages/Notifications';
-import Profile from './pages/Profile';
 import AuthPage from './pages/AuthPage';
+
+const Inventory = lazy(() => import('./pages/Inventory'));
+const Branches = lazy(() => import('./pages/Branches'));
+const Medicines = lazy(() => import('./pages/Medicines'));
+const Alerts = lazy(() => import('./pages/Alerts'));
+const Operations = lazy(() => import('./pages/Operations'));
+const Recommendations = lazy(() => import('./pages/Recommendations'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Sales = lazy(() => import('./pages/Sales'));
+const Chatbot = lazy(() => import('./pages/Chatbot'));
+const Users = lazy(() => import('./pages/Users'));
+const AiMonitoringCenter = lazy(() => import('./pages/AiMonitoringCenter'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Profile = lazy(() => import('./pages/Profile'));
 
 const ADMIN_ROLES = ['admin', 'central_management', 'system_admin'];
 const ALL_STAFF = [...ADMIN_ROLES, 'manager', 'branch_manager', 'pharmacist', 'inventory_staff', 'branch_employee'];
@@ -28,12 +30,14 @@ export default function App() {
   return (
     <PreferencesProvider>
       <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<AuthPage />} />
-          <Route path="/register" element={<AuthPage />} />
-          <Route element={<ProtectedRoute />}>
-            <Route element={<AppLayout />}>
-              <Route path="/" element={<Dashboard />} />
+        <Suspense fallback={<div style={{ padding: '32px', textAlign: 'center', color: '#94a3b8' }}>Loading...</div>}>
+          <Routes>
+            <Route path="/login" element={<AuthPage />} />
+            <Route path="/register" element={<AuthPage />} />
+            <Route element={<ProtectedRoute />}>
+              <Route element={<AppLayout />}>
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/dashboard" element={<Navigate to="/" replace />} />
               <Route
                 path="/branches"
                 element={
@@ -138,9 +142,11 @@ export default function App() {
                   </RoleGuard>
                 }
               />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Route>
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </PreferencesProvider>
   );

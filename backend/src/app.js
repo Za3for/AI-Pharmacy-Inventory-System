@@ -23,17 +23,20 @@ const auditRoutes = require("./features/audits/audit.routes");
 const monitoringRoutes = require("./features/monitoring/monitoring.routes");
 const simulationRoutes = require("./features/simulation/simulation.routes");
 const authenticateToken = require("./shared/middleware/auth.middleware");
+const { apiLimiter } = require("./shared/middleware/rate-limit.middleware");
 const notFoundHandler = require("./shared/middleware/not-found.middleware");
 const errorHandler = require("./shared/middleware/error.middleware");
 
 const app = express();
 
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 
 // Global security & parsing middlewares
 app.use(helmet());
 app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json({ limit: "10kb" }));
+app.use("/api", apiLimiter);
 
 // Feature routes
 app.use("/api/auth", authRoutes);

@@ -379,7 +379,14 @@ async function getAgentsTelemetry() {
   });
 }
 
-async function getHistoryAnalytics({ range = "7d", branchId = null } = {}) {
+async function getHistoryAnalytics({ range = "7d", branchId = null, user = null } = {}) {
+  const scopedBranchId =
+    user && user.roleName !== "admin" && user.branchId
+      ? String(user.branchId)
+      : branchId
+        ? String(branchId)
+        : null;
+
   const [executions, alerts, events, recsRows] = await Promise.all([
     monitoringRepo.getExecutions(120),
     monitoringRepo.getAlerts(),
@@ -392,10 +399,13 @@ async function getHistoryAnalytics({ range = "7d", branchId = null } = {}) {
   const now = Date.now();
 
   const filteredAlerts = alerts.filter((a) => {
-    if (branchId && String(a.branch_id) !== String(branchId)) return false;
+    if (scopedBranchId && String(a.branch_id) !== scopedBranchId) return false;
     const ageH = (now - new Date(a.detected_at).getTime()) / 3600000;
     return Number.isNaN(ageH) || ageH <= maxHours;
   });
+  const scopedRecsRows = scopedBranchId
+    ? recsRows.filter((r) => String(r.target_branch_id) === scopedBranchId)
+    : recsRows;
 
   const resolvedAlerts = filteredAlerts.filter((a) => a.status === "Resolved").length;
   const openAlerts = filteredAlerts.filter((a) => a.status === "Open" || a.status === "Under Review").length;
@@ -436,7 +446,7 @@ async function getHistoryAnalytics({ range = "7d", branchId = null } = {}) {
       resolved_alerts: resolvedAlerts,
       execution_success_rate: totalExec > 0 ? Number(((okExec / totalExec) * 100).toFixed(1)) : 100,
       validation_acceptance_rate: valTotal > 0 ? Number(((valAccepted / valTotal) * 100).toFixed(1)) : 100,
-      total_recommendations: recsRows.length,
+      total_recommendations: scopedRecsRows.length,
     },
     category_breakdown: {
       shortages: filteredAlerts.filter((a) => ["STOCK_SHORTAGE", "TRANSFER_OPPORTUNITY", "PURCHASE_REQUIRED"].includes(a.category)).length,

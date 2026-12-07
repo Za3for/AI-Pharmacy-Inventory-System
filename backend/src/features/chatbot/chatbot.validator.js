@@ -18,8 +18,9 @@ const validateChatbotQuestion = (req, res, next) => {
   }
 
   let branchId = null;
-  if (req.body.branch_id !== undefined && req.body.branch_id !== null) {
-    branchId = parsePositiveInt(req.body.branch_id);
+  const rawBranchId = req.body.branch_id ?? req.body.branchId;
+  if (rawBranchId !== undefined && rawBranchId !== null && rawBranchId !== "") {
+    branchId = parsePositiveInt(rawBranchId);
     if (!branchId) errors.push("A valid branch_id is required.");
   }
 

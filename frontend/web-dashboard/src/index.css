@@ -156,7 +156,7 @@ a:focus-visible {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
-  padding: 14px 12px 8px;
+  padding: 16px 12px 10px;
 }
 
 .sidebar-link {

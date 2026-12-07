@@ -6,12 +6,12 @@ const getInfraHealth = async (req, res) => {
 };
 
 const listRuns = async (req, res) => {
-  const items = simulationService.getSimulationRuns();
+  const items = await simulationService.getSimulationRuns();
   return res.status(200).json({ success: true, count: items.length, data: items });
 };
 
 const getRun = async (req, res) => {
-  const item = simulationService.getSimulationRunById(req.params.runId);
+  const item = await simulationService.getSimulationRunById(req.params.runId);
   if (!item) {
     return res.status(404).json({ success: false, message: "Simulation run not found." });
   }

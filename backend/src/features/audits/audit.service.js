@@ -349,14 +349,26 @@ const getAuditProgress = async (auditId) => {
   return { audit, events };
 };
 
-const getAuditFindings = async (auditId) => {
+const getAuditFindings = async (auditId, user = null) => {
   await getAuditById(auditId);
-  return auditRepository.findAuditFindings(auditId);
+  const rows = await auditRepository.findAuditFindings(auditId);
+  if (user && user.roleName !== "admin" && user.branchId) {
+    return rows.filter((f) => Number(f.branch_id) === Number(user.branchId));
+  }
+  return rows;
 };
 
-const getAuditRecommendations = async (auditId) => {
+const getAuditRecommendations = async (auditId, user = null) => {
   await getAuditById(auditId);
-  return auditRepository.findAuditRecommendations(auditId);
+  const rows = await auditRepository.findAuditRecommendations(auditId);
+  if (user && user.roleName !== "admin" && user.branchId) {
+    return rows.filter(
+      (r) =>
+        Number(r.destination_branch_id) === Number(user.branchId) ||
+        Number(r.source_branch_id) === Number(user.branchId),
+    );
+  }
+  return rows;
 };
 
 const getAuditValidation = async (auditId) => {
@@ -365,130 +377,155 @@ const getAuditValidation = async (auditId) => {
 };
 
 const approveRecommendation = async (recommendationId, { note }, user) => {
-  const rec = await auditRepository.findRecommendationById(recommendationId);
-  if (!rec) throw new AppError("Audit recommendation not found", 404);
-  if (rec.approval_status !== "PENDING") {
-    throw new AppError(`Recommendation already processed (${rec.approval_status})`, 409);
-  }
+  const conn = await pool.getConnection();
+  let rec;
+  let executedType;
+  let executedId = null;
 
-  // Branch-level permission check for non-admin managers
-  if (user.roleName !== "admin" && user.branchId && Number(user.branchId) !== Number(rec.destination_branch_id)) {
-    throw new AppError("Forbidden: you can only approve recommendations for your own branch.", 403);
-  }
+  try {
+    await conn.beginTransaction();
 
-  // Live DB Revalidation before execution
-  const [destRows] = await pool.execute(
-    `SELECT COALESCE(SUM(i.quantity), 0) AS live_qty
-     FROM inventory i
-     JOIN batches b ON b.batch_id = i.batch_id
-     WHERE i.branch_id = ? AND b.medicine_id = ?`,
-    [rec.destination_branch_id, rec.medicine_id],
-  );
-  const liveDestQty = Number(destRows[0]?.live_qty || 0);
+    const [recRows] = await conn.execute(
+      `SELECT * FROM audit_recommendations WHERE recommendation_id = ? FOR UPDATE`,
+      [recommendationId],
+    );
+    rec = recRows[0];
+    if (!rec) throw new AppError("Audit recommendation not found", 404);
+    if (rec.approval_status !== "PENDING") {
+      throw new AppError(`Recommendation already processed (${rec.approval_status})`, 409);
+    }
 
-  if (rec.recommendation_type === "TRANSFER" && rec.source_branch_id) {
-    const [srcRows] = await pool.execute(
-      `SELECT COALESCE(SUM(i.quantity), 0) AS src_qty
+    // Branch-level permission check for non-admin managers
+    if (user.roleName !== "admin" && user.branchId && Number(user.branchId) !== Number(rec.destination_branch_id)) {
+      throw new AppError("Forbidden: you can only approve recommendations for your own branch.", 403);
+    }
+
+    // Live DB Revalidation before execution
+    const [destRows] = await conn.execute(
+      `SELECT COALESCE(SUM(i.quantity), 0) AS live_qty
        FROM inventory i
        JOIN batches b ON b.batch_id = i.batch_id
        WHERE i.branch_id = ? AND b.medicine_id = ?`,
-      [rec.source_branch_id, rec.medicine_id],
+      [rec.destination_branch_id, rec.medicine_id],
     );
-    const liveSrcQty = Number(srcRows[0]?.src_qty || 0);
-    if (liveSrcQty < Number(rec.proposed_transfer_qty)) {
-      await auditRepository.updateRecommendationApproval(
+    const liveDestQty = Number(destRows[0]?.live_qty || 0);
+
+    if (rec.recommendation_type === "TRANSFER" && rec.source_branch_id) {
+      const [srcRows] = await conn.execute(
+        `SELECT COALESCE(SUM(i.quantity), 0) AS src_qty
+         FROM inventory i
+         JOIN batches b ON b.batch_id = i.batch_id
+         WHERE i.branch_id = ? AND b.medicine_id = ?`,
+        [rec.source_branch_id, rec.medicine_id],
+      );
+      const liveSrcQty = Number(srcRows[0]?.src_qty || 0);
+      if (liveSrcQty < Number(rec.proposed_transfer_qty)) {
+        await conn.execute(
+          `UPDATE audit_recommendations SET approval_status = 'OUTDATED' WHERE recommendation_id = ?`,
+          [recommendationId],
+        );
+        await conn.execute(
+          `INSERT INTO recommendation_approvals
+           (recommendation_id, audit_id, reviewer_user_id, decision, review_note, live_revalidation_passed, revalidation_message, executed_operation_id)
+           VALUES (?, ?, ?, 'REJECTED', ?, 0, ?, NULL)`,
+          [
+            recommendationId,
+            rec.audit_id,
+            user.userId,
+            note || "Auto-marked OUTDATED during live pre-execution check",
+            `Source stock (${liveSrcQty}) is now below proposed transfer (${rec.proposed_transfer_qty}).`,
+          ],
+        );
+        await conn.commit();
+        throw new AppError(
+          `Inventory changed since audit: source branch only has ${liveSrcQty} units. Please run a new AI Audit.`,
+          409,
+        );
+      }
+    }
+
+    // Backend executes authorized operation (creates approved transfer or purchase record)
+    executedType = rec.recommendation_type;
+
+    if (rec.recommendation_type === "TRANSFER" && rec.source_branch_id) {
+      const [batchRows] = await conn.execute(
+        `SELECT i.batch_id FROM inventory i JOIN batches b ON b.batch_id = i.batch_id
+         WHERE i.branch_id = ? AND b.medicine_id = ? AND i.quantity > 0
+         ORDER BY b.expiry_date ASC LIMIT 1`,
+        [rec.source_branch_id, rec.medicine_id],
+      );
+      const [trRes] = await conn.execute(
+        `INSERT INTO transfers (source_branch_id, destination_branch_id, status, requested_by, approved_by, notes, approved_at)
+         VALUES (?, ?, 'approved', ?, ?, ?, NOW())`,
+        [
+          rec.source_branch_id,
+          rec.destination_branch_id,
+          user.userId,
+          user.userId,
+          `Approved from AI Audit ${rec.audit_id} (${recommendationId})`,
+        ],
+      );
+      executedId = trRes.insertId;
+      if (batchRows[0]?.batch_id) {
+        await conn.execute(
+          `INSERT INTO transfer_items (transfer_id, batch_id, quantity) VALUES (?, ?, ?)`,
+          [executedId, batchRows[0].batch_id, Number(rec.proposed_transfer_qty || 1)],
+        );
+      }
+    } else {
+      const [supRows] = await conn.execute(`SELECT supplier_id FROM suppliers LIMIT 1`);
+      const supplierId = supRows[0]?.supplier_id || 1;
+      const [poRes] = await conn.execute(
+        `INSERT INTO purchases (branch_id, supplier_id, status, total_amount, requested_by, approved_by, notes, approved_at)
+         VALUES (?, ?, 'approved', 0, ?, ?, ?, NOW())`,
+        [
+          rec.destination_branch_id,
+          supplierId,
+          user.userId,
+          user.userId,
+          `Approved from AI Audit ${rec.audit_id} (${recommendationId})`,
+        ],
+      );
+      executedId = poRes.insertId;
+      await conn.execute(
+        `INSERT INTO purchase_items (purchase_id, medicine_id, quantity, unit_cost) VALUES (?, ?, ?, 0)`,
+        [executedId, rec.medicine_id, Number(rec.recommended_purchase_qty || 1)],
+      );
+    }
+
+    await conn.execute(
+      `UPDATE audit_recommendations
+       SET approval_status = 'EXECUTED', executed_entity_type = ?, executed_entity_id = ?
+       WHERE recommendation_id = ?`,
+      [executedType, executedId, recommendationId],
+    );
+    await conn.execute(
+      `INSERT INTO recommendation_approvals
+       (recommendation_id, audit_id, reviewer_user_id, decision, review_note, live_revalidation_passed, revalidation_message, executed_operation_id)
+       VALUES (?, ?, ?, 'APPROVED', ?, 1, ?, ?)`,
+      [
         recommendationId,
-        { approval_status: "OUTDATED" },
-        {
-          audit_id: rec.audit_id,
-          reviewer_user_id: user.userId,
-          decision: "REJECTED",
-          review_note: note || "Auto-marked OUTDATED during live pre-execution check",
-          live_revalidation_passed: false,
-          revalidation_message: `Source stock (${liveSrcQty}) is now below proposed transfer (${rec.proposed_transfer_qty}).`,
-        },
-      );
-      throw new AppError(
-        `Inventory changed since audit: source branch only has ${liveSrcQty} units. Please run a new AI Audit.`,
-        409,
-      );
-    }
-  }
-
-  // Backend executes authorized operation (creates pending/approved transfer or purchase record)
-  let executedType = rec.recommendation_type;
-  let executedId = null;
-
-  if (rec.recommendation_type === "TRANSFER" && rec.source_branch_id) {
-    const [batchRows] = await pool.execute(
-      `SELECT i.batch_id FROM inventory i JOIN batches b ON b.batch_id = i.batch_id
-       WHERE i.branch_id = ? AND b.medicine_id = ? AND i.quantity > 0
-       ORDER BY b.expiry_date ASC LIMIT 1`,
-      [rec.source_branch_id, rec.medicine_id],
-    );
-    const [trRes] = await pool.execute(
-      `INSERT INTO transfers (source_branch_id, destination_branch_id, status, requested_by, approved_by, notes, approved_at)
-       VALUES (?, ?, 'approved', ?, ?, ?, NOW())`,
-      [
-        rec.source_branch_id,
-        rec.destination_branch_id,
+        rec.audit_id,
         user.userId,
-        user.userId,
-        `Approved from AI Audit ${rec.audit_id} (${recommendationId})`,
+        note || null,
+        `Live destination stock verified (${liveDestQty} units). Executed ${executedType} #${executedId}.`,
+        executedId,
       ],
     );
-    executedId = trRes.insertId;
-    if (batchRows[0]?.batch_id) {
-      await pool.execute(
-        `INSERT INTO transfer_items (transfer_id, batch_id, quantity) VALUES (?, ?, ?)`,
-        [executedId, batchRows[0].batch_id, Number(rec.proposed_transfer_qty || 1)],
-      );
-    }
-  } else {
-    const [supRows] = await pool.execute(`SELECT supplier_id FROM suppliers LIMIT 1`);
-    const supplierId = supRows[0]?.supplier_id || 1;
-    const [poRes] = await pool.execute(
-      `INSERT INTO purchases (branch_id, supplier_id, status, total_amount, requested_by, approved_by, notes, approved_at)
-       VALUES (?, ?, 'approved', 0, ?, ?, ?, NOW())`,
-      [
-        rec.destination_branch_id,
-        supplierId,
-        user.userId,
-        user.userId,
-        `Approved from AI Audit ${rec.audit_id} (${recommendationId})`,
-      ],
+    await conn.execute(
+      `UPDATE ai_recommendations
+       SET status = 'executed', reviewed_by = ?, reviewed_at = NOW(), executed_entity_type = ?, executed_entity_id = ?
+       WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending'`,
+      [user.userId, executedType.toLowerCase(), executedId, rec.destination_branch_id, rec.medicine_id],
     );
-    executedId = poRes.insertId;
-    await pool.execute(
-      `INSERT INTO purchase_items (purchase_id, medicine_id, quantity, unit_cost) VALUES (?, ?, ?, 0)`,
-      [executedId, rec.medicine_id, Number(rec.recommended_purchase_qty || 1)],
-    );
+
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
   }
-
-  await auditRepository.updateRecommendationApproval(
-    recommendationId,
-    {
-      approval_status: "EXECUTED",
-      executed_entity_type: executedType,
-      executed_entity_id: executedId,
-    },
-    {
-      audit_id: rec.audit_id,
-      reviewer_user_id: user.userId,
-      decision: "APPROVED",
-      review_note: note || null,
-      live_revalidation_passed: true,
-      revalidation_message: `Live destination stock verified (${liveDestQty} units). Executed ${executedType} #${executedId}.`,
-      executed_operation_id: executedId,
-    },
-  );
-
-  await pool.execute(
-    `UPDATE ai_recommendations
-     SET status = 'executed', reviewed_by = ?, reviewed_at = NOW(), executed_entity_type = ?, executed_entity_id = ?
-     WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending'`,
-    [user.userId, executedType.toLowerCase(), executedId, rec.destination_branch_id, rec.medicine_id],
-  );
 
   await auditLogger.logAudit({
     userId: user.userId,

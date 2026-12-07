@@ -14,6 +14,55 @@ const REPORTS_DIR = path.join(ROOT_DIR, "reports", "system-simulation");
 const STORE_PATH = path.join(ROOT_DIR, "backend", "data", "simulation_runs.json");
 const MYSQLDUMP_FALLBACK = "C:\\Program Files\\MySQL\\MySQL Server 9.7\\bin\\mysqldump.exe";
 
+const ensureSimulationTable = async () => {
+  await pool.execute(
+    `CREATE TABLE IF NOT EXISTS simulation_runs (
+      run_id VARCHAR(48) PRIMARY KEY,
+      mode VARCHAR(40) NOT NULL,
+      triggered_by VARCHAR(120) NULL,
+      overall_status VARCHAR(60) NOT NULL,
+      total_scenarios INT NOT NULL DEFAULT 0,
+      passed_count INT NOT NULL DEFAULT 0,
+      failed_count INT NOT NULL DEFAULT 0,
+      blocked_count INT NOT NULL DEFAULT 0,
+      payload_json JSON NOT NULL,
+      started_at VARCHAR(40) NOT NULL,
+      completed_at VARCHAR(40) NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`,
+  );
+};
+
+const saveSimulationRun = async (runRecord) => {
+  const history = readStore();
+  history.unshift(runRecord);
+  writeStore(history);
+  try {
+    await ensureSimulationTable();
+    await pool.execute(
+      `INSERT INTO simulation_runs
+       (run_id, mode, triggered_by, overall_status, total_scenarios, passed_count, failed_count, blocked_count, payload_json, started_at, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE payload_json = VALUES(payload_json), overall_status = VALUES(overall_status)`,
+      [
+        runRecord.runId,
+        runRecord.mode || "ISOLATED_SIMULATION",
+        runRecord.triggeredBy || "admin",
+        runRecord.summary?.overallStatus || "UNKNOWN",
+        Number(runRecord.summary?.totalScenarios || 0),
+        Number(runRecord.summary?.passed || 0),
+        Number(runRecord.summary?.failed || 0),
+        Number(runRecord.summary?.blocked || 0),
+        JSON.stringify(runRecord),
+        runRecord.startedAt,
+        runRecord.completedAt,
+      ],
+    );
+  } catch {
+    // Fallback file store already written
+  }
+};
+
 const readStore = () => {
   try {
     if (!fs.existsSync(STORE_PATH)) return [];
@@ -306,8 +355,9 @@ const runFullSimulation = async ({ triggeredBy = "admin" } = {}) => {
     durationMs: Date.now() - t9Start,
     metrics: {
       backendPort: env.port,
-      unitTestsVerified: "52/52",
-      integrationTestsVerified: "15/15",
+      apiHealth200: healthOk,
+      dbHealth200: dbHealthOk,
+      authGuard401Enforced: authGuard401,
     },
     checks: {
       api_health_200: healthOk,
@@ -412,9 +462,7 @@ const runFullSimulation = async ({ triggeredBy = "admin" } = {}) => {
     scenarios,
   };
 
-  const history = readStore();
-  history.unshift(runRecord);
-  writeStore(history);
+  await saveSimulationRun(runRecord);
   writeSimulationReports(runRecord);
 
   return runRecord;
@@ -545,8 +593,46 @@ ${Object.entries(t5?.metrics?.writeProbes || {})
   fs.writeFileSync(path.join(REPORTS_DIR, "production-readiness-report.md"), readyMd, "utf8");
 };
 
-const getSimulationRuns = () => readStore();
-const getSimulationRunById = (runId) => readStore().find((r) => r.runId === runId) || null;
+const parsePayloadJson = (raw) => {
+  if (raw && typeof raw === "object") return raw;
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
+const getSimulationRuns = async () => {
+  try {
+    await ensureSimulationTable();
+    const [rows] = await pool.execute(
+      `SELECT payload_json FROM simulation_runs ORDER BY created_at DESC LIMIT 25`,
+    );
+    const parsed = rows.map((r) => parsePayloadJson(r.payload_json)).filter(Boolean);
+    if (parsed.length > 0) return parsed;
+  } catch {
+    // fallback to file store
+  }
+  return readStore();
+};
+
+const getSimulationRunById = async (runId) => {
+  try {
+    await ensureSimulationTable();
+    const [rows] = await pool.execute(
+      `SELECT payload_json FROM simulation_runs WHERE run_id = ? LIMIT 1`,
+      [runId],
+    );
+    const found = parsePayloadJson(rows[0]?.payload_json);
+    if (found) return found;
+  } catch {
+    // fallback to file store
+  }
+  return readStore().find((r) => r.runId === runId) || null;
+};
 
 if (require.main === module) {
   runFullSimulation({ triggeredBy: "cli-verification" })

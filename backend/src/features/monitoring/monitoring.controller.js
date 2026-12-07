@@ -14,6 +14,7 @@ const getHistory = async (req, res) => {
   const data = await scheduler.getHistoryAnalytics({
     range: req.query.range || "7d",
     branchId: req.query.branchId || null,
+    user: req.user,
   });
   return res.status(200).json({ success: true, data });
 };
