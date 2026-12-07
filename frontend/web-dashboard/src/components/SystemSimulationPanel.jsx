@@ -98,13 +98,46 @@ export default function SystemSimulationPanel() {
   };
 
   const badgeStyle = (status) => {
-    if (status === 'PASSED' || status === 'HEALTHY' || status === 'ACTIVE') {
+    if (status === 'PASSED' || status === 'HEALTHY' || status === 'ACTIVE' || status === 'ALL_PASSED') {
       return { background: 'rgba(16,185,129,0.18)', color: '#6ee7b7', border: '1px solid rgba(16,185,129,0.35)' };
     }
-    if (status === 'BLOCKED' || status === 'NOT_CONFIGURED' || status === 'LOCAL_DUMP_ONLY') {
+    if (status === 'BLOCKED' || status === 'NOT_CONFIGURED' || status === 'LOCAL_DUMP_ONLY' || status === 'PASSED_WITH_INFRA_BLOCKERS') {
       return { background: 'rgba(245,158,11,0.18)', color: '#fcd34d', border: '1px solid rgba(245,158,11,0.35)' };
     }
     return { background: 'rgba(244,63,94,0.18)', color: '#fda4af', border: '1px solid rgba(244,63,94,0.35)' };
+  };
+
+  const humanizeKey = (key) =>
+    String(key)
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/_/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const formatMetricValue = (val) => {
+    if (val === null || val === undefined || val === '') return '—';
+    if (typeof val === 'boolean') return val ? tr('Yes', 'نعم') : tr('No', 'لا');
+    if (Array.isArray(val)) {
+      if (val.length === 0) return '—';
+      if (typeof val[0] === 'object') {
+        return val
+          .map((item) => item.case || item.id || item.name || item.status || JSON.stringify(item))
+          .join(', ');
+      }
+      return val.join(', ');
+    }
+    if (typeof val === 'object') {
+      const entries = Object.entries(val);
+      if (entries.length === 0) return '—';
+      return entries
+        .map(([k, v]) => {
+          if (v && typeof v === 'object' && 'blocked' in v) {
+            return `${humanizeKey(k)}: ${v.blocked ? 'Blocked ✓' : 'Allowed ✗'}`;
+          }
+          return `${humanizeKey(k)}: ${typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}`;
+        })
+        .join(' • ');
+    }
+    return String(val);
   };
 
   return (
@@ -422,28 +455,39 @@ export default function SystemSimulationPanel() {
                             border: `1px solid ${v ? 'rgba(16,185,129,0.28)' : 'rgba(244,63,94,0.28)'}`,
                           }}
                         >
-                          {k}: {v ? '✓' : '✗'}
+                          {humanizeKey(k)}: {v ? '✓' : '✗'}
                         </span>
                       ))}
                     </div>
                   )}
                   {s.metrics && Object.keys(s.metrics).length > 0 && (
-                    <pre
+                    <div
                       style={{
-                        marginTop: '8px',
-                        marginBottom: 0,
-                        padding: '8px',
-                        borderRadius: '6px',
-                        background: 'rgba(2, 6, 23, 0.7)',
-                        color: '#cbd5e1',
-                        fontSize: '11px',
-                        overflowX: 'auto',
-                        whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-word',
+                        marginTop: '10px',
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                        gap: '8px',
                       }}
                     >
-                      {JSON.stringify(s.metrics, null, 2)}
-                    </pre>
+                      {Object.entries(s.metrics).map(([k, v]) => (
+                        <div
+                          key={k}
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: '8px',
+                            background: 'rgba(2, 6, 23, 0.55)',
+                            border: '1px solid rgba(148, 163, 184, 0.16)',
+                          }}
+                        >
+                          <div style={{ fontSize: '10.5px', color: '#94a3b8', marginBottom: '2px' }}>
+                            {humanizeKey(k)}
+                          </div>
+                          <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#e2e8f0', wordBreak: 'break-word' }}>
+                            {formatMetricValue(v)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   )}
                 </div>
               ))}
