@@ -1,10 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Download, Printer } from 'lucide-react';
 import { getReportsOverview } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import { DonutChart, SalesChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
+
+const PAGE_SIZE = 15;
+
+function escapeCsvCell(val) {
+  const raw = val === null || val === undefined ? '' : String(val);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function downloadCsv(filename, headers, rows) {
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function Reports() {
   const { tr } = usePreferences();
@@ -12,6 +35,10 @@ export default function Reports() {
   const isAuditTab = searchParams.get('tab') === 'audit';
   const [data, setData] = useState(null);
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'medicine'
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [auditPage, setAuditPage] = useState(1);
+  const [salesPage, setSalesPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -21,6 +48,62 @@ export default function Reports() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
+
+  const inDateRange = (iso) => {
+    if (!fromDate && !toDate) return true;
+    if (dateRangeInvalid) return false;
+    const d = String(iso || '').slice(0, 10);
+    if (!d) return false;
+    if (fromDate && d < fromDate) return false;
+    if (toDate && d > toDate) return false;
+    return true;
+  };
+
+  const filteredAuditLogs = useMemo(
+    () => (data?.auditLogs || []).filter((l) => inDateRange(l.timestamp)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, fromDate, toDate, dateRangeInvalid],
+  );
+  const filteredSales = useMemo(
+    () => (data?.recentSales || []).filter((s) => inDateRange(s.createdAt)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, fromDate, toDate, dateRangeInvalid],
+  );
+
+  const totalAuditPages = Math.max(1, Math.ceil(filteredAuditLogs.length / PAGE_SIZE));
+  const safeAuditPage = Math.min(auditPage, totalAuditPages);
+  const pagedAuditLogs = filteredAuditLogs.slice((safeAuditPage - 1) * PAGE_SIZE, safeAuditPage * PAGE_SIZE);
+
+  const totalSalesPages = Math.max(1, Math.ceil(filteredSales.length / PAGE_SIZE));
+  const safeSalesPage = Math.min(salesPage, totalSalesPages);
+  const pagedSales = filteredSales.slice((safeSalesPage - 1) * PAGE_SIZE, safeSalesPage * PAGE_SIZE);
+
+  const handleExportCsv = () => {
+    if (isAuditTab) {
+      downloadCsv(
+        'audit-logs-report.csv',
+        ['Event', 'Actor', 'Target', 'Timestamp'],
+        filteredAuditLogs.map((l) => [l.action || '', l.actor || '', l.target || '', formatDateTime(l.timestamp)]),
+      );
+      return;
+    }
+    downloadCsv(
+      'sales-report.csv',
+      ['Medicine', 'Branch', 'Batch', 'Quantity', 'Unit Price (EGP)', 'Total (EGP)', 'Sold By', 'Date'],
+      filteredSales.map((s) => [
+        s.medicineName || '',
+        s.branchName || '',
+        s.batchNumber || '',
+        Number(s.quantity || 0),
+        Number(s.unitPrice || 0),
+        Number(s.totalPrice || 0),
+        s.soldBy || '',
+        formatDateTime(s.createdAt),
+      ]),
+    );
+  };
 
   const totalUnits = (data?.branchStock || []).reduce((s, b) => s + b.units, 0);
   const segments = (data?.branchStock || []).map((b) => ({
@@ -35,21 +118,75 @@ export default function Reports() {
       <PageHeader
         title={isAuditTab ? tr('Audit Logs', 'سجل التدقيق') : tr('Reports', 'التقارير')}
         action={
-          <div style={{ display: 'flex', gap: '8px' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <Button variant={!isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({})}>
               {tr('Reports Overview', 'نظرة عامة للتقارير')}
             </Button>
             <Button variant={isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({ tab: 'audit' })}>
               {tr('Audit Logs', 'سجل التدقيق')}
             </Button>
+            <Button variant="secondary" onClick={handleExportCsv} disabled={loading || !data}>
+              <Download size={14} /> {tr('Export CSV', 'تصدير CSV')}
+            </Button>
+            <Button variant="secondary" onClick={() => window.print()} disabled={loading || !data}>
+              <Printer size={14} /> {tr('Print / PDF', 'طباعة / PDF')}
+            </Button>
           </div>
         }
       />
 
+      <Card style={{ marginBottom: '16px', padding: '12px 16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <label style={{ fontSize: '12.5px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {tr('From:', 'من:')}
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => { setFromDate(e.target.value); setAuditPage(1); setSalesPage(1); }}
+              className="form-input"
+              style={{ width: 'auto', padding: '6px 10px' }}
+            />
+          </label>
+          <label style={{ fontSize: '12.5px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            {tr('To:', 'إلى:')}
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => { setToDate(e.target.value); setAuditPage(1); setSalesPage(1); }}
+              className="form-input"
+              style={{ width: 'auto', padding: '6px 10px' }}
+            />
+          </label>
+          {(fromDate || toDate) && (
+            <Button variant="secondary" style={{ padding: '6px 10px', fontSize: '12px' }} onClick={() => { setFromDate(''); setToDate(''); }}>
+              {tr('Clear Dates', 'مسح التاريخ')}
+            </Button>
+          )}
+          {dateRangeInvalid && (
+            <span role="alert" style={{ fontSize: '12px', color: '#fb7185', fontWeight: 600 }}>
+              {tr("'From' date cannot be after 'To' date.", 'تاريخ البداية لا يمكن أن يكون بعد تاريخ النهاية.')}
+            </span>
+          )}
+        </div>
+      </Card>
+
       <AsyncState loading={loading} error={error}>
         {isAuditTab ? (
           <Card>
-            <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>{tr('Activity & Audit Log', 'سجل النشاط والتدقيق')}</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
+                {tr('Activity & Audit Log', 'سجل النشاط والتدقيق')} ({filteredAuditLogs.length})
+              </h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                <Button variant="secondary" style={{ padding: '4px 10px', fontSize: '12px' }} disabled={safeAuditPage <= 1} onClick={() => setAuditPage((p) => Math.max(1, p - 1))}>
+                  {tr('Prev', 'السابق')}
+                </Button>
+                <span>{safeAuditPage} / {totalAuditPages}</span>
+                <Button variant="secondary" style={{ padding: '4px 10px', fontSize: '12px' }} disabled={safeAuditPage >= totalAuditPages} onClick={() => setAuditPage((p) => Math.min(totalAuditPages, p + 1))}>
+                  {tr('Next', 'التالي')}
+                </Button>
+              </div>
+            </div>
             <div className="table-scroll">
               <table className="clean-table">
                 <thead>
@@ -61,14 +198,18 @@ export default function Reports() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(data?.auditLogs || []).map((log) => (
-                    <tr key={log.id}>
-                      <td style={{ fontWeight: 600, fontSize: '12px' }}>{log.action}</td>
-                      <td>{log.actor}</td>
-                      <td>{log.target}</td>
-                      <td style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{formatDateTime(log.timestamp)}</td>
-                    </tr>
-                  ))}
+                  {pagedAuditLogs.length === 0 ? (
+                    <tr><td colSpan={4} style={{ textAlign: 'center', color: 'var(--text-muted)' }}>{tr('No audit logs in selected range.', 'لا توجد سجلات في هذا النطاق.')}</td></tr>
+                  ) : (
+                    pagedAuditLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td style={{ fontWeight: 600, fontSize: '12px' }}>{log.action}</td>
+                        <td>{log.actor}</td>
+                        <td>{log.target}</td>
+                        <td style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{formatDateTime(log.timestamp)}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
             </div>
@@ -121,9 +262,22 @@ export default function Reports() {
         </div>
 
         <Card style={{ marginBottom: '16px' }}>
-          <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>{tr('Sales Details', 'تفاصيل المبيعات')}</h3>
-          {!data?.recentSales?.length ? (
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '13.5px' }}>{tr('No sales recorded yet.', 'لا توجد مبيعات مسجلة بعد.')}</p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>{tr('Sales Details', 'تفاصيل المبيعات')} ({filteredSales.length})</h3>
+            {filteredSales.length > PAGE_SIZE && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                <Button variant="secondary" style={{ padding: '4px 10px', fontSize: '12px' }} disabled={safeSalesPage <= 1} onClick={() => setSalesPage((p) => Math.max(1, p - 1))}>
+                  {tr('Prev', 'السابق')}
+                </Button>
+                <span>{safeSalesPage} / {totalSalesPages}</span>
+                <Button variant="secondary" style={{ padding: '4px 10px', fontSize: '12px' }} disabled={safeSalesPage >= totalSalesPages} onClick={() => setSalesPage((p) => Math.min(totalSalesPages, p + 1))}>
+                  {tr('Next', 'التالي')}
+                </Button>
+              </div>
+            )}
+          </div>
+          {!filteredSales.length ? (
+            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '13.5px' }}>{tr('No sales recorded in this range.', 'لا توجد مبيعات مسجلة في هذا النطاق.')}</p>
           ) : (
             <div className="table-scroll">
               <table className="clean-table">
@@ -140,7 +294,7 @@ export default function Reports() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.recentSales.slice(0, 15).map((s) => (
+                  {pagedSales.map((s) => (
                     <tr key={s.id}>
                       <td style={{ fontWeight: 600 }}>{s.medicineName}</td>
                       <td>{s.branchName}</td>

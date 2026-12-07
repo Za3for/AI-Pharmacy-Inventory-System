@@ -845,7 +845,14 @@ a:focus-visible {
     transition: transform 0.2s ease;
   }
 
-  .app-sidebar.is-open {
+  [dir="rtl"] .app-sidebar {
+    left: auto;
+    right: 0;
+    transform: translateX(100%);
+  }
+
+  .app-sidebar.is-open,
+  [dir="rtl"] .app-sidebar.is-open {
     transform: translateX(0);
   }
 

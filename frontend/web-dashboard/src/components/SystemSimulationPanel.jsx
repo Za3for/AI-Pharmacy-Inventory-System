@@ -51,6 +51,15 @@ export default function SystemSimulationPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    if (!inspectedRun) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setInspectedRun(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [inspectedRun]);
+
   const handleRunSimulation = async () => {
     setRunning(true);
     setError('');

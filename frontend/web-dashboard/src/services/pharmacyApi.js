@@ -400,7 +400,7 @@ export const getReportsOverview = async () => {
     canViewSales ? apiRequest('/reports/sales-summary').catch(() => []) : Promise.resolve([]),
     canViewSales ? apiRequest('/sales?type=sale&limit=100').catch(() => []) : Promise.resolve([]),
     canManageAdmin(getUser())
-      ? apiRequest('/reports/audit-logs?limit=15').catch(() => [])
+      ? apiRequest('/reports/audit-logs?limit=200').catch(() => [])
       : Promise.resolve([]),
   ]);
 
