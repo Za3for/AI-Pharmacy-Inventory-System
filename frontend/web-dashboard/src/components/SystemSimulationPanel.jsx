@@ -31,8 +31,8 @@ export default function SystemSimulationPanel() {
         apiRequest('/simulation/infra'),
         apiRequest('/simulation/runs'),
       ]);
-      setInfra(infraRes?.data || null);
-      const list = runsRes?.data || [];
+      setInfra(infraRes?.data ?? infraRes ?? null);
+      const list = Array.isArray(runsRes) ? runsRes : runsRes?.data || [];
       setRuns(list);
       if (list.length > 0 && !activeRun) {
         setActiveRun(list[0]);
@@ -54,7 +54,7 @@ export default function SystemSimulationPanel() {
     setError('');
     try {
       const res = await apiRequest('/simulation/run', { method: 'POST' });
-      const newRun = res?.data;
+      const newRun = res?.data ?? res;
       if (newRun) {
         setActiveRun(newRun);
         setRuns((prev) => [newRun, ...prev]);
