@@ -633,7 +633,8 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                     mod = importlib.util.module_from_spec(spec)
                     assert spec and spec.loader
                     spec.loader.exec_module(mod)
-                    self._send(200, mod.run_simulation_suite())
+                    backend_user = payload.get("backend_db_user")
+                    self._send(200, mod.run_simulation_suite(backend_db_user=str(backend_user) if backend_user else None))
                 else:
                     self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, config, date.today()))
             except Exception as error:  # the backend falls back to its built-in assistant on non-2xx

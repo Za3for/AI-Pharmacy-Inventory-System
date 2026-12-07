@@ -131,7 +131,7 @@ const runPythonSimulation = async () => {
     const res = await fetch(`${origin}/simulation/run`, {
       method: "POST",
       headers,
-      body: JSON.stringify({}),
+      body: JSON.stringify({ backend_db_user: env.db.user }),
       signal: AbortSignal.timeout(45000),
     });
     if (!res.ok) {

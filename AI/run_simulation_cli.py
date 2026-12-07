@@ -447,7 +447,7 @@ def run_test_4_validation_agent(ds: dict[str, Any], cfg: Any, n3: Any, pipelines
     }
 
 
-def run_test_5_db_security() -> dict[str, Any]:
+def run_test_5_db_security(backend_db_user: str | None = None) -> dict[str, Any]:
     t0 = time.perf_counter()
     env_vals = _load_env_file(Path(__file__).resolve().parent / ".env")
     backend_env = _load_env_file(Path(__file__).resolve().parents[1] / "backend" / ".env")
@@ -457,7 +457,7 @@ def run_test_5_db_security() -> dict[str, Any]:
     db_user = env_vals.get("DB_USER") or os.getenv("DB_USER", "ai_agents_ro")
     db_pass = env_vals.get("DB_PASSWORD") if "DB_PASSWORD" in env_vals else os.getenv("DB_PASSWORD", "")
     db_name = env_vals.get("DB_NAME") or os.getenv("DB_NAME", "pharmacy_inventory")
-    backend_user = backend_env.get("DB_USER", "")
+    backend_user = (backend_db_user or backend_env.get("DB_USER") or os.getenv("BACKEND_DB_USER", "")).strip()
 
     conn = pymysql.connect(host=db_host, port=db_port, user=db_user, password=db_pass, database=db_name)
     grants: list[str] = []
@@ -519,7 +519,7 @@ def run_test_5_db_security() -> dict[str, Any]:
     }
 
 
-def run_simulation_suite() -> dict[str, Any]:
+def run_simulation_suite(backend_db_user: str | None = None) -> dict[str, Any]:
     cfg = load_policy_config()
     ds = build_synthetic_dataset()
 
@@ -530,7 +530,7 @@ def run_simulation_suite() -> dict[str, Any]:
     t3 = run_test_3_decision_agent(ds, cfg, n2, n3)
     pipelines = t3.pop("_pipelines")
     t4 = run_test_4_validation_agent(ds, cfg, n3, pipelines)
-    t5 = run_test_5_db_security()
+    t5 = run_test_5_db_security(backend_db_user=backend_db_user)
 
     results = [t1, t2, t3, t4, t5]
     return {
