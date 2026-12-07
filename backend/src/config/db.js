@@ -1,6 +1,8 @@
 const mysql = require("mysql2/promise");
 const env = require("./env");
 
+const poolLimit = Number(process.env.DB_POOL_LIMIT) || 25;
+
 /**
  * Shared MySQL connection pool configured from validated environment variables.
  */
@@ -11,8 +13,9 @@ const pool = mysql.createPool({
   password: env.db.password,
   database: env.db.name,
   waitForConnections: true,
-  connectionLimit: 10,
+  connectionLimit: poolLimit,
   queueLimit: 0,
+  connectTimeout: 10000,
   allowPublicKeyRetrieval: true,
 });
 
@@ -27,8 +30,9 @@ const readPool = env.db.readHost
       password: env.db.password,
       database: env.db.name,
       waitForConnections: true,
-      connectionLimit: 10,
+      connectionLimit: poolLimit,
       queueLimit: 0,
+      connectTimeout: 10000,
       allowPublicKeyRetrieval: true,
     })
   : pool;

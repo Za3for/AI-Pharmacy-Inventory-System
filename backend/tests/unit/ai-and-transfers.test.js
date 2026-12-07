@@ -18,6 +18,8 @@ const notificationService = require("../../src/features/notifications/notificati
 const notificationRepository = require("../../src/features/notifications/notification.repository");
 const chatbotService = require("../../src/features/chatbot/chatbot.service");
 const reportRepository = require("../../src/features/reports/report.repository");
+const auditRepository = require("../../src/features/audits/audit.repository");
+const monitoringRepository = require("../../src/features/monitoring/monitoring.repository");
 
 const mockConn = {
   beginTransaction: async () => {},
@@ -194,5 +196,28 @@ describe("Transfers, AI Recommendations, Notifications & Chatbot Unit Tests", ()
         ),
       (err) => err instanceof AppError && err.statusCode === 403,
     );
+  });
+
+  it("auditRepository.updateAudit & monitoringRepository.updateAlertStatus ignore non-whitelisted SQL columns", async () => {
+    const executedSql = [];
+    mock.method(pool, "execute", async (sql, params) => {
+      executedSql.push({ sql, params });
+      return [[{ alert_id: "alrt-1", status: "Resolved" }]];
+    });
+
+    await auditRepository.updateAudit("aud-1", {
+      status: "COMPLETED",
+      "injected_col = 1; --": "bad",
+    });
+    assert.equal(executedSql.length, 1);
+    assert.match(executedSql[0].sql, /^UPDATE inventory_audits SET status = \? WHERE audit_id = \?$/);
+    assert.deepEqual(executedSql[0].params, ["COMPLETED", "aud-1"]);
+
+    await monitoringRepository.updateAlertStatus("alrt-1", {
+      status: "Resolved",
+      "bad_key = 'x'": "evil",
+    });
+    assert.ok(executedSql[1].sql.startsWith("UPDATE inventory_alerts SET status = ? WHERE alert_id = ?"));
+    assert.deepEqual(executedSql[1].params, ["Resolved", "alrt-1"]);
   });
 });

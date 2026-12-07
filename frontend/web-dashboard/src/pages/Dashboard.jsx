@@ -252,10 +252,8 @@ export default function Dashboard() {
                             {row.count} {tr('items', 'عناصر')}
                           </div>
                         </div>
-                        <Link to={row.to} style={{ textDecoration: 'none' }}>
-                          <Button variant="secondary" style={{ padding: '6px 12px', fontSize: '12px' }}>
-                            {row.action} →
-                          </Button>
+                        <Link to={row.to} className="btn-pill btn-pill-soft" style={{ textDecoration: 'none', padding: '6px 12px', fontSize: '12px' }}>
+                          {row.action} →
                         </Link>
                       </div>
                     ))}
@@ -283,17 +281,17 @@ export default function Dashboard() {
                       </p>
                     </div>
                     <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                      <Link to="/sales" style={{ textDecoration: 'none' }}>
-                        <Button><ShoppingCart size={15} /> {tr('Open Sales & Returns POS', 'فتح نقطة البيع والمرتجعات')}</Button>
+                      <Link to="/sales" className="btn-pill btn-pill-dark" style={{ textDecoration: 'none' }}>
+                        <ShoppingCart size={15} /> {tr('Open Sales & Returns POS', 'فتح نقطة البيع والمرتجعات')}
                       </Link>
-                      <Link to="/inventory" style={{ textDecoration: 'none' }}>
-                        <Button variant="secondary"><Pill size={15} /> {tr('Check Stock', 'فحص المخزون')}</Button>
+                      <Link to="/inventory" className="btn-pill btn-pill-soft" style={{ textDecoration: 'none' }}>
+                        <Pill size={15} /> {tr('Check Stock', 'فحص المخزون')}
                       </Link>
-                      <Link to="/recommendations" style={{ textDecoration: 'none' }}>
-                        <Button variant="secondary"><Bot size={15} /> {tr('Report Shortage', 'إبلاغ بنواقص')}</Button>
+                      <Link to="/recommendations" className="btn-pill btn-pill-soft" style={{ textDecoration: 'none' }}>
+                        <Bot size={15} /> {tr('Report Shortage', 'إبلاغ بنواقص')}
                       </Link>
-                      <Link to="/reports" style={{ textDecoration: 'none' }}>
-                        <Button variant="secondary"><BarChart3 size={15} /> {tr('View Reports', 'عرض التقارير')}</Button>
+                      <Link to="/reports" className="btn-pill btn-pill-soft" style={{ textDecoration: 'none' }}>
+                        <BarChart3 size={15} /> {tr('View Reports', 'عرض التقارير')}
                       </Link>
                     </div>
                   </div>
@@ -322,14 +320,14 @@ export default function Dashboard() {
                       </p>
                     </div>
                     <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                      <Link to="/operations?tab=transfers" style={{ textDecoration: 'none' }}>
-                        <Button><ArrowLeftRight size={15} /> {tr('Create Transfer Request', 'طلب تحويل')}</Button>
+                      <Link to="/operations?tab=transfers" className="btn-pill btn-pill-dark" style={{ textDecoration: 'none' }}>
+                        <ArrowLeftRight size={15} /> {tr('Create Transfer Request', 'طلب تحويل')}
                       </Link>
-                      <Link to="/operations?tab=purchases" style={{ textDecoration: 'none' }}>
-                        <Button variant="secondary"><ShoppingCart size={15} /> {tr('Create Purchase Request', 'طلب شراء')}</Button>
+                      <Link to="/operations?tab=purchases" className="btn-pill btn-pill-soft" style={{ textDecoration: 'none' }}>
+                        <ShoppingCart size={15} /> {tr('Create Purchase Request', 'طلب شراء')}
                       </Link>
-                      <Link to="/operations?tab=receiving" style={{ textDecoration: 'none' }}>
-                        <Button variant="secondary"><ClipboardCheck size={15} /> {tr('Receiving Tasks', 'مهام الاستلام')}</Button>
+                      <Link to="/operations?tab=receiving" className="btn-pill btn-pill-soft" style={{ textDecoration: 'none' }}>
+                        <ClipboardCheck size={15} /> {tr('Receiving Tasks', 'مهام الاستلام')}
                       </Link>
                     </div>
                   </div>

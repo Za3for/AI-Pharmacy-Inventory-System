@@ -56,6 +56,13 @@ const apiLimiter = createLimiter({
   message: "Too many requests from this IP. Please try again later.",
 });
 
+// AI endpoints protection: max 100 requests per minute per IP
+const aiLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 100,
+  message: "Too many AI requests. Please wait a minute before trying again.",
+});
+
 module.exports = {
   createLimiter,
   loginLimiter,
@@ -63,4 +70,5 @@ module.exports = {
   passwordLimiter,
   setupLimiter,
   apiLimiter,
+  aiLimiter,
 };

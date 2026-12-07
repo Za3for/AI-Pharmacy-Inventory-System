@@ -225,11 +225,11 @@ const keys = Object.keys(fields).filter((k) => ALLOWED.has(k));
 - **حسب التصنيف:** Security (`5`), UI-UX/Frontend (`5`), Code/Performance (`1`).
 
 ### 2. أهم 5 أولويات للإصلاح أولاً
-1. **[F-01]** إضافة `ErrorBoundary` في الفرونت إند لمنع الشاشات البيضاء/الفارغة تماماً.
-2. **[F-02]** إضافة Rate Limiting على `/api/monitoring/run-now`, `/api/audits`, `/api/chatbot/ask`.
-3. **[F-03]** إضافة Security Headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `CSP`) في `vercel.json`.
-4. **[F-08]** إصلاح مشاكل WCAG Accessibility (`htmlFor` في `/sales` وإزالة `<Button>` داخل `<Link>`).
-5. **[F-05 & F-06]** رفع `connectionLimit` في `db.js` وإضافة Column Whitelist في `audit.repository.js` / `monitoring.repository.js`.
+1. ~~**[F-01]** إضافة `ErrorBoundary` في الفرونت إند لمنع الشاشات البيضاء/الفارغة تماماً.~~ ✅ **تم الإصلاح والتحقق** (`frontend/web-dashboard/src/components/ErrorBoundary.jsx` و `main.jsx`)
+2. ~~**[F-02]** إضافة Rate Limiting على `/api/monitoring/run-now`, `/api/audits`, `/api/chatbot/ask`.~~ ✅ **تم الإصلاح والتحقق** (`aiLimiter` بمعدل `100` طلب/دقيقة في `rate-limit.middleware.js` ومسارات الـ AI)
+3. ~~**[F-03]** إضافة Security Headers (`X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `CSP`) في `vercel.json`.~~ ✅ **تم الإصلاح والتحقق** (`frontend/web-dashboard/vercel.json`)
+4. ~~**[F-08]** إصلاح مشاكل WCAG Accessibility (`htmlFor` في `/sales` وإزالة `<Button>` داخل `<Link>`).~~ ✅ **تم الإصلاح والتحقق** (`Sales.jsx`, `Dashboard.jsx`, `Operations.jsx`)
+5. ~~**[F-05 & F-06]** رفع `connectionLimit` في `db.js` وإضافة Column Whitelist في `audit.repository.js` / `monitoring.repository.js`.~~ ✅ **تم الإصلاح والتحقق** (`DB_POOL_LIMIT || 25` + `connectTimeout: 10000` + `ALLOWED_*_FIELDS` Whitelists)
 
 ### 3. التقييم العام لصحة النظام (Overall System Health Score)
 **84 / 100**

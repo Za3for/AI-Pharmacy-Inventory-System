@@ -551,7 +551,7 @@ export default function Operations() {
                   </thead>
                   <tbody>
                     {rows.map((row) => (
-                      <tr key={row.id} onClick={() => setSelected(row)} style={{ cursor: 'pointer' }}>
+                      <tr key={row.id}>
                         <td>#{row.id}</td>
                         <td style={{ fontWeight: 600 }}>{row.medicineName}</td>
                         <td>
@@ -561,9 +561,9 @@ export default function Operations() {
                         </td>
                         <td>{row.quantity}</td>
                         <td><StatusBadge status={row.status} /></td>
-                        <td onClick={(e) => e.stopPropagation()}>
+                        <td>
                           {row.status === 'pending' && (tab === 'transfers' ? canApproveTransfer(row) : approver) ? (
-                            <div style={{ display: 'flex', gap: '6px' }}>
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                               <Button
                                 variant="success"
                                 style={{ padding: '5px 10px', fontSize: '12px' }}
@@ -580,9 +580,22 @@ export default function Operations() {
                               >
                                 <X size={13} /> {tr('Reject', 'رفض')}
                               </Button>
+                              <Button
+                                variant="secondary"
+                                style={{ padding: '5px 10px', fontSize: '12px' }}
+                                aria-label={tr(`Track #${row.id}`, `تتبع #${row.id}`)}
+                                onClick={() => setSelected(row)}
+                              >
+                                {tr('Track', 'تتبع')}
+                              </Button>
                             </div>
                           ) : (
-                            <Button variant="secondary" style={{ padding: '5px 12px', fontSize: '12px' }} onClick={() => setSelected(row)}>
+                            <Button
+                              variant="secondary"
+                              style={{ padding: '5px 12px', fontSize: '12px' }}
+                              aria-label={tr(`Track #${row.id}`, `تتبع #${row.id}`)}
+                              onClick={() => setSelected(row)}
+                            >
                               {tr('Track', 'تتبع')}
                             </Button>
                           )}
