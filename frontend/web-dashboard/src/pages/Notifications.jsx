@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Bell, CheckCheck, RefreshCw } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Bell, CheckCheck, ExternalLink, RefreshCw } from 'lucide-react';
 import {
   getAlerts,
   getNotifications,
@@ -10,8 +11,10 @@ import { canManageAdmin } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { formatDateTime } from '../utils/dateUtils';
+import { resolveNotificationRoute } from '../utils/notificationUtils';
 
 export default function Notifications() {
+  const navigate = useNavigate();
   const { tr } = usePreferences();
   const isAdmin = canManageAdmin();
   const [notifications, setNotifications] = useState([]);
@@ -134,15 +137,24 @@ export default function Notifications() {
                     </div>
                   </div>
                 </div>
-                {!n.is_read && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                   <Button
-                    variant="secondary"
+                    variant="primary"
                     style={{ fontSize: '12px', padding: '6px 12px' }}
-                    onClick={() => markNotificationRead(n.notification_id).then(load).catch(() => {})}
+                    onClick={() => navigate(resolveNotificationRoute(n))}
                   >
-                    {tr('Mark Read', 'تحديد كمقروء')}
+                    <ExternalLink size={13} /> {tr('View', 'عرض')}
                   </Button>
-                )}
+                  {!n.is_read && (
+                    <Button
+                      variant="secondary"
+                      style={{ fontSize: '12px', padding: '6px 12px' }}
+                      onClick={() => markNotificationRead(n.notification_id).then(load).catch(() => {})}
+                    >
+                      {tr('Mark Read', 'تحديد كمقروء')}
+                    </Button>
+                  )}
+                </div>
               </div>
             </Card>
           ))}
