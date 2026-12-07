@@ -1,6 +1,10 @@
 # 🚀 دليل رفع وتشغيل الديمو الحي — AI Pharmacy Inventory System
 
-هذا الدليل يوضح خطوات رفع وتشغيل النظام كـ **Demo حي** على منصات الاستضافة السحابية (مثل **Render / Railway** للباك إند + **Vercel / Netlify** للفرونت إند + **MySQL** مُدارة مثل Aiven / Railway / PlanetScale) بدون أي تعديلات برمجية إضافية.
+هذا الدليل يوضح خطوات رفع وتشغيل المنظومة كاملة كـ **Demo حي** متوافق مع [`README.md`](./README.md) على:
+- **Frontend:** Vercel (`https://ai-pharmacy-inventory-system-one.vercel.app`)
+- **Backend API:** Railway (`https://ai-pharmacy-inventory-system-production.up.railway.app`)
+- **AI Engine (`AI/`):** Railway (`python run_chatbot_service.py`)
+- **Database:** Railway Managed **MySQL**
 
 ---
 
@@ -12,48 +16,84 @@
 - **Start Command:** `npm start` (`node src/server.js`)
 - **Health Check Path:** `/api/health` و `/api/health/db`
 
-### ب) الفرونت إند (`frontend/web-dashboard/`)
+### ب) خدمة الذكاء الاصطناعي (`AI/`)
+- **Root Directory:** `AI`
+- **Build Command:** `pip install -r requirements.txt`
+- **Start Command:** `python run_chatbot_service.py`
+- **Target Port (Networking):** `8001`
+- **Health Check Path:** `/health` (يُرجع `200 {"status": "ok"}`)
+- **Endpoints المتاحة داخلياً للباك إند (محمية بـ `X-Agent-Api-Key`):**
+  - `POST /chatbot/ask` (مساعد الشات بوت القرائي)
+  - `POST /audit/run` (خط أنابيب الـ 3 Agents للـ Full AI Audit)
+  - `POST /simulation/run` (مركز المحاكاة المعزول)
+
+### ج) الفرونت إند (`frontend/web-dashboard/`)
 - **Root Directory:** `frontend/web-dashboard`
 - **Build Command:** `npm ci && npm run build`
 - **Output Directory:** `dist`
 - **SPA Routing:** مفعّل تلقائياً عبر:
-  - [vercel.json](file:///e:/AI-PROJ/AI-Pharmacy-Inventory-System/frontend/web-dashboard/vercel.json) (لـ Vercel)
-  - [public/_redirects](file:///e:/AI-PROJ/AI-Pharmacy-Inventory-System/frontend/web-dashboard/public/_redirects) (لـ Netlify / Render Static Site)
+  - [vercel.json](./frontend/web-dashboard/vercel.json) (لـ Vercel)
+  - [public/_redirects](./frontend/web-dashboard/public/_redirects) (لـ Netlify / Render Static Site)
 
 ---
 
-## 2. متغيرات البيئة المطلوبة على الاستضافة (Environment Variables)
+## 2. عزل قاعدة البيانات للـ AI (`ai_agents_ro` — READ-ONLY)
+
+لضمان أن خدمة الـ AI والشات بوت تتصل بقاعدة البيانات بصلاحية **`SELECT` فقط** (كما هو موثق في [`README.md`](./README.md) و[`THREAT_MODEL.md`](./THREAT_MODEL.md)):
+
+```sql
+CREATE USER IF NOT EXISTS 'ai_agents_ro'@'%' IDENTIFIED BY 'AiReadOnly2026!';
+GRANT SELECT ON railway.* TO 'ai_agents_ro'@'%';
+FLUSH PRIVILEGES;
+```
+> استبدل `railway` باسم قاعدة البيانات الفعلي (`DB_NAME`) إذا كان مختلفاً.
+
+---
+
+## 3. متغيرات البيئة المطلوبة على الاستضافة (Environment Variables)
 
 ### أ) متغيرات الباك إند (`backend`)
-> راجع [backend/.env.example](file:///e:/AI-PROJ/AI-Pharmacy-Inventory-System/backend/.env.example)
+> راجع [backend/.env.example](./backend/.env.example)
 
 | المتغير | القيمة الموضحة | الوصف |
 | :--- | :--- | :--- |
 | `NODE_ENV` | `production` | وضع التشغيل الإنتاجي |
-| `PORT` | `5000` (أو يُضبط تلقائياً من الاستضافة) | منفذ تشغيل السيرفر (`process.env.PORT`) |
-| `CORS_ORIGIN` | `https://your-demo.vercel.app,http://localhost:5173` | روابط الفرونت إند المسموح بها (مفصولة بفاصلة بدون `/` في النهاية) |
+| `PORT` | `8080` (أو يُضبط تلقائياً من الاستضافة) | منفذ تشغيل السيرفر (`process.env.PORT`) |
+| `CORS_ORIGIN` | `https://ai-pharmacy-inventory-system-one.vercel.app` | روابط الفرونت إند المسموح بها (مفصولة بفاصلة بدون `/` في النهاية) |
 | `DB_HOST` | `your-mysql-host` | عنوان خادم MySQL |
 | `DB_PORT` | `3306` | منفذ MySQL |
-| `DB_USER` | `your_db_user` | اسم مستخدم قاعدة البيانات |
+| `DB_USER` | `your_backend_db_user` | اسم مستخدم قاعدة البيانات للباك إند (R/W) |
 | `DB_PASSWORD` | `your_db_password` | كلمة مرور قاعدة البيانات |
-| `DB_NAME` | `pharmacy_inventory` | اسم قاعدة البيانات |
+| `DB_NAME` | `railway` | اسم قاعدة البيانات |
 | `JWT_SECRET` | `strong-random-64-char-secret` | مفتاح توقيع التوكن (إلزامي) |
 | `JWT_EXPIRES_IN` | `1h` | مدة صلاحية الجلسة |
-| `AI_AGENT_API_KEY` | `(اختياري)` | مفتاح خدمة الـ AI Agents |
-| `AI_CHATBOT_URL` | `https://your-ai-service/chatbot/ask` | رابط خدمة الشات بوت (يعمل المساعد المدمج تلقائياً إذا تُرك فارغاً) |
+| `AI_AGENT_API_KEY` | `strong-shared-secret` | مفتاح مشترك للمصادقة مع خدمة الـ AI (`X-Agent-Api-Key`) |
+| `AI_CHATBOT_URL` | `https://your-ai-service.up.railway.app/chatbot/ask` | رابط خدمة الـ AI (يُشتق منه `/audit/run` و`/simulation/run` تلقائياً) |
 | `ADMIN_SETUP_SECRET` | `(اختياري)` | مطلوب فقط عند إعداد أول Admin من الصفر |
 
-### ب) متغيرات الفرونت إند (`frontend/web-dashboard`)
-> راجع [frontend/web-dashboard/.env.example](file:///e:/AI-PROJ/AI-Pharmacy-Inventory-System/frontend/web-dashboard/.env.example)
+### ب) متغيرات خدمة الذكاء الاصطناعي (`AI`)
 
 | المتغير | القيمة الموضحة | الوصف |
 | :--- | :--- | :--- |
-| `VITE_API_URL` | `https://your-backend.onrender.com/api` | رابط الـ API للباك إند مع `/api` |
-| `VITE_USE_MOCK` | `false` | تشغيل البيانات الحقيقية من الباك إند |
+| `DB_HOST` | `your-mysql-host` | عنوان خادم MySQL |
+| `DB_PORT` | `3306` | منفذ MySQL |
+| `DB_USER` | `ai_agents_ro` | مستخدم القراءة فقط (`SELECT` فقط) |
+| `DB_PASSWORD` | `AiReadOnly2026!` | كلمة مرور مستخدم القراءة فقط |
+| `DB_NAME` | `railway` | اسم قاعدة البيانات |
+| `AI_AGENT_API_KEY` | `strong-shared-secret` | مطابق تماماً لقيمة الباك إند |
+| `PORT` / `CHATBOT_PORT` | `8001` | منفذ تشغيل خدمة بايثون |
+
+### ج) متغيرات الفرونت إند (`frontend/web-dashboard`)
+> راجع [frontend/web-dashboard/.env.example](./frontend/web-dashboard/.env.example)
+
+| المتغير | القيمة الموضحة | الوصف |
+| :--- | :--- | :--- |
+| `VITE_API_URL` | `https://ai-pharmacy-inventory-system-production.up.railway.app/api` | رابط الـ API للباك إند مع `/api` |
+| `VITE_USE_MOCK` | `false` | تشغيل البيانات الحقيقية من الباك إند (`Zero-Mock`) |
 
 ---
 
-## 3. تصفير وإعادة تهيئة بيانات الديمو (`Demo Seed`)
+## 4. تصفير وإعادة تهيئة بيانات الديمو (`Demo Seed`)
 
 لضمان بداية نظيفة ومتكررة (**Idempotent**) قبل تصوير الفيديو أو عرض اللجنة (تفعيل الفروع الخمسة + الحسابات الأربعة + سيناريو النقص والفائض والبيع والمشتريات):
 
@@ -70,8 +110,14 @@ npm run seed:demo
 
 ---
 
-## 4. حسابات الدخول الجاهزة للديمو واللجنة
+## 5. حسابات الدخول للديمو واللجنة
 
+### أ) الحساب الحي المنشور (`Live Demo`)
+| الدور (`Role`) | النطاق (`Branch Scope`) | البريد الإلكتروني (`Email`) | كلمة المرور (`Password`) |
+| :--- | :--- | :--- | :--- |
+| **System Admin** | جميع الفروع (`All Branches`) | `msalah130272@gmail.com` | `Ogb@1ghpwqr#` |
+
+### ب) الحسابات المولّدة محلياً عبر `npm run seed:demo`
 | الدور (`Role`) | النطاق (`Branch Scope`) | البريد الإلكتروني (`Email`) | كلمة المرور (`Password`) |
 | :--- | :--- | :--- | :--- |
 | **System Admin** | جميع الفروع (`All Branches`) | `memo@gmail.com` | `Memo@1234` |
