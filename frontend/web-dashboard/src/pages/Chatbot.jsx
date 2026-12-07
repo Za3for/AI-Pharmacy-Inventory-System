@@ -56,7 +56,7 @@ export default function Chatbot() {
   const bottomRef = useRef(null);
 
   const [branches, setBranches] = useState([]);
-  const [selectedBranchId, setSelectedBranchId] = useState('1');
+  const [selectedBranchId, setSelectedBranchId] = useState('');
   const [messages, setMessages] = useState(() => [
     {
       id: 1,
