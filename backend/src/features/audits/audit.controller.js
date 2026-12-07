@@ -30,12 +30,12 @@ const getAuditEvents = async (req, res) => {
 };
 
 const getAuditFindings = async (req, res) => {
-  const data = await auditService.getAuditFindings(req.params.auditId);
+  const data = await auditService.getAuditFindings(req.params.auditId, req.user);
   return res.status(200).json({ success: true, count: data.length, data });
 };
 
 const getAuditRecommendations = async (req, res) => {
-  const data = await auditService.getAuditRecommendations(req.params.auditId);
+  const data = await auditService.getAuditRecommendations(req.params.auditId, req.user);
   return res.status(200).json({ success: true, count: data.length, data });
 };
 

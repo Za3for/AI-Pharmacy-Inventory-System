@@ -153,7 +153,7 @@ export async function fetchMonitoringSnapshot() {
     const success = Number(live.successful_executions ?? 0);
     const failed = Number(live.failed_executions ?? 0);
     const successRate = total > 0 ? Number(((success / total) * 100).toFixed(1)) : 0;
-    const avgDurationMs = Number(live.avg_duration_ms ?? 0);
+    const avgDurationMs = Number(live.avg_execution_duration_ms ?? live.avg_duration_ms ?? 0);
 
     let computedStatus = live.status || (health.databaseConnected ? 'Idle' : 'Degraded');
     if (override.schedulePaused) {

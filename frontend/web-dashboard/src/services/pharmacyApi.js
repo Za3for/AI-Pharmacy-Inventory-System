@@ -478,7 +478,7 @@ export const askChatbot = async (question, branchId = null) => {
     method: 'POST',
     body: JSON.stringify({
       question,
-      ...(branchId ? { branchId: Number(branchId) } : {}),
+      ...(branchId ? { branch_id: Number(branchId) } : {}),
     }),
   });
   return {

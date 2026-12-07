@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { getReportsOverview } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
@@ -7,6 +8,8 @@ import { formatDateTime } from '../utils/dateUtils';
 
 export default function Reports() {
   const { tr } = usePreferences();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const isAuditTab = searchParams.get('tab') === 'audit';
   const [data, setData] = useState(null);
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'medicine'
   const [loading, setLoading] = useState(true);
@@ -29,9 +32,49 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHeader title={tr('Reports', 'التقارير')} />
+      <PageHeader
+        title={isAuditTab ? tr('Audit Logs', 'سجل التدقيق') : tr('Reports', 'التقارير')}
+        actions={
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <Button variant={!isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({})}>
+              {tr('Reports Overview', 'نظرة عامة للتقارير')}
+            </Button>
+            <Button variant={isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({ tab: 'audit' })}>
+              {tr('Audit Logs', 'سجل التدقيق')}
+            </Button>
+          </div>
+        }
+      />
 
       <AsyncState loading={loading} error={error}>
+        {isAuditTab ? (
+          <Card>
+            <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>{tr('Activity & Audit Log', 'سجل النشاط والتدقيق')}</h3>
+            <div className="table-scroll">
+              <table className="clean-table">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Actor</th>
+                    <th>Details</th>
+                    <th>Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.auditLogs || []).map((log) => (
+                    <tr key={log.id}>
+                      <td style={{ fontWeight: 600, fontSize: '12px' }}>{log.action}</td>
+                      <td>{log.actor}</td>
+                      <td>{log.target}</td>
+                      <td style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{formatDateTime(log.timestamp)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ) : (
+          <>
         {/* Executive Narrative Summary for Admin Clarity */}
         {data && (
           <Card style={{ marginBottom: '16px', background: 'linear-gradient(135deg, rgba(56,189,248,0.08), rgba(139,92,246,0.08))', border: '1px solid rgba(56,189,248,0.22)' }}>
@@ -166,6 +209,8 @@ export default function Reports() {
             </div>
           </Card>
         </div>
+          </>
+        )}
       </AsyncState>
     </div>
   );
