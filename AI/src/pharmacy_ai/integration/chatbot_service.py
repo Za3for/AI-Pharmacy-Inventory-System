@@ -624,6 +624,16 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                         config=config,
                     )
                     self._send(200, result)
+                elif route == "/simulation/run":
+                    import importlib.util
+                    from pathlib import Path
+
+                    sim_path = Path(__file__).resolve().parents[3] / "run_simulation_cli.py"
+                    spec = importlib.util.spec_from_file_location("run_simulation_cli", sim_path)
+                    mod = importlib.util.module_from_spec(spec)
+                    assert spec and spec.loader
+                    spec.loader.exec_module(mod)
+                    self._send(200, mod.run_simulation_suite())
                 else:
                     self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, config, date.today()))
             except Exception as error:  # the backend falls back to its built-in assistant on non-2xx

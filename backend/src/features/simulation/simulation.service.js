@@ -68,9 +68,19 @@ const probeInfrastructure = async () => {
     primaryOk = false;
   }
 
+  const aiBaseUrl = (() => {
+    const raw = env.aiAuditUrl || env.aiChatbotUrl;
+    if (!raw) return "http://127.0.0.1:8001";
+    try {
+      return new URL(raw).origin;
+    } catch {
+      return "http://127.0.0.1:8001";
+    }
+  })();
+
   let chatbotHealthy = false;
   try {
-    const res = await fetch("http://127.0.0.1:8001/health", { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${aiBaseUrl}/health`, { signal: AbortSignal.timeout(4000) });
     chatbotHealthy = res.ok;
   } catch {
     chatbotHealthy = false;
@@ -111,6 +121,26 @@ const probeInfrastructure = async () => {
 };
 
 const runPythonSimulation = async () => {
+  const aiUrl = env.aiAuditUrl || env.aiChatbotUrl;
+  if (aiUrl) {
+    const origin = new URL(aiUrl).origin;
+    const headers = { "Content-Type": "application/json" };
+    if (env.aiAgentApiKey) {
+      headers["X-Agent-Api-Key"] = env.aiAgentApiKey;
+    }
+    const res = await fetch(`${origin}/simulation/run`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({}),
+      signal: AbortSignal.timeout(45000),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`AI Simulation HTTP ${res.status}: ${errText}`);
+    }
+    return res.json();
+  }
+
   const pythonExe = getPythonExe();
   const scriptPath = path.join(AI_DIR, "run_simulation_cli.py");
   const aiEnv = { ...process.env };
@@ -292,8 +322,13 @@ const runFullSimulation = async ({ triggeredBy = "admin" } = {}) => {
   const t10Start = Date.now();
   const distBuilt = fs.existsSync(FRONTEND_DIST);
   let viteLive = false;
+  const frontendProbeUrl = Array.isArray(env.corsOrigin)
+    ? env.corsOrigin[0]
+    : typeof env.corsOrigin === "string" && env.corsOrigin.startsWith("http")
+      ? env.corsOrigin
+      : "http://127.0.0.1:5173/";
   try {
-    const fRes = await fetch("http://127.0.0.1:5173/", { signal: AbortSignal.timeout(2500) });
+    const fRes = await fetch(frontendProbeUrl, { signal: AbortSignal.timeout(3500) });
     viteLive = fRes.ok;
   } catch {
     viteLive = false;
@@ -301,15 +336,15 @@ const runFullSimulation = async ({ triggeredBy = "admin" } = {}) => {
   const test10 = {
     id: "TEST_10_FRONTEND_DASHBOARD",
     name: "Frontend Build & Admin Dashboard Availability",
-    status: distBuilt ? "PASSED" : "FAILED",
+    status: distBuilt || viteLive ? "PASSED" : "FAILED",
     durationMs: Date.now() - t10Start,
-    metrics: { productionBuildPresent: distBuilt, viteDevServerLive: viteLive },
-    checks: { production_bundle_present: distBuilt, dev_server_reachable: viteLive },
+    metrics: { productionBuildPresent: distBuilt, frontendLive: viteLive, probedUrl: frontendProbeUrl },
+    checks: { production_bundle_present: distBuilt, frontend_reachable: viteLive },
   };
 
   // Test 11: Integration & Communication
   const t11Start = Date.now();
-  const auditCliExists = fs.existsSync(path.join(AI_DIR, "run_audit_cli.py"));
+  const auditCliExists = fs.existsSync(path.join(AI_DIR, "run_audit_cli.py")) || Boolean(env.aiAuditUrl);
   const test11 = {
     id: "TEST_11_INTEGRATION_COMMUNICATION",
     name: "Cross-Service Integration (Backend ↔ DB ↔ AI Services)",
@@ -318,12 +353,12 @@ const runFullSimulation = async ({ triggeredBy = "admin" } = {}) => {
     metrics: {
       backendToMysql: dbHealthOk,
       backendToAiChatbot: infra.aiServices.chatbotHealthy,
-      backendToPythonAuditCli: auditCliExists,
+      backendToAiAuditService: auditCliExists,
     },
     checks: {
       backend_mysql_connected: dbHealthOk,
       ai_chatbot_service_healthy: infra.aiServices.chatbotHealthy,
-      python_audit_cli_present: auditCliExists,
+      ai_audit_service_configured: auditCliExists,
     },
   };
 
