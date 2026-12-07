@@ -18,9 +18,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  SlidersHorizontal,
   Sparkles,
-  Terminal,
   TrendingUp,
   X,
 } from 'lucide-react';
