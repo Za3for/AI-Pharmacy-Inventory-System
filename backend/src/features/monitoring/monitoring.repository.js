@@ -292,10 +292,22 @@ const getAlertById = async (alertId) =>
     () => readStore().alerts.find((a) => a.alert_id === alertId) || null,
   );
 
+const ALLOWED_ALERT_UPDATE_FIELDS = new Set([
+  "status",
+  "is_read",
+  "resolved_at",
+  "severity",
+  "title",
+  "description",
+  "recommendation_text",
+  "dedupe_key",
+]);
+
 const updateAlertStatus = async (alertId, fields) =>
   tryDb(
     async () => {
-      const keys = Object.keys(fields);
+      const keys = Object.keys(fields || {}).filter((k) => ALLOWED_ALERT_UPDATE_FIELDS.has(k));
+      if (keys.length === 0) return findAlertById(alertId);
       const sets = keys.map((k) => `${k} = ?`).join(", ");
       const vals = keys.map((k) => fields[k]);
       try {

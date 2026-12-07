@@ -2,6 +2,7 @@ const express = require("express");
 const controller = require("./monitoring.controller");
 const authenticateToken = require("../../shared/middleware/auth.middleware");
 const authorizeRoles = require("../../shared/middleware/authorize.middleware");
+const { aiLimiter } = require("../../shared/middleware/rate-limit.middleware");
 
 const router = express.Router();
 
@@ -14,7 +15,7 @@ router.get("/settings", authorizeRoles("admin"), controller.getSettings);
 router.put("/settings", authorizeRoles("admin"), controller.updateSettings);
 router.post("/pause", authorizeRoles("admin"), controller.pause);
 router.post("/resume", authorizeRoles("admin"), controller.resume);
-router.post("/run-now", authorizeRoles("admin"), controller.runNow);
+router.post("/run-now", authorizeRoles("admin"), aiLimiter, controller.runNow);
 
 router.get("/alerts/statistics", authorizeRoles("admin", "manager", "pharmacist", "inventory_staff"), controller.getAlertStats);
 router.get("/alerts", authorizeRoles("admin", "manager", "pharmacist", "inventory_staff"), controller.getAlerts);

@@ -65,10 +65,37 @@ const createAudit = async (audit) =>
     },
   );
 
+const ALLOWED_AUDIT_UPDATE_FIELDS = new Set([
+  "status",
+  "current_stage",
+  "branches_analyzed",
+  "medicines_analyzed",
+  "selected_branches_label",
+  "total_findings",
+  "total_recommendations",
+  "validated_count",
+  "rejected_count",
+  "summary_json",
+  "insights_json",
+  "completed_at",
+  "error_message",
+]);
+
+const ALLOWED_RECOMMENDATION_UPDATE_FIELDS = new Set([
+  "approval_status",
+  "validation_status",
+  "validation_reason",
+  "status",
+  "reviewed_by",
+  "reviewed_at",
+  "review_note",
+  "executed_operation_id",
+]);
+
 const updateAudit = async (auditId, fields) =>
   tryDb(
     async () => {
-      const keys = Object.keys(fields);
+      const keys = Object.keys(fields || {}).filter((k) => ALLOWED_AUDIT_UPDATE_FIELDS.has(k));
       if (keys.length === 0) return;
       const sets = keys.map((k) => `${k} = ?`).join(", ");
       const vals = keys.map((k) =>
@@ -341,10 +368,12 @@ const findRecommendationById = async (recommendationId) =>
 const updateRecommendationApproval = async (recommendationId, fields, approvalEntry) =>
   tryDb(
     async () => {
-      const keys = Object.keys(fields);
-      const sets = keys.map((k) => `${k} = ?`).join(", ");
-      const vals = keys.map((k) => fields[k]);
-      await pool.execute(`UPDATE audit_recommendations SET ${sets} WHERE recommendation_id = ?`, [...vals, recommendationId]);
+      const keys = Object.keys(fields || {}).filter((k) => ALLOWED_RECOMMENDATION_UPDATE_FIELDS.has(k));
+      if (keys.length > 0) {
+        const sets = keys.map((k) => `${k} = ?`).join(", ");
+        const vals = keys.map((k) => fields[k]);
+        await pool.execute(`UPDATE audit_recommendations SET ${sets} WHERE recommendation_id = ?`, [...vals, recommendationId]);
+      }
       if (approvalEntry) {
         await pool.execute(
           `INSERT INTO recommendation_approvals

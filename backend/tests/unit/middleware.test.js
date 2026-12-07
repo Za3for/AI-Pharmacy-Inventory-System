@@ -15,6 +15,7 @@ const {
   resetAll: resetBruteForce,
   MAX_FAILED_ATTEMPTS,
 } = require("../../src/shared/middleware/brute-force.middleware");
+const { aiLimiter } = require("../../src/shared/middleware/rate-limit.middleware");
 const userRepository = require("../../src/features/users/user.repository");
 const AppError = require("../../src/shared/errors/app-error");
 
@@ -209,5 +210,41 @@ describe("Auth & Authorize Middlewares", () => {
     const okErr = await runMiddleware(mw, req);
     assert.equal(okErr, null);
     assert.equal(req.params.id, 42);
+  });
+
+  it("aiLimiter allows 100 requests per minute and rejects the 101st with 429", async () => {
+    aiLimiter.resetAll();
+    try {
+      const makeReq = () => ({
+        ip: "192.0.2.55",
+        headers: {},
+        app: { get: () => false },
+      });
+      const makeRes = () => ({
+        headers: {},
+        setHeader(k, v) {
+          this.headers[k] = v;
+        },
+        getHeader(k) {
+          return this.headers[k];
+        },
+      });
+
+      for (let i = 0; i < 100; i++) {
+        const res = makeRes();
+        const err = await new Promise((resolve) =>
+          aiLimiter(makeReq(), res, (e) => resolve(e || null)),
+        );
+        assert.equal(err, null, `Request ${i + 1} should succeed`);
+      }
+
+      const blockedRes = makeRes();
+      const blockedErr = await new Promise((resolve) =>
+        aiLimiter(makeReq(), blockedRes, (e) => resolve(e || null)),
+      );
+      assert.equal(blockedErr?.statusCode, 429);
+    } finally {
+      aiLimiter.resetAll();
+    }
   });
 });

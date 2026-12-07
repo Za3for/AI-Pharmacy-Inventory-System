@@ -196,12 +196,13 @@ export default function Sales() {
           </h3>
           <form onSubmit={handleRegisterSale} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
             <div>
-              <label style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              <label htmlFor="pos-med-search" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
                 {tr('Search Medicine', 'بحث عن دواء')}
               </label>
               <div style={{ position: 'relative' }}>
-                <Search size={14} style={{ position: 'absolute', top: '50%', insetInlineStart: '12px', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                <Search size={14} aria-hidden="true" style={{ position: 'absolute', top: '50%', insetInlineStart: '12px', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
                 <input
+                  id="pos-med-search"
                   type="text"
                   value={medSearch}
                   onChange={(e) => setMedSearch(e.target.value)}
@@ -213,10 +214,11 @@ export default function Sales() {
             </div>
 
             <div>
-              <label style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              <label htmlFor="pos-med-select" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
                 {tr('Select Medicine *', 'اختر الدواء *')}
               </label>
               <select
+                id="pos-med-select"
                 required
                 value={selectedMedId}
                 onChange={(e) => {
@@ -235,10 +237,11 @@ export default function Sales() {
             </div>
 
             <div>
-              <label style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              <label htmlFor="pos-batch-select" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
                 {tr('Batch (FEFO Auto if blank)', 'التشغيلة (تلقائي FEFO)')}
               </label>
               <select
+                id="pos-batch-select"
                 value={selectedBatchId}
                 onChange={(e) => setSelectedBatchId(e.target.value)}
                 className="field-input"
@@ -254,10 +257,11 @@ export default function Sales() {
             </div>
 
             <div>
-              <label style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              <label htmlFor="pos-quantity" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
                 {tr('Quantity *', 'الكمية *')}
               </label>
               <input
+                id="pos-quantity"
                 type="number"
                 min="1"
                 max={selectedBatch ? selectedBatch.availableQuantity : (selectedMedTotalAvailable || undefined)}
@@ -269,10 +273,11 @@ export default function Sales() {
             </div>
 
             <div>
-              <label style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              <label htmlFor="pos-notes" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
                 {tr('Notes (Optional)', 'ملاحظات (اختياري)')}
               </label>
               <input
+                id="pos-notes"
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
