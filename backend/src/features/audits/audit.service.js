@@ -544,34 +544,55 @@ const approveRecommendation = async (recommendationId, { note }, user) => {
 };
 
 const rejectRecommendation = async (recommendationId, { note }, user) => {
-  const rec = await auditRepository.findRecommendationById(recommendationId);
-  if (!rec) throw new AppError("Audit recommendation not found", 404);
-  if (rec.approval_status !== "PENDING") {
-    throw new AppError(`Recommendation already processed (${rec.approval_status})`, 409);
-  }
-  if (user.roleName !== "admin" && user.branchId && Number(user.branchId) !== Number(rec.destination_branch_id)) {
-    throw new AppError("Forbidden: you can only reject recommendations for your own branch.", 403);
-  }
+  const conn = await pool.getConnection();
+  let rec;
 
-  await auditRepository.updateRecommendationApproval(
-    recommendationId,
-    { approval_status: "REJECTED" },
-    {
-      audit_id: rec.audit_id,
-      reviewer_user_id: user.userId,
-      decision: "REJECTED",
-      review_note: note || "Rejected by human reviewer",
-      live_revalidation_passed: true,
-      revalidation_message: "Human reviewer rejected proposal; no inventory operation executed.",
-    },
-  );
+  try {
+    await conn.beginTransaction();
 
-  await pool.execute(
-    `UPDATE ai_recommendations
-     SET status = 'rejected', reviewed_by = ?, reviewed_at = NOW()
-     WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending'`,
-    [user.userId, rec.destination_branch_id, rec.medicine_id],
-  );
+    const [recRows] = await conn.execute(
+      `SELECT * FROM audit_recommendations WHERE recommendation_id = ? FOR UPDATE`,
+      [recommendationId],
+    );
+    rec = recRows[0];
+    if (!rec) throw new AppError("Audit recommendation not found", 404);
+    if (rec.approval_status !== "PENDING") {
+      throw new AppError(`Recommendation already processed (${rec.approval_status})`, 409);
+    }
+    if (user.roleName !== "admin" && user.branchId && Number(user.branchId) !== Number(rec.destination_branch_id)) {
+      throw new AppError("Forbidden: you can only reject recommendations for your own branch.", 403);
+    }
+
+    await conn.execute(
+      `UPDATE audit_recommendations SET approval_status = 'REJECTED' WHERE recommendation_id = ?`,
+      [recommendationId],
+    );
+    await conn.execute(
+      `INSERT INTO recommendation_approvals
+       (recommendation_id, audit_id, reviewer_user_id, decision, review_note, live_revalidation_passed, revalidation_message, executed_operation_id)
+       VALUES (?, ?, ?, 'REJECTED', ?, 1, ?, NULL)`,
+      [
+        recommendationId,
+        rec.audit_id,
+        user.userId,
+        note || "Rejected by human reviewer",
+        "Human reviewer rejected proposal; no inventory operation executed.",
+      ],
+    );
+    await conn.execute(
+      `UPDATE ai_recommendations
+       SET status = 'rejected', reviewed_by = ?, reviewed_at = NOW()
+       WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending'`,
+      [user.userId, rec.destination_branch_id, rec.medicine_id],
+    );
+
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback().catch(() => {});
+    throw err;
+  } finally {
+    conn.release();
+  }
 
   await auditLogger.logAudit({
     userId: user.userId,

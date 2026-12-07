@@ -34,7 +34,7 @@ export default function Reports() {
     <div>
       <PageHeader
         title={isAuditTab ? tr('Audit Logs', 'سجل التدقيق') : tr('Reports', 'التقارير')}
-        actions={
+        action={
           <div style={{ display: 'flex', gap: '8px' }}>
             <Button variant={!isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({})}>
               {tr('Reports Overview', 'نظرة عامة للتقارير')}
