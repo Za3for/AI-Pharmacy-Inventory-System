@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Bell,
   Calculator,
   CheckCircle2,
+  ExternalLink,
   Plus,
   Send,
   ShieldCheck,
@@ -22,6 +24,8 @@ import {
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
+import { formatDateTime } from '../utils/dateUtils';
+import { resolveNotificationRoute } from '../utils/notificationUtils';
 
 function parseRecommendationDetails(rec) {
   const reason = String(rec.reason || '');
@@ -236,6 +240,7 @@ function RecommendationBreakdown({ rec, tr, compact = false }) {
 }
 
 export default function Recommendations() {
+  const navigate = useNavigate();
   const { lang, tr } = usePreferences();
   const [items, setItems] = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -455,6 +460,11 @@ export default function Recommendations() {
                         )}
                       </div>
                       <div style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>{n.message}</div>
+                      {n.created_at && (
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                          {formatDateTime(n.created_at)}
+                        </div>
+                      )}
                     </div>
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                       {linkedRec?.status === 'pending' && (
@@ -477,6 +487,13 @@ export default function Recommendations() {
                           </Button>
                         </>
                       )}
+                      <Button
+                        variant="primary"
+                        style={{ padding: '6px 10px', fontSize: '12px' }}
+                        onClick={() => navigate(resolveNotificationRoute(n))}
+                      >
+                        <ExternalLink size={13} /> {tr('View', 'عرض')}
+                      </Button>
                       <Button
                         variant="secondary"
                         style={{ padding: '6px 10px', fontSize: '12px' }}
