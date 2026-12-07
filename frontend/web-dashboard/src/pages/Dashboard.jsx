@@ -38,7 +38,7 @@ import { DonutChart, SalesChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
 
 export default function Dashboard() {
-  const { tr } = usePreferences();
+  const { tr, isRtl } = usePreferences();
   const [summary, setSummary] = useState(null);
   const [reports, setReports] = useState(null);
   const [todaySales, setTodaySales] = useState([]);
