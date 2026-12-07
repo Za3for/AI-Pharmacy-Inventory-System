@@ -519,7 +519,7 @@ def run_test_5_db_security() -> dict[str, Any]:
     }
 
 
-def main() -> int:
+def run_simulation_suite() -> dict[str, Any]:
     cfg = load_policy_config()
     ds = build_synthetic_dataset()
 
@@ -533,13 +533,17 @@ def main() -> int:
     t5 = run_test_5_db_security()
 
     results = [t1, t2, t3, t4, t5]
-    summary = {
+    return {
         "runAt": datetime.now(timezone.utc).isoformat(),
         "total": len(results),
         "passed": sum(1 for r in results if r["status"] == "PASSED"),
         "failed": sum(1 for r in results if r["status"] == "FAILED"),
         "results": results,
     }
+
+
+def main() -> int:
+    summary = run_simulation_suite()
     print(json.dumps(summary, indent=2))
     return 0 if summary["failed"] == 0 else 1
 
