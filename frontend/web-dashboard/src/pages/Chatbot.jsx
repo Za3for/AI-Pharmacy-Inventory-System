@@ -61,11 +61,9 @@ export default function Chatbot() {
     {
       id: 1,
       sender: 'bot',
+      isGreeting: true,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      text:
-        lang === 'ar'
-          ? 'أهلاً بك! اسألني بالعربي أو الإنجليزي عن المخزون، النواقص، التشغيلات القريبة من الانتهاء، أو جودة البيانات.'
-          : 'Hi! Ask me in English or Arabic about branch stock, low-stock items, expiring batches, or data quality.',
+      text: '',
     },
   ]);
   const [input, setInput] = useState('');
@@ -237,7 +235,19 @@ export default function Chatbot() {
                     boxShadow: isUser ? '0 6px 18px rgba(14, 165, 233, 0.24)' : 'none',
                   }}
                 >
-                  {isUser ? m.text : <FormattedMessage text={m.text} />}
+                  {isUser ? (
+                    m.text
+                  ) : (
+                    <FormattedMessage
+                      text={
+                        m.isGreeting
+                          ? lang === 'ar'
+                            ? 'أهلاً بك! اسألني بالعربي أو الإنجليزي عن المخزون، النواقص، التشغيلات القريبة من الانتهاء، أو جودة البيانات.'
+                            : 'Hi! Ask me in English or Arabic about branch stock, low-stock items, expiring batches, or data quality.'
+                          : m.text
+                      }
+                    />
+                  )}
                   <div
                     style={{
                       marginTop: '6px',

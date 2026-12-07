@@ -40,7 +40,7 @@ const getAuditRecommendations = async (req, res) => {
 };
 
 const getAuditValidation = async (req, res) => {
-  const data = await auditService.getAuditValidation(req.params.auditId);
+  const data = await auditService.getAuditValidation(req.params.auditId, req.user);
   return res.status(200).json({ success: true, count: data.length, data });
 };
 

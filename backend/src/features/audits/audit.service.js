@@ -373,9 +373,16 @@ const getAuditRecommendations = async (auditId, user = null) => {
   return rows;
 };
 
-const getAuditValidation = async (auditId) => {
+const getAuditValidation = async (auditId, user = null) => {
   await getAuditById(auditId);
-  return auditRepository.findAuditValidations(auditId);
+  const rows = await auditRepository.findAuditValidations(auditId);
+  if (user && user.roleName !== "admin" && user.branchId) {
+    const allowedIds = new Set(
+      (await getAuditRecommendations(auditId, user)).map((r) => r.recommendation_id),
+    );
+    return rows.filter((v) => allowedIds.has(v.recommendation_id));
+  }
+  return rows;
 };
 
 const approveRecommendation = async (recommendationId, { note }, user) => {
