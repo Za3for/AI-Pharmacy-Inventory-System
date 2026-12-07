@@ -20,6 +20,8 @@ export default function SystemSimulationPanel() {
   const [infra, setInfra] = useState(null);
   const [runs, setRuns] = useState([]);
   const [activeRun, setActiveRun] = useState(null);
+  const [inspectedRun, setInspectedRun] = useState(null);
+  const [inspectLoading, setInspectLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
@@ -64,6 +66,23 @@ export default function SystemSimulationPanel() {
       setError(err.message || 'Simulation run failed');
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleInspectRun = async (run) => {
+    setActiveRun(run);
+    setInspectedRun(run);
+    if (!run?.runId) return;
+    setInspectLoading(true);
+    try {
+      const fresh = await apiRequest(`/simulation/runs/${encodeURIComponent(run.runId)}`);
+      if (fresh) {
+        setInspectedRun(fresh?.data ?? fresh);
+      }
+    } catch {
+      // Keep the already-loaded run record if single-run fetch fails
+    } finally {
+      setInspectLoading(false);
     }
   };
 
@@ -256,7 +275,7 @@ export default function SystemSimulationPanel() {
                     </td>
                     <td style={{ fontSize: '12px' }}>{r.summary?.overallStatus}</td>
                     <td>
-                      <Button variant={activeRun?.runId === r.runId ? 'primary' : 'secondary'} style={{ padding: '4px 10px', fontSize: '11.5px' }} onClick={() => setActiveRun(r)}>
+                      <Button variant={activeRun?.runId === r.runId ? 'primary' : 'secondary'} style={{ padding: '4px 10px', fontSize: '11.5px' }} onClick={() => handleInspectRun(r)}>
                         <ShieldCheck size={13} /> {tr('Inspect', 'عرض')}
                       </Button>
                     </td>
@@ -266,6 +285,171 @@ export default function SystemSimulationPanel() {
             </table>
           </div>
         </Card>
+      )}
+
+      {/* Live Inspect Run Modal */}
+      {inspectedRun && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setInspectedRun(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000,
+            background: 'rgba(2, 6, 23, 0.78)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '920px',
+              maxHeight: '88vh',
+              overflowY: 'auto',
+              background: '#0f172a',
+              border: '1px solid rgba(56, 189, 248, 0.3)',
+              borderRadius: '16px',
+              padding: '20px',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '16px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: '#f8fafc' }}>
+                    {tr('Simulation Run Details', 'تفاصيل تشغيل المحاكاة')} — <span style={{ fontFamily: 'monospace', color: '#7dd3fc' }}>{inspectedRun.runId}</span>
+                  </h3>
+                  <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', ...badgeStyle(inspectedRun.summary?.overallStatus) }}>
+                    {inspectedRun.summary?.overallStatus}
+                  </span>
+                </div>
+                <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '4px' }}>
+                  Mode: <code>{inspectedRun.mode}</code> • Triggered by: <strong>{inspectedRun.triggeredBy || 'admin'}</strong> • Started: {new Date(inspectedRun.startedAt).toLocaleString()} • Completed: {new Date(inspectedRun.completedAt).toLocaleString()}
+                  {inspectLoading ? ' • Syncing live...' : ''}
+                </div>
+              </div>
+              <Button variant="secondary" onClick={() => setInspectedRun(null)} style={{ padding: '6px 12px', fontSize: '12px' }}>
+                {tr('Close', 'إغلاق')}
+              </Button>
+            </div>
+
+            {/* Live Summary Counts */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+              <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.9)', border: '1px solid rgba(148,163,184,0.2)' }}>
+                <div style={{ fontSize: '11px', color: '#94a3b8' }}>Total Scenarios</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#f8fafc' }}>{inspectedRun.summary?.totalScenarios ?? 0}</div>
+              </div>
+              <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16,185,129,0.28)' }}>
+                <div style={{ fontSize: '11px', color: '#6ee7b7' }}>Passed</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#6ee7b7' }}>{inspectedRun.summary?.passed ?? 0}</div>
+              </div>
+              <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(244, 63, 94, 0.1)', border: '1px solid rgba(244,63,94,0.28)' }}>
+                <div style={{ fontSize: '11px', color: '#fda4af' }}>Failed</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#fda4af' }}>{inspectedRun.summary?.failed ?? 0}</div>
+              </div>
+              <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245,158,11,0.28)' }}>
+                <div style={{ fontSize: '11px', color: '#fcd34d' }}>Blocked (Infra)</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#fcd34d' }}>{inspectedRun.summary?.blocked ?? 0}</div>
+              </div>
+            </div>
+
+            {/* Live Infrastructure Snapshot */}
+            {inspectedRun.infrastructure && (
+              <div style={{ padding: '12px', borderRadius: '10px', background: 'rgba(30, 41, 59, 0.55)', border: '1px solid rgba(148,163,184,0.2)' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: '#cbd5e1', marginBottom: '6px' }}>
+                  {tr('Live Infrastructure Snapshot', 'لقطة البنية التحتية الحية')} ({inspectedRun.infrastructure.latencyMs ?? 0} ms)
+                </div>
+                <div style={{ fontSize: '12px', color: '#94a3b8', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '6px' }}>
+                  <div>Primary MySQL: <strong style={{ color: '#e2e8f0' }}>{inspectedRun.infrastructure.primaryDb?.status}</strong> ({inspectedRun.infrastructure.primaryDb?.version})</div>
+                  <div>AI Service: <strong style={{ color: '#e2e8f0' }}>{inspectedRun.infrastructure.aiServices?.chatbotHealthy ? 'HEALTHY' : 'UNREACHABLE'}</strong></div>
+                  <div>Read Replica: <strong style={{ color: '#e2e8f0' }}>{inspectedRun.infrastructure.readReplica?.status}</strong></div>
+                  <div>Standby Failover: <strong style={{ color: '#e2e8f0' }}>{inspectedRun.infrastructure.standbyFailover?.status}</strong></div>
+                  <div>Backup: <strong style={{ color: '#e2e8f0' }}>{inspectedRun.infrastructure.backup?.status}</strong></div>
+                  <div>Binary Log: <strong style={{ color: '#e2e8f0' }}>{inspectedRun.infrastructure.binaryLogging?.enabled ? 'ON' : 'OFF'} ({inspectedRun.infrastructure.binaryLogging?.format})</strong></div>
+                </div>
+              </div>
+            )}
+
+            {/* Scenario-by-Scenario Live Details */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {(inspectedRun.scenarios || []).map((s) => (
+                <div
+                  key={s.id}
+                  style={{
+                    padding: '12px',
+                    borderRadius: '10px',
+                    background: 'rgba(15, 23, 42, 0.85)',
+                    border: '1px solid rgba(148, 163, 184, 0.2)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <div>
+                      <strong style={{ color: '#f8fafc', fontSize: '13.5px' }}>{s.name}</strong>
+                      <span style={{ marginLeft: '8px', fontFamily: 'monospace', fontSize: '11px', color: '#64748b' }}>{s.id}</span>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontFamily: 'monospace', fontSize: '11.5px', color: '#94a3b8' }}>{s.durationMs} ms</span>
+                      <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', ...badgeStyle(s.status) }}>
+                        {s.status}
+                      </span>
+                    </div>
+                  </div>
+                  {s.blocker && (
+                    <div style={{ marginTop: '6px', fontSize: '12px', color: '#fcd34d' }}>
+                      {s.blocker}
+                    </div>
+                  )}
+                  {s.checks && Object.keys(s.checks).length > 0 && (
+                    <div style={{ marginTop: '8px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {Object.entries(s.checks).map(([k, v]) => (
+                        <span
+                          key={k}
+                          style={{
+                            fontSize: '11px',
+                            padding: '2px 7px',
+                            borderRadius: '6px',
+                            background: v ? 'rgba(16,185,129,0.12)' : 'rgba(244,63,94,0.12)',
+                            color: v ? '#6ee7b7' : '#fda4af',
+                            border: `1px solid ${v ? 'rgba(16,185,129,0.28)' : 'rgba(244,63,94,0.28)'}`,
+                          }}
+                        >
+                          {k}: {v ? '✓' : '✗'}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {s.metrics && Object.keys(s.metrics).length > 0 && (
+                    <pre
+                      style={{
+                        marginTop: '8px',
+                        marginBottom: 0,
+                        padding: '8px',
+                        borderRadius: '6px',
+                        background: 'rgba(2, 6, 23, 0.7)',
+                        color: '#cbd5e1',
+                        fontSize: '11px',
+                        overflowX: 'auto',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {JSON.stringify(s.metrics, null, 2)}
+                    </pre>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
