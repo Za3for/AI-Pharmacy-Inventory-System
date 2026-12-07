@@ -52,3 +52,21 @@ export const ROLE_LABELS = {
   central_management: 'Central Management',
   system_admin: 'System Admin',
 };
+
+export const ROLE_LABELS_AR = {
+  admin: 'مدير النظام',
+  manager: 'مدير فرع',
+  pharmacist: 'صيدلي',
+  inventory_staff: 'مسؤول مخزون',
+  branch_employee: 'موظف فرع',
+  branch_manager: 'مدير فرع',
+  central_management: 'الإدارة المركزية',
+  system_admin: 'مدير النظام',
+};
+
+export const getRoleLabel = (role, isRtl = false) => {
+  if (!role) return isRtl ? 'موظف' : 'Staff';
+  return isRtl
+    ? ROLE_LABELS_AR[role] || ROLE_LABELS[role] || role
+    : ROLE_LABELS[role] || role;
+};

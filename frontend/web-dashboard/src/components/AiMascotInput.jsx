@@ -114,6 +114,7 @@ export default function AiMascotInput({
         className="mascot-textarea"
         value={value}
         placeholder={placeholder}
+        aria-label={placeholder}
         onChange={(e) => onChange?.(e.target.value)}
         onKeyDown={handleKeyDown}
       />

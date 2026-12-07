@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, Building2, KeyRound, Languages, LogOut, Menu, Search, ShieldCheck, UserCircle } from 'lucide-react';
-import { ROLE_LABELS, canManageAdmin, clearSession, getUser } from '../services/authStore';
+import { getRoleLabel, canManageAdmin, clearSession, getUser } from '../services/authStore';
 import { getNotifications } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -135,7 +135,7 @@ export default function Navbar({ onToggleMenu }) {
             title={tr('Assigned Role', 'الدور الوظيفي')}
           >
             <ShieldCheck size={14} />
-            <span>{user?.role ? ROLE_LABELS[user.role] || user.role : 'Staff'}</span>
+            <span>{getRoleLabel(user?.role, lang === 'ar')}</span>
           </span>
 
           {branchLabel && (

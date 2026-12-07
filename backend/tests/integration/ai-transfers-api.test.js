@@ -337,10 +337,17 @@ describe("Transfers, AI Recommendations, Notifications & Chatbot Integration Tes
     assert.equal(markRead.status, 200);
     assert.equal(markRead.body.data.is_read, true);
 
-    // 3. Branch 2 Manager approves AI Recommendation -> auto-creates & approves Transfer + reserves stock!
-    const approveRec = await request(`/api/recommendations/${recId}/approve`, {
+    // 3. Destination branch (Branch 2 Manager) cannot approve outgoing transfer from Branch 1 (403),
+    //    whereas Admin / Source branch manager approves -> auto-creates & approves Transfer + reserves stock!
+    const deniedApproveRec = await request(`/api/recommendations/${recId}/approve`, {
       method: "PATCH",
       headers: { Authorization: `Bearer ${branch2ManagerToken}` },
+    });
+    assert.equal(deniedApproveRec.status, 403);
+
+    const approveRec = await request(`/api/recommendations/${recId}/approve`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${adminToken}` },
     });
     assert.equal(approveRec.status, 200);
     assert.equal(approveRec.body.data.recommendation.status, "executed");

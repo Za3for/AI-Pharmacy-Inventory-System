@@ -105,7 +105,19 @@ describe("Pharmacy Operations Integration Tests (Products, Suppliers, Inventory,
       commit: async () => {},
       rollback: async () => {},
       release: () => {},
-      execute: async () => [[]],
+      execute: async (sql, params = []) => {
+        if (typeof sql === "string" && sql.includes("FROM stock_movements")) {
+          const [branchId, batchId] = params;
+          const soldQty = movements
+            .filter((m) => m.branch_id === branchId && m.batch_id === batchId && m.movement_type === "sale")
+            .reduce((s, m) => s + m.quantity, 0);
+          const returnedQty = movements
+            .filter((m) => m.branch_id === branchId && m.batch_id === batchId && m.movement_type === "return")
+            .reduce((s, m) => s + m.quantity, 0);
+          return [[{ sold_qty: soldQty, returned_qty: returnedQty }]];
+        }
+        return [[]];
+      },
     };
 
     mock.method(pool, "getConnection", async () => mockConn);

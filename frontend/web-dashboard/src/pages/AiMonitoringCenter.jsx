@@ -166,6 +166,20 @@ export default function AiMonitoringCenter() {
   // Logs Filters
   const [logSearch, setLogSearch] = useState('');
   const [logAgentFilter, setLogAgentFilter] = useState('all');
+
+  useEffect(() => {
+    if (!selectedAgent && !configAgent && !selectedLog && !confirmAction) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setSelectedAgent(null);
+        setConfigAgent(null);
+        setSelectedLog(null);
+        setConfirmAction(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedAgent, configAgent, selectedLog, confirmAction]);
   const [logSeverityFilter, setLogSeverityFilter] = useState('all');
   const [logStatusFilter, setLogStatusFilter] = useState('all');
   const [logDateFilter, setLogDateFilter] = useState('all');
@@ -472,7 +486,7 @@ export default function AiMonitoringCenter() {
           }}
         >
           <span>{actionBanner}</span>
-          <button type="button" onClick={() => setActionBanner('')} style={{ background: 'none', border: 'none', color: '#bae6fd', cursor: 'pointer' }}>
+          <button type="button" aria-label="Dismiss notification" onClick={() => setActionBanner('')} style={{ background: 'none', border: 'none', color: '#bae6fd', cursor: 'pointer' }}>
             <X size={15} />
           </button>
         </div>
@@ -1371,7 +1385,7 @@ export default function AiMonitoringCenter() {
                 </div>
                 <p style={{ margin: '6px 0 0', fontSize: '13px', color: '#94a3b8' }}>{selectedAgent.description}</p>
               </div>
-              <button type="button" onClick={() => setSelectedAgent(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
+              <button type="button" aria-label="Close agent details" onClick={() => setSelectedAgent(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
                 <X size={20} />
               </button>
             </div>
@@ -1482,7 +1496,7 @@ export default function AiMonitoringCenter() {
                   Configuration — {configAgent.shortName}
                 </h3>
               </div>
-              <button type="button" onClick={() => setConfigAgent(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
+              <button type="button" aria-label="Close agent configuration" onClick={() => setConfigAgent(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
                 <X size={18} />
               </button>
             </div>
@@ -1557,7 +1571,7 @@ export default function AiMonitoringCenter() {
                   {formatTime(selectedLog.timestamp)} • Run {selectedLog.executionId}
                 </div>
               </div>
-              <button type="button" onClick={() => setSelectedLog(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
+              <button type="button" aria-label="Close log details" onClick={() => setSelectedLog(null)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
                 <X size={18} />
               </button>
             </div>

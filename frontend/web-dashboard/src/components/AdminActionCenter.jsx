@@ -315,7 +315,7 @@ export default function AdminActionCenter({ onActionCompleted }) {
               {agents.map((ag) => (
                 <div key={ag.agent_id} style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--bg-muted)', border: '1px solid var(--border-soft)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: '13.5px' }}>{ag.agent_name}</strong>
+                    <strong style={{ fontSize: '13.5px' }}>{ag.name || ag.agent_name || ag.title || ag.agent_id}</strong>
                     <StatusBadge status={ag.status === 'Healthy' ? 'active' : 'warning'} label={ag.status} />
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '6px' }}>
