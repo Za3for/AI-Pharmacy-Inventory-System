@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import os
 from collections import defaultdict
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Any, Callable, Sequence
 
 from .models import (
@@ -33,7 +33,17 @@ from .models import (
 
 DEFAULT_CONFIRMED_TRANSFER_STATUSES = ("approved", "in_transit")
 OPEN_PURCHASE_STATUSES = ("approved", "ordered", "partially_received")
-_SIGN = {"purchase": 1, "transfer_in": 1, "return": 1, "transfer_out": -1, "sale": -1}
+_SIGN = {
+    "purchase": 1,
+    "transfer_in": 1,
+    "return": 1,
+    "transfer_out": -1,
+    "sale": -1,
+    "expired": -1,
+    "damage": -1,
+    "write_off": -1,
+    "disposal": -1,
+}
 
 
 def connect_from_env() -> Any:
@@ -48,6 +58,9 @@ def connect_from_env() -> Any:
         database=os.environ["DB_NAME"],
         charset="utf8mb4",
         autocommit=True,
+        connect_timeout=5,
+        read_timeout=15,
+        write_timeout=15,
     )
 
 
@@ -127,7 +140,8 @@ class SqlInventoryRepository:
         out: list[InventoryBatch] = []
         for r in rows:
             expiry = _as_date(r["expiry_date"])
-            qty = float(r["quantity"]); reserved = min(float(r["reserved_quantity"]), qty)
+            qty = max(0.0, float(r["quantity"] or 0.0))
+            reserved = min(max(0.0, float(r["reserved_quantity"] or 0.0)), qty)
             out.append(InventoryBatch(
                 batch_id=str(r["inventory_id"]), branch_id=str(r["branch_id"]), medicine_id=str(r["medicine_id"]),
                 batch_number=str(r["batch_number"]), quantity=qty, reserved_quantity=reserved, expiry_date=expiry,
@@ -144,7 +158,7 @@ class SqlInventoryRepository:
         if start_date is not None:
             where.append("s.created_at >= %s"); params.append(f"{start_date.isoformat()} 00:00:00")
         if end_date is not None:
-            where.append("s.created_at < %s"); params.append(f"{end_date.isoformat()} 23:59:59")
+            where.append("s.created_at < %s"); params.append(f"{(end_date + timedelta(days=1)).isoformat()} 00:00:00")
         if branch_id is not None:
             where.append("s.branch_id = %s"); params.append(self._int_or_none(branch_id))
         if medicine_id is not None:
@@ -206,6 +220,8 @@ class SqlInventoryRepository:
     def get_confirmed_transfers(self, branch_id: str | None = None, medicine_id: str | None = None,
                                 statuses: Sequence[str] | None = None) -> list[ConfirmedTransfer]:
         allowed = [s.lower() for s in (statuses if statuses is not None else DEFAULT_CONFIRMED_TRANSFER_STATUSES)]
+        if not allowed:
+            return []
         where, params = [f"t.status IN ({', '.join(['%s'] * len(allowed))})"], list(allowed)
         if branch_id is not None:
             bid = self._int_or_none(branch_id)
@@ -220,13 +236,14 @@ class SqlInventoryRepository:
             f"WHERE {' AND '.join(where)} ORDER BY t.transfer_id, ti.transfer_item_id",
             params,
         )
+        today = self._status_date or date.today()
         return [
             ConfirmedTransfer(
                 transfer_id=f"{r['transfer_id']}-{r['transfer_item_id']}", source_branch_id=str(r["source_branch_id"]),
                 destination_branch_id=str(r["destination_branch_id"]), medicine_id=str(r["medicine_id"]),
                 batch_id=_s(r["inventory_id"]),  # the source branch's inventory row (its reserved qty already holds this transfer)
                 quantity=float(r["quantity"]), status=str(r["status"]).upper(),
-                expected_arrival_date=None,  # not in the schema (TODO)
+                expected_arrival_date=max(today, (_as_date(r["requested_at"]) if r["requested_at"] is not None else today) + timedelta(days=2)),
                 created_at=_as_datetime(r["requested_at"]) if r["requested_at"] is not None else None,
             ) for r in rows
         ]
@@ -243,11 +260,13 @@ class SqlInventoryRepository:
             f"WHERE {' AND '.join(where)} ORDER BY p.purchase_id, pi.purchase_item_id",
             params,
         )
+        today = self._status_date or date.today()
+        default_po_eta = today + timedelta(days=3)
         return [
             OpenPurchaseOrder(
                 purchase_order_id=f"{r['purchase_id']}-{r['purchase_item_id']}", branch_id=str(r["branch_id"]),
                 medicine_id=str(r["medicine_id"]), ordered_quantity=float(r["quantity"]),
                 received_quantity=min(float(r["received_quantity"]), float(r["quantity"])),
-                status=str(r["status"]).upper(), expected_arrival_date=None, supplier_moq=None, supplier_pack_size=None,
+                status=str(r["status"]).upper(), expected_arrival_date=default_po_eta, supplier_moq=None, supplier_pack_size=None,
             ) for r in rows if float(r["quantity"]) > 0
         ]

@@ -68,7 +68,10 @@ CREATE TABLE IF NOT EXISTS inventory_alerts (
   related_recommendation_id VARCHAR(48) NULL,
   detected_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   resolved_at DATETIME NULL,
-  UNIQUE KEY uq_active_alert_dedupe (dedupe_key, status),
+  active_dedupe_key VARCHAR(120) GENERATED ALWAYS AS (
+    CASE WHEN status IN ('Open', 'Under Review') THEN dedupe_key ELSE NULL END
+  ) STORED,
+  UNIQUE KEY uq_active_alert_dedupe (active_dedupe_key),
   INDEX idx_alerts_status_sev (status, severity, detected_at DESC)
 );
 

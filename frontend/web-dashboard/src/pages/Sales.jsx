@@ -43,10 +43,15 @@ export default function Sales() {
         getReturnsHistory(100).catch(() => ({ items: [] })),
         getInventory().catch(() => ({ items: [] })),
       ]);
+      const todayIso = new Date().toISOString().slice(0, 10);
       setAnalytics(anRes);
       setSalesHistory(histRes.items || []);
       setReturnsHistory(retRes.items || []);
-      setInventory((invRes.items || []).filter((i) => i.availableQuantity > 0));
+      setInventory(
+        (invRes.items || []).filter(
+          (i) => i.availableQuantity > 0 && (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
+        ),
+      );
     } catch (err) {
       setError(err.message || 'Failed to load sales workspace');
     } finally {
@@ -81,9 +86,15 @@ export default function Sales() {
     return inventory.filter((i) => String(i.medicineId) === String(selectedMedId));
   }, [inventory, selectedMedId]);
 
-  const selectedBatch = batchOptions.find((b) => String(b.batchId) === String(selectedBatchId)) || batchOptions[0] || null;
+  const selectedBatch = selectedBatchId
+    ? batchOptions.find((b) => String(b.batchId) === String(selectedBatchId)) || null
+    : null;
+  const selectedMedTotalAvailable = batchOptions.reduce(
+    (sum, b) => sum + Number(b.availableQuantity || 0),
+    0,
+  );
   const matchedSaleRow = salesHistory.find((s) => String(s.medicineId) === String(selectedMedId));
-  const estimatedUnitPrice = Number(selectedBatch?.sellingPrice || matchedSaleRow?.unitPrice || 0);
+  const estimatedUnitPrice = Number((selectedBatch || batchOptions[0])?.sellingPrice || matchedSaleRow?.unitPrice || 0);
   const estimatedTotal = estimatedUnitPrice * Number(quantity || 0);
 
   const handleRegisterSale = async (e) => {
@@ -154,7 +165,13 @@ export default function Sales() {
             <Button variant={tab === 'analytics' ? 'primary' : 'secondary'} onClick={() => setTab('analytics')}>
               {t('salesAnalytics')}
             </Button>
-            <Button variant="secondary" onClick={loadAll} disabled={loading}>
+            <Button
+              variant="secondary"
+              onClick={loadAll}
+              disabled={loading}
+              aria-label={tr('Refresh sales data', 'تحديث بيانات المبيعات')}
+              title={tr('Refresh', 'تحديث')}
+            >
               <RefreshCw size={14} />
             </Button>
           </div>
@@ -229,8 +246,8 @@ export default function Sales() {
               >
                 <option value="">{tr('Auto-allocate FEFO', 'تخصيص تلقائي للأقرب انتهاءً')}</option>
                 {batchOptions.map((b) => (
-                  <option key={b.batchId} value={b.batchId}>
-                    {b.batchNumber} · {b.availableQuantity} {tr('units', 'وحدة')} · {b.expiryDate}
+                  <option key={`${b.batchId}-${b.branchId || ''}`} value={b.batchId}>
+                    {b.batchNumber} · {b.branchName ? `${b.branchName} · ` : ''}{b.availableQuantity} {tr('units', 'وحدة')} · {b.expiryDate}
                   </option>
                 ))}
               </select>
@@ -243,10 +260,10 @@ export default function Sales() {
               <input
                 type="number"
                 min="1"
-                max={selectedBatch ? selectedBatch.availableQuantity : undefined}
+                max={selectedBatch ? selectedBatch.availableQuantity : (selectedMedTotalAvailable || undefined)}
                 required
                 value={quantity}
-                onChange={(e) => setQuantity(Number(e.target.value))}
+                onChange={(e) => setQuantity(e.target.value === '' ? '' : Number(e.target.value))}
                 className="field-input"
               />
             </div>
@@ -300,8 +317,9 @@ export default function Sales() {
                 <tbody>
                   {salesHistory.slice(0, 40).map((s) => {
                     const returnedInSession = returnedSessionMap[s.id] || 0;
+                    const saleIdPattern = new RegExp(`#${s.id}(?:\\D|$)`);
                     const persistedReturns = returnsHistory.filter(
-                      (r) => r.notes && r.notes.includes(`#${s.id}`),
+                      (r) => r.notes && saleIdPattern.test(r.notes),
                     ).reduce((sum, r) => sum + r.quantity, 0);
                     const totalReturned = Math.max(returnedInSession, persistedReturns);
                     const remainingQty = Math.max(0, s.quantity - totalReturned);

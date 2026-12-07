@@ -36,6 +36,7 @@ export default function Branches() {
   const [showForm, setShowForm] = useState(false);
   const [createInitialUser, setCreateInitialUser] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [createdBranchId, setCreatedBranchId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
@@ -110,16 +111,24 @@ export default function Branches() {
     setError('');
     setSaving(true);
     try {
-      const created = await createBranch(form);
-      if (createInitialUser && created?.branch_id) {
+      let branchId = createdBranchId;
+      if (!branchId) {
+        const created = await createBranch(form);
+        branchId = created?.branch_id || null;
+        if (branchId && createInitialUser) {
+          setCreatedBranchId(branchId);
+        }
+      }
+      if (createInitialUser && branchId) {
         await createUser({
           fullName: form.managerName.trim() || `${form.name.trim()} Staff`,
           email: form.userEmail.trim(),
           password: form.userPassword,
           roleId: form.userRoleId,
-          branchId: created.branch_id,
+          branchId,
         });
       }
+      setCreatedBranchId(null);
       setForm({
         name: '',
         code: '',
@@ -253,10 +262,10 @@ export default function Branches() {
               <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
                 {isRtl ? 'إجمالي المخزون' : 'Network Units'}
               </div>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-                {networkTotals.totalUnits.toLocaleString()}
+              <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px', display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
+                <span>{networkTotals.totalUnits.toLocaleString()}</span>
                 {networkTotals.totalLowStock > 0 && (
-                  <span style={{ fontSize: '12px', fontWeight: 600, color: '#f59e0b', marginInlineStart: '8px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 600, color: '#f59e0b' }}>
                     {networkTotals.totalLowStock} {isRtl ? 'نواقص' : 'low'}
                   </span>
                 )}
@@ -287,12 +296,12 @@ export default function Branches() {
             {isRtl ? 'إضافة فرع جديد' : 'New Branch'}
           </h3>
           <form onSubmit={handleSubmit} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-            <input placeholder="Branch name *" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="field-input" />
-            <input placeholder="Code (e.g. BR-06)" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="field-input" />
-            <input placeholder="City" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="field-input" />
-            <input placeholder="Address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="field-input" />
-            <input placeholder="Manager name" value={form.managerName} onChange={(e) => setForm({ ...form, managerName: e.target.value })} className="field-input" />
-            <input placeholder="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="field-input" />
+            <input placeholder={isRtl ? 'اسم الفرع *' : 'Branch name *'} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="field-input" />
+            <input placeholder={isRtl ? 'الكود (مثال: BR-06)' : 'Code (e.g. BR-06)'} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} className="field-input" />
+            <input placeholder={isRtl ? 'المدينة' : 'City'} value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} className="field-input" />
+            <input placeholder={isRtl ? 'العنوان' : 'Address'} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="field-input" />
+            <input placeholder={isRtl ? 'اسم المدير' : 'Manager name'} value={form.managerName} onChange={(e) => setForm({ ...form, managerName: e.target.value })} className="field-input" />
+            <input placeholder={isRtl ? 'رقم الهاتف' : 'Phone'} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="field-input" />
 
             <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
               <input
@@ -302,7 +311,7 @@ export default function Branches() {
                 onChange={(e) => setCreateInitialUser(e.target.checked)}
               />
               <label htmlFor="create-branch-user" style={{ fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}>
-                Also create employee / manager user for this branch
+                {isRtl ? 'إنشاء حساب موظف / مدير لهذا الفرع أيضاً' : 'Also create employee / manager user for this branch'}
               </label>
             </div>
 
@@ -311,7 +320,7 @@ export default function Branches() {
                 <input
                   type="email"
                   required
-                  placeholder="User email *"
+                  placeholder={isRtl ? 'البريد الإلكتروني للمستخدم *' : 'User email *'}
                   value={form.userEmail}
                   onChange={(e) => setForm({ ...form, userEmail: e.target.value })}
                   className="field-input"
@@ -319,7 +328,7 @@ export default function Branches() {
                 <input
                   type="password"
                   required
-                  placeholder="User password * (Min 8 chars, Aa1!)"
+                  placeholder={isRtl ? 'كلمة المرور * (8 أحرف على الأقل، Aa1!)' : 'User password * (Min 8 chars, Aa1!)'}
                   value={form.userPassword}
                   onChange={(e) => setForm({ ...form, userPassword: e.target.value })}
                   className="field-input"

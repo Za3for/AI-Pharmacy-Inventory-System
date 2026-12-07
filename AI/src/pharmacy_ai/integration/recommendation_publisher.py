@@ -9,6 +9,7 @@ Only decisions that Agent 3 did not BLOCK are published, and everything stays `p
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -70,16 +71,30 @@ class BackendClient:
     def __init__(self, base_url: str, api_key: str, timeout: float = 15.0) -> None:
         self.base_url, self.api_key, self.timeout = base_url.rstrip("/"), api_key, timeout
 
-    def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+    def request(self, method: str, path: str, body: dict[str, Any] | None = None, *, retries: int = 2) -> dict[str, Any]:
         data = None if body is None else json.dumps(body).encode("utf-8")
-        req = urllib.request.Request(self.base_url + path, data=data, method=method,
-                                     headers={"Content-Type": "application/json", "X-Agent-Api-Key": self.api_key})
-        try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:  # noqa: S310 (configured backend URL)
-                return json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as error:
-            detail = error.read().decode("utf-8", "replace")[:300]
-            raise RuntimeError(f"{method} {path} failed with HTTP {error.code}: {detail}") from error
+        last_error: Exception | None = None
+        for attempt in range(retries + 1):
+            req = urllib.request.Request(
+                self.base_url + path,
+                data=data,
+                method=method,
+                headers={"Content-Type": "application/json", "X-Agent-Api-Key": self.api_key},
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as response:  # noqa: S310 (configured backend URL)
+                    return json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as error:
+                detail = error.read().decode("utf-8", "replace")[:300]
+                last_error = RuntimeError(f"{method} {path} failed with HTTP {error.code}: {detail}")
+                if error.code < 500 or attempt >= retries:
+                    raise last_error from error
+            except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as error:
+                last_error = RuntimeError(f"{method} {path} failed: {error}")
+                if attempt >= retries:
+                    raise last_error from error
+            time.sleep(0.5 * (2**attempt))
+        raise last_error or RuntimeError(f"{method} {path} failed")
 
 
 @dataclass
@@ -104,8 +119,12 @@ def publish_recommendations(pipelines: Iterable[InventoryPipelineResult], client
     if dry_run or client is None:
         report.dry_run = True
         return report
-    existing = {_key(row) for row in client.request("GET", "/api/recommendations?status=pending").get("data", [])
-                if row.get("target_branch_id") is not None}
+    try:
+        existing = {_key(row) for row in client.request("GET", "/api/recommendations?status=pending").get("data", [])
+                    if row.get("target_branch_id") is not None}
+    except RuntimeError as error:
+        report.failed.append(str(error))
+        return report
     for payload in report.payloads:
         if _key(payload) in existing:
             report.skipped_duplicates += 1

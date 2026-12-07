@@ -4,6 +4,7 @@ import { PreferencesProvider } from './services/preferences';
 import AppLayout from './layouts/AppLayout';
 import ProtectedRoute from './components/ProtectedRoute';
 import RoleGuard from './components/RoleGuard';
+import ErrorBoundary from './components/ErrorBoundary';
 import Dashboard from './pages/Dashboard';
 import AuthPage from './pages/AuthPage';
 
@@ -30,8 +31,9 @@ export default function App() {
   return (
     <PreferencesProvider>
       <BrowserRouter>
-        <Suspense fallback={<div style={{ padding: '32px', textAlign: 'center', color: '#94a3b8' }}>Loading...</div>}>
-          <Routes>
+        <ErrorBoundary>
+          <Suspense fallback={<div style={{ padding: '32px', textAlign: 'center', color: '#94a3b8' }}>Loading...</div>}>
+            <Routes>
             <Route path="/login" element={<AuthPage />} />
             <Route path="/register" element={<AuthPage />} />
             <Route element={<ProtectedRoute />}>
@@ -145,8 +147,9 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Route>
-        </Routes>
-        </Suspense>
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
       </BrowserRouter>
     </PreferencesProvider>
   );

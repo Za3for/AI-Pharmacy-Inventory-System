@@ -54,8 +54,9 @@ def generate_monitoring_alerts(demand_results: list[DemandAverageResult], surplu
             if batch.quantity <= 0:
                 continue
             days_left = (batch.expiry_date - as_of).days
-            if days_left < 0:
-                trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"Batch {batch.batch_id} expired {abs(days_left)} day(s) before snapshot."], ["Expired stock is excluded from N2/N3 usable and transferable stock."], batch_id=batch.batch_id, expiry_date=batch.expiry_date.isoformat())
+            if days_left <= 0:
+                status_desc = "expires today" if days_left == 0 else f"expired {abs(days_left)} day(s) before snapshot"
+                trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"Batch {batch.batch_id} {status_desc}."], ["Expired stock is excluded from N2/N3 usable and transferable stock."], batch_id=batch.batch_id, expiry_date=batch.expiry_date.isoformat())
                 alerts.append(_alert(demand, AlertType.EXPIRED_STOCK, AlertSeverity.CRITICAL, batch.quantity, 0.0, "Batch is expired and must not be treated as transferable stock.", trace, batch_id=batch.batch_id, metrics={"expiry_date": batch.expiry_date.isoformat(), "days_until_expiry": days_left}, manual=True))
             elif days_left <= near_days:
                 trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"Batch {batch.batch_id} has {days_left} day(s) remaining."], [f"Near-expiry threshold is {near_days} days ({config.expiry_and_transfer.near_expiry_alert_days.status})."], batch_id=batch.batch_id, expiry_date=batch.expiry_date.isoformat())

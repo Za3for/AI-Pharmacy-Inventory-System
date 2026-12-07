@@ -180,7 +180,7 @@ export default function Dashboard() {
                   <StatCard title={tr('Total Users', 'إجمالي المستخدمين')} value={adminMeta.usersCount} subtitle={tr('All roles', 'كل الأدوار')} accent="#a78bfa" icon={<Users size={18} />} />
                   <StatCard title={tr('Total Inventory', 'إجمالي المخزون')} value={`${(kpis.totalUnits || 0).toLocaleString()} ${tr('Units', 'وحدة')}`} subtitle={`${kpis.totalMedicines || 0} ${tr('Medicines', 'دواء')}`} accent="#10b981" icon={<Package size={18} />} />
                   <StatCard title={tr('Today Sales', 'مبيعات اليوم')} value={`EGP ${(kpis.todaySalesEgp || 0).toLocaleString()}`} subtitle={`${kpis.todayUnitsSold || 0} ${tr('units today', 'وحدة اليوم')}`} accent="#38bdf8" icon={<ShoppingCart size={18} />} />
-                  <StatCard title={tr('Critical Alerts', 'تنبيهات حرجة')} value={adminMeta.criticalAlertsCount || kpis.lowStockAlerts || 0} subtitle={`${kpis.expiringSoon || 0} ${tr('expiring', 'قريب الانتهاء')}`} accent="#fb7185" icon={<AlertTriangle size={18} />} />
+                  <StatCard title={tr('Critical Alerts', 'تنبيهات حرجة')} value={adminMeta.criticalAlertsCount ?? 0} subtitle={`${kpis.expiringSoon || 0} ${tr('expiring', 'قريب الانتهاء')}`} accent="#fb7185" icon={<AlertTriangle size={18} />} />
                   <StatCard title={tr('Pending Approvals', 'موافقات معلقة')} value={(kpis.pendingRecommendations || 0) + (kpis.pendingOperations || 0)} subtitle={tr('Recs + Transfers + POs', 'توصيات وتحويلات وشراء')} accent="#fbbf24" icon={<Bot size={18} />} />
                 </div>
 

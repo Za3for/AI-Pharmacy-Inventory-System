@@ -273,14 +273,14 @@ async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actor
       `Audit execution failed: ${err.message}`,
       failTime,
       failTime,
-    );
-    await markStep(auditId, traceId, 6, "Skipped", "Skipped due to upstream failure.", failTime, failTime);
-    await markStep(auditId, traceId, 7, "Failed", "Audit halted with errors.", failTime, failTime);
+    ).catch(() => {});
+    await markStep(auditId, traceId, 6, "Skipped", "Skipped due to upstream failure.", failTime, failTime).catch(() => {});
+    await markStep(auditId, traceId, 7, "Failed", "Audit halted with errors.", failTime, failTime).catch(() => {});
     await auditRepository.updateAudit(auditId, {
       status: "FAILED",
       error_message: err.message,
       completed_at: mysqlDateTime(failTime),
-    });
+    }).catch(() => {});
   }
 }
 
@@ -354,7 +354,8 @@ const getAuditProgress = async (auditId) => {
 const getAuditFindings = async (auditId, user = null) => {
   await getAuditById(auditId);
   const rows = await auditRepository.findAuditFindings(auditId);
-  if (user && user.roleName !== "admin" && user.branchId) {
+  if (user && user.roleName !== "admin") {
+    if (!user.branchId) return [];
     return rows.filter((f) => Number(f.branch_id) === Number(user.branchId));
   }
   return rows;
@@ -363,7 +364,8 @@ const getAuditFindings = async (auditId, user = null) => {
 const getAuditRecommendations = async (auditId, user = null) => {
   await getAuditById(auditId);
   const rows = await auditRepository.findAuditRecommendations(auditId);
-  if (user && user.roleName !== "admin" && user.branchId) {
+  if (user && user.roleName !== "admin") {
+    if (!user.branchId) return [];
     return rows.filter(
       (r) =>
         Number(r.destination_branch_id) === Number(user.branchId) ||
@@ -376,7 +378,8 @@ const getAuditRecommendations = async (auditId, user = null) => {
 const getAuditValidation = async (auditId, user = null) => {
   await getAuditById(auditId);
   const rows = await auditRepository.findAuditValidations(auditId);
-  if (user && user.roleName !== "admin" && user.branchId) {
+  if (user && user.roleName !== "admin") {
+    if (!user.branchId) return [];
     const allowedIds = new Set(
       (await getAuditRecommendations(auditId, user)).map((r) => r.recommendation_id),
     );
@@ -385,7 +388,7 @@ const getAuditValidation = async (auditId, user = null) => {
   return rows;
 };
 
-const approveRecommendation = async (recommendationId, { note }, user) => {
+const approveRecommendation = async (recommendationId, { note, supplier_id = null, unit_cost = null }, user) => {
   const conn = await pool.getConnection();
   let rec;
   let executedType;
@@ -404,9 +407,18 @@ const approveRecommendation = async (recommendationId, { note }, user) => {
       throw new AppError(`Recommendation already processed (${rec.approval_status})`, 409);
     }
 
-    // Branch-level permission check for non-admin managers
-    if (user.roleName !== "admin" && user.branchId && Number(user.branchId) !== Number(rec.destination_branch_id)) {
-      throw new AppError("Forbidden: you can only approve recommendations for your own branch.", 403);
+    // Approval authority: admin, the SOURCE branch manager for transfers, the destination manager for purchases.
+    if (user.roleName !== "admin") {
+      const isTransfer = rec.recommendation_type === "TRANSFER" && rec.source_branch_id;
+      const authorizedBranch = isTransfer ? rec.source_branch_id : rec.destination_branch_id;
+      if (!user.branchId || Number(user.branchId) !== Number(authorizedBranch)) {
+        throw new AppError(
+          isTransfer
+            ? "Forbidden: only an admin or the source branch manager can approve this transfer."
+            : "Forbidden: you can only approve recommendations for your own branch.",
+          403,
+        );
+      }
     }
 
     // Live DB Revalidation before execution
@@ -520,14 +532,44 @@ const approveRecommendation = async (recommendationId, { note }, user) => {
         remaining -= take;
       }
     } else {
-      const [supRows] = await conn.execute(`SELECT supplier_id FROM suppliers LIMIT 1`);
-      const supplierId = supRows[0]?.supplier_id || 1;
+      let supplierId = supplier_id ? Number(supplier_id) : null;
+      if (supplierId) {
+        const [supRows] = await conn.execute(
+          `SELECT supplier_id FROM suppliers WHERE supplier_id = ? AND is_active = TRUE LIMIT 1`,
+          [supplierId],
+        );
+        if (supRows.length === 0) {
+          throw new AppError("Selected supplier not found or inactive", 400);
+        }
+      } else {
+        const [supRows] = await conn.execute(
+          `SELECT supplier_id FROM suppliers WHERE is_active = TRUE ORDER BY supplier_id ASC LIMIT 1`,
+        );
+        if (supRows.length === 0) {
+          throw new AppError("No active supplier available for purchase approval", 400);
+        }
+        supplierId = supRows[0].supplier_id;
+      }
+
+      let resolvedCost = unit_cost !== null && unit_cost !== undefined ? Number(unit_cost) : null;
+      if (resolvedCost === null || !Number.isFinite(resolvedCost) || resolvedCost < 0) {
+        const [priceRows] = await conn.execute(
+          `SELECT purchase_price FROM batches WHERE medicine_id = ? ORDER BY batch_id DESC LIMIT 1`,
+          [rec.medicine_id],
+        );
+        resolvedCost = Number(priceRows[0]?.purchase_price || 0);
+      }
+
+      const qty = Number(rec.recommended_purchase_qty || 1);
+      const totalAmount = Number((qty * resolvedCost).toFixed(2));
+
       const [poRes] = await conn.execute(
         `INSERT INTO purchases (branch_id, supplier_id, status, total_amount, requested_by, approved_by, notes, approved_at)
-         VALUES (?, ?, 'approved', 0, ?, ?, ?, NOW())`,
+         VALUES (?, ?, 'approved', ?, ?, ?, ?, NOW())`,
         [
           rec.destination_branch_id,
           supplierId,
+          totalAmount,
           user.userId,
           user.userId,
           `Approved from AI Audit ${rec.audit_id} (${recommendationId})`,
@@ -535,8 +577,8 @@ const approveRecommendation = async (recommendationId, { note }, user) => {
       );
       executedId = poRes.insertId;
       await conn.execute(
-        `INSERT INTO purchase_items (purchase_id, medicine_id, quantity, unit_cost) VALUES (?, ?, ?, 0)`,
-        [executedId, rec.medicine_id, Number(rec.recommended_purchase_qty || 1)],
+        `INSERT INTO purchase_items (purchase_id, medicine_id, quantity, unit_cost) VALUES (?, ?, ?, ?)`,
+        [executedId, rec.medicine_id, qty, resolvedCost],
       );
     }
 
@@ -606,8 +648,15 @@ const rejectRecommendation = async (recommendationId, { note }, user) => {
     if (rec.approval_status !== "PENDING") {
       throw new AppError(`Recommendation already processed (${rec.approval_status})`, 409);
     }
-    if (user.roleName !== "admin" && user.branchId && Number(user.branchId) !== Number(rec.destination_branch_id)) {
-      throw new AppError("Forbidden: you can only reject recommendations for your own branch.", 403);
+    if (user.roleName !== "admin") {
+      const ownBranch = user.branchId ? Number(user.branchId) : null;
+      const involved =
+        ownBranch !== null &&
+        (ownBranch === Number(rec.destination_branch_id) ||
+          (rec.recommendation_type === "TRANSFER" && rec.source_branch_id && ownBranch === Number(rec.source_branch_id)));
+      if (!involved) {
+        throw new AppError("Forbidden: you can only reject recommendations for your own branch.", 403);
+      }
     }
 
     await conn.execute(

@@ -16,7 +16,7 @@ const QUICK_PROMPTS_EN = [
 const QUICK_PROMPTS_AR = [
   'ما هي الأدوية الناقصة؟',
   'اعرض التشغيلات القريبة من الانتهاء',
-  'ما هو الفائض المتاح؟',
+  'ما هي التوصيات المعلقة؟',
   'ملخص جودة البيانات',
 ];
 
@@ -73,9 +73,7 @@ export default function Chatbot() {
     if (!isAdminScoped) return;
     getBranches()
       .then((res) => {
-        const list = res.items || [];
-        setBranches(list);
-        if (list.length > 0) setSelectedBranchId(String(list[0].id));
+        setBranches(res.items || []);
       })
       .catch(() => {});
   }, [isAdminScoped]);
@@ -110,7 +108,7 @@ export default function Chatbot() {
         {
           id: Date.now() + 1,
           sender: 'bot',
-          text: `Error: ${err.message}`,
+          text: `${lang === 'ar' ? 'خطأ' : 'Error'}: ${err.message}`,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);

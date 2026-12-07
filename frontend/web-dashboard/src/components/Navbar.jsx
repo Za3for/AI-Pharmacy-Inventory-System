@@ -21,15 +21,20 @@ export default function Navbar({ onToggleMenu }) {
 
   useEffect(() => {
     let active = true;
-    getNotifications()
-      .then((res) => {
-        if (!active) return;
-        const items = Array.isArray(res) ? res : res?.items || [];
-        setUnreadCount(items.filter((n) => !n.isRead && !n.is_read).length);
-      })
-      .catch(() => {});
+    const refreshUnread = () => {
+      getNotifications()
+        .then((res) => {
+          if (!active) return;
+          const items = Array.isArray(res) ? res : res?.items || [];
+          setUnreadCount(items.filter((n) => !n.isRead && !n.is_read).length);
+        })
+        .catch(() => {});
+    };
+    refreshUnread();
+    window.addEventListener('notifications-updated', refreshUnread);
     return () => {
       active = false;
+      window.removeEventListener('notifications-updated', refreshUnread);
     };
   }, []);
 

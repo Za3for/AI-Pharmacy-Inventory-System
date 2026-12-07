@@ -1,4 +1,5 @@
 const pool = require("../../config/db");
+const AppError = require("../../shared/errors/app-error");
 
 const findAll = async ({ branchId = null, supplierId = null, status = null } = {}) => {
   let sql = `
@@ -184,10 +185,28 @@ const findOrCreateBatchTx = async (
   { medicine_id, batch_number, expiry_date, purchase_price, selling_price },
 ) => {
   const [existing] = await conn.execute(
-    `SELECT batch_id FROM batches WHERE medicine_id = ? AND batch_number = ? LIMIT 1`,
+    `SELECT batch_id, DATE_FORMAT(expiry_date, '%Y-%m-%d') AS expiry_date
+     FROM batches
+     WHERE medicine_id = ? AND batch_number = ?
+     LIMIT 1`,
     [medicine_id, batch_number],
   );
   if (existing.length > 0) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const existingExpiry = String(existing[0].expiry_date || "").slice(0, 10);
+    if (existingExpiry && existingExpiry <= todayIso) {
+      throw new AppError(
+        `Batch ${batch_number} is already expired (${existingExpiry}) and cannot receive stock.`,
+        400,
+      );
+    }
+    const requestedExpiry = String(expiry_date || "").slice(0, 10);
+    if (existingExpiry && requestedExpiry && existingExpiry !== requestedExpiry) {
+      throw new AppError(
+        `Batch ${batch_number} already exists with expiry_date ${existingExpiry}.`,
+        409,
+      );
+    }
     return existing[0].batch_id;
   }
 

@@ -133,7 +133,8 @@ const askChatbot = async ({ question, branch_id }, user) => {
           read_only: true,
           branch_id: scopedBranchId,
           intent: detectIntent(question),
-          ...external,
+          answer: external?.answer || "",
+          data: external?.data ?? null,
         };
       }
     } catch (error) {

@@ -26,7 +26,7 @@ import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 
 export default function Sidebar({ isOpen, onClose }) {
-  const { t, tr } = usePreferences();
+  const { lang, t, tr } = usePreferences();
   const location = useLocation();
   const navRef = useRef(null);
   const itemRefs = useRef({});
@@ -53,8 +53,8 @@ export default function Sidebar({ isOpen, onClose }) {
             { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
             { to: '/branches', label: t('branches'), icon: Building2 },
             { to: '/users', label: t('users'), icon: Users },
-            { to: '/inventory', label: t('inventory'), icon: Pill },
-            { to: '/medicines', label: t('medicines'), icon: Package },
+            { to: '/inventory', label: t('inventory'), icon: Package },
+            { to: '/medicines', label: t('medicines'), icon: Pill },
           ],
         },
         {
@@ -82,7 +82,7 @@ export default function Sidebar({ isOpen, onClose }) {
           ],
         },
       ]
-    : role === 'manager'
+    : role === 'manager' || role === 'branch_manager'
       ? [
           {
             label: tr('Branch Management', 'إدارة الفرع'),
@@ -90,8 +90,8 @@ export default function Sidebar({ isOpen, onClose }) {
             contrast: '#06211c',
             items: [
               { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
-              { to: '/inventory', label: t('inventory'), icon: Pill },
-              { to: '/medicines', label: t('medicines'), icon: Package },
+              { to: '/inventory', label: t('inventory'), icon: Package },
+              { to: '/medicines', label: t('medicines'), icon: Pill },
               { to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp },
               { to: '/operations', label: t('transfersOrders'), icon: ArrowLeftRight },
             ],
@@ -124,8 +124,8 @@ export default function Sidebar({ isOpen, onClose }) {
               contrast: '#06211c',
               items: [
                 { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
-                { to: '/inventory', label: t('inventory'), icon: Pill },
-                { to: '/medicines', label: t('medicines'), icon: Package },
+                { to: '/inventory', label: t('inventory'), icon: Package },
+                { to: '/medicines', label: t('medicines'), icon: Pill },
                 { to: '/sales', label: tr('Sales & Returns', 'المبيعات والمرتجعات'), icon: ShoppingCart },
               ],
             },
@@ -156,8 +156,8 @@ export default function Sidebar({ isOpen, onClose }) {
               contrast: '#06211c',
               items: [
                 { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
-                { to: '/inventory', label: t('inventory'), icon: Pill },
-                { to: '/medicines', label: t('medicines'), icon: Package },
+                { to: '/inventory', label: t('inventory'), icon: Package },
+                { to: '/medicines', label: t('medicines'), icon: Pill },
                 { to: '/operations', label: tr('Operations', 'العمليات'), icon: ClipboardList },
                 { to: '/operations?tab=transfers', label: tr('Transfers', 'التحويلات'), icon: ArrowLeftRight },
                 { to: '/operations?tab=purchases', label: tr('Purchases', 'المشتريات'), icon: ShoppingCart },
@@ -212,9 +212,11 @@ export default function Sidebar({ isOpen, onClose }) {
         accent: activeGroup.accent,
         visible: true,
       });
+    } else {
+      setIndicator((prev) => (prev.visible ? { ...prev, visible: false } : prev));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname, location.search, isAdmin, role, expanded]);
+  }, [location.pathname, location.search, isAdmin, role, expanded, lang]);
 
   return (
     <aside
@@ -239,7 +241,7 @@ export default function Sidebar({ isOpen, onClose }) {
             className="sidebar-brand-name"
             style={{
               opacity: expanded ? 1 : 0,
-              transform: expanded ? 'translateX(0)' : 'translateX(-8px)',
+              transform: expanded ? 'translateX(0)' : (lang === 'ar' ? 'translateX(8px)' : 'translateX(-8px)'),
               whiteSpace: 'nowrap',
               transition: 'opacity 0.32s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)',
             }}
@@ -337,7 +339,7 @@ export default function Sidebar({ isOpen, onClose }) {
                 <span
                   style={{
                     opacity: expanded ? 1 : 0,
-                    transform: expanded ? 'translateX(0)' : 'translateX(-8px)',
+                    transform: expanded ? 'translateX(0)' : (lang === 'ar' ? 'translateX(8px)' : 'translateX(-8px)'),
                     whiteSpace: 'nowrap',
                     transition: 'opacity 0.28s ease, transform 0.36s cubic-bezier(0.22, 1, 0.36, 1)',
                   }}

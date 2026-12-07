@@ -39,9 +39,11 @@ const getRecommendationById = async (recommendationId, user) => {
   if (!rec) throw new AppError("Recommendation not found", 404);
 
   if (user.roleName !== "admin") {
+    const ownBranch = user.branchId === null || user.branchId === undefined ? null : Number(user.branchId);
     if (
-      user.branchId !== rec.target_branch_id &&
-      user.branchId !== rec.source_branch_id
+      ownBranch === null ||
+      (ownBranch !== Number(rec.target_branch_id) &&
+        (rec.source_branch_id === null || ownBranch !== Number(rec.source_branch_id)))
     ) {
       throw new AppError("Access denied.", 403);
     }
@@ -112,6 +114,46 @@ const createRecommendation = async (data, actor) => {
 };
 
 /**
+ * Approval authority for AI recommendations:
+ * - admin: any recommendation.
+ * - transfer: ONLY the manager of the SOURCE branch (the branch giving up stock).
+ * - purchase: the manager of the TARGET branch (the branch that receives the purchase).
+ */
+const sameBranch = (a, b) =>
+  a !== null && a !== undefined && b !== null && b !== undefined && Number(a) === Number(b);
+
+const assertCanApprove = (user, rec) => {
+  if (user.roleName === "admin") return;
+  if (!user.branchId) {
+    throw new AppError("Branch assignment is required to review recommendations.", 403);
+  }
+  if (rec.recommendation_type === "transfer") {
+    if (!sameBranch(user.branchId, rec.source_branch_id)) {
+      throw new AppError(
+        "Only an admin or the source branch manager can approve this transfer recommendation.",
+        403,
+      );
+    }
+    return;
+  }
+  if (!sameBranch(user.branchId, rec.target_branch_id)) {
+    throw new AppError(
+      "Only an admin or the target branch manager can approve this purchase recommendation.",
+      403,
+    );
+  }
+};
+
+const assertCanReject = (user, rec) => {
+  if (user.roleName === "admin") return;
+  if (!user.branchId) throw new AppError("Access denied.", 403);
+  const involved =
+    sameBranch(user.branchId, rec.target_branch_id) ||
+    (rec.recommendation_type === "transfer" && sameBranch(user.branchId, rec.source_branch_id));
+  if (!involved) throw new AppError("Access denied.", 403);
+};
+
+/**
  * Approves a pending AI recommendation, re-validates live DB inventory,
  * and automatically executes a Transfer or Purchase workflow inside a transaction.
  */
@@ -120,12 +162,7 @@ const approveRecommendation = async (recommendationId, options, user) => {
     const rec = await recommendationRepository.lockForUpdate(conn, recommendationId);
     if (!rec) throw new AppError("Recommendation not found", 404);
 
-    if (user.roleName !== "admin" && user.branchId !== rec.target_branch_id) {
-      throw new AppError(
-        "Only the target branch manager or an admin can approve this recommendation.",
-        403,
-      );
-    }
+    assertCanApprove(user, rec);
 
     if (rec.status !== "pending") {
       throw new AppError("Only pending recommendations can be approved.", 400);
@@ -143,14 +180,15 @@ const approveRecommendation = async (recommendationId, options, user) => {
       );
 
       if (totalAvailable < Number(rec.recommended_quantity)) {
+        // Persist the 'expired' status (the transaction COMMITS), then raise the 400 after it.
         await recommendationRepository.markReviewedStatus(conn, recommendationId, {
           status: "expired",
           reviewedBy: user.userId,
         });
-        throw new AppError(
-          `Live stock in source branch ${rec.source_branch_id} is insufficient (${totalAvailable} available, ${rec.recommended_quantity} needed). Recommendation marked as expired.`,
-          400,
-        );
+        return {
+          expired: true,
+          message: `Live stock in source branch ${rec.source_branch_id} is insufficient (${totalAvailable} available, ${rec.recommended_quantity} needed). Recommendation marked as expired.`,
+        };
       }
 
       const transferId = await transferRepository.createTransfer(conn, {
@@ -260,6 +298,10 @@ const approveRecommendation = async (recommendationId, options, user) => {
     return { entityType: "purchase", entityId: purchaseId };
   });
 
+  if (executed?.expired) {
+    throw new AppError(executed.message, 400);
+  }
+
   const updated = await getRecommendationById(recommendationId, user);
   return {
     recommendation: updated,
@@ -272,9 +314,7 @@ const rejectRecommendation = async (recommendationId, user) => {
     const rec = await recommendationRepository.lockForUpdate(conn, recommendationId);
     if (!rec) throw new AppError("Recommendation not found", 404);
 
-    if (user.roleName !== "admin" && user.branchId !== rec.target_branch_id) {
-      throw new AppError("Access denied.", 403);
-    }
+    assertCanReject(user, rec);
 
     if (rec.status !== "pending") {
       throw new AppError("Only pending recommendations can be rejected.", 400);

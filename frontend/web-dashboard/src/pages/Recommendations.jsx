@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Activity,
   AlertTriangle,
   Bell,
   Calculator,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Plus,
   Send,
@@ -21,7 +24,7 @@ import {
   reportBranchShortage,
   sendRecommendationToAdmin,
 } from '../services/pharmacyApi';
-import { canManageAdmin, getUser } from '../services/authStore';
+import { canApprove, canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { formatDateTime } from '../utils/dateUtils';
@@ -256,10 +259,12 @@ export default function Recommendations() {
   const [noteById, setNoteById] = useState({});
 
   const [showReportForm, setShowReportForm] = useState(false);
+  const [showPeriodicHistory, setShowPeriodicHistory] = useState(false);
   const [shortageForm, setShortageForm] = useState({ medicineId: '', quantity: 10, notes: '' });
 
   const user = getUser();
   const isAdmin = canManageAdmin(user);
+  const approver = canApprove(user);
 
   const load = () =>
     Promise.all([
@@ -353,6 +358,18 @@ export default function Recommendations() {
   };
 
   const filtered = filter === 'all' ? items : items.filter((r) => r.status === filter);
+  const periodicReports = notifications.filter(
+    (n) => n.entity_type === 'ai_monitoring' || /periodic ai monitoring report/i.test(String(n.title || '')),
+  );
+  const escalationRequests = notifications.filter(
+    (n) => n.entity_type !== 'ai_monitoring' && !/periodic ai monitoring report/i.test(String(n.title || '')),
+  );
+  const filteredEscalations = escalationRequests.filter((n) => {
+    if (filter === 'all') return true;
+    if (n.entity_type !== 'ai_recommendation') return true;
+    const linked = items.find((r) => Number(r.id) === Number(n.entity_id));
+    return !linked || linked.status === filter;
+  });
   const totalPages = Math.max(1, Math.ceil(filtered.length / REC_PAGE_SIZE));
   const safePage = Math.min(recPage, totalPages);
   const pagedItems = filtered.slice((safePage - 1) * REC_PAGE_SIZE, safePage * REC_PAGE_SIZE);
@@ -396,8 +413,76 @@ export default function Recommendations() {
         </Card>
       )}
 
+      {/* Dedicated Collapsible Periodic AI Monitoring Summary */}
+      {isAdmin && periodicReports.length > 0 && (
+        <Card style={{ marginBottom: '16px', borderColor: 'rgba(56, 189, 248, 0.35)', backgroundColor: 'rgba(56, 189, 248, 0.05)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(56, 189, 248, 0.16)',
+                  border: '1px solid rgba(56, 189, 248, 0.35)',
+                  color: '#38bdf8',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Activity size={16} />
+              </span>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#bae6fd' }}>
+                  {tr('Periodic AI Monitoring Summary', 'ملخص تقارير المراقبة الدورية للذكاء الاصطناعي')} ({periodicReports.length})
+                </h3>
+                <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                  {periodicReports[0].message}
+                  {periodicReports[0].created_at ? ` • ${formatDateTime(periodicReports[0].created_at)}` : ''}
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {periodicReports.length > 1 && (
+                <Button
+                  variant="secondary"
+                  style={{ padding: '6px 10px', fontSize: '12px' }}
+                  onClick={() => setShowPeriodicHistory((v) => !v)}
+                >
+                  {showPeriodicHistory ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  {showPeriodicHistory
+                    ? tr('Hide History', 'إخفاء السجل')
+                    : tr(`Show History (${periodicReports.length - 1})`, `عرض السجل (${periodicReports.length - 1})`)}
+                </Button>
+              )}
+              <Button
+                variant="secondary"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+                onClick={async () => {
+                  await Promise.all(periodicReports.map((r) => markNotificationRead(r.notification_id).catch(() => {})));
+                  load();
+                }}
+              >
+                {tr('Dismiss All', 'تجاهل الكل')}
+              </Button>
+            </div>
+          </div>
+          {showPeriodicHistory && periodicReports.length > 1 && (
+            <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid var(--border-soft)', paddingTop: '10px' }}>
+              {periodicReports.slice(1, 10).map((rep) => (
+                <div key={rep.notification_id} style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', fontSize: '12px', color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
+                  <span>{rep.message}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{formatDateTime(rep.created_at)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
       {/* Admin Escalation Notifications from Branch Staff */}
-      {isAdmin && notifications.length > 0 && (
+      {isAdmin && filteredEscalations.length > 0 && (
         <Card style={{ marginBottom: '16px', borderColor: 'rgba(248, 113, 113, 0.38)', backgroundColor: 'rgba(248, 113, 113, 0.06)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
             <span
@@ -416,11 +501,11 @@ export default function Recommendations() {
               <Bell size={16} />
             </span>
             <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, color: '#fecaca' }}>
-              {lang === 'ar' ? 'طلبات وتنبيهات الفروع للأدمن' : 'Branch Requests & AI Escalations'} ({notifications.length})
+              {lang === 'ar' ? 'طلبات وتنبيهات الفروع للأدمن' : 'Branch Requests & AI Escalations'} ({filteredEscalations.length})
             </h3>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {notifications.slice(0, 6).map((n) => {
+            {filteredEscalations.slice(0, 6).map((n) => {
               const linkedRec = n.entity_type === 'ai_recommendation'
                 ? items.find((r) => Number(r.id) === Number(n.entity_id))
                 : null;
@@ -490,7 +575,7 @@ export default function Recommendations() {
                       <Button
                         variant="primary"
                         style={{ padding: '6px 10px', fontSize: '12px' }}
-                        onClick={() => navigate(resolveNotificationRoute(n))}
+                        onClick={() => navigate(resolveNotificationRoute(n, isAdmin))}
                       >
                         <ExternalLink size={13} /> {tr('View', 'عرض')}
                       </Button>
@@ -594,6 +679,13 @@ export default function Recommendations() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {pagedItems.map((rec) => {
             const hasDemand = rec.avgDailyDemand > 0;
+            const canDecideThisRec =
+              isAdmin ||
+              (approver &&
+                user?.branchId &&
+                (rec.type === 'transfer'
+                  ? Number(user.branchId) === Number(rec.fromBranchId)
+                  : Number(user.branchId) === Number(rec.toBranchId)));
 
             return (
               <Card key={rec.id} style={{ padding: '20px' }}>
@@ -647,7 +739,7 @@ export default function Recommendations() {
                   <RecommendationBreakdown rec={rec} tr={tr} />
                 </div>
 
-                {rec.status === 'pending' && isAdmin && (
+                {rec.status === 'pending' && canDecideThisRec && (
                   <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
                     <Button
                       variant="danger"
@@ -666,7 +758,7 @@ export default function Recommendations() {
                   </div>
                 )}
 
-                {rec.status === 'pending' && !isAdmin && (
+                {rec.status === 'pending' && !canDecideThisRec && (
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <input
                       type="text"
