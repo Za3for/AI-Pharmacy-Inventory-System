@@ -85,6 +85,7 @@ export default function AuthPage() {
     >
       {/* Top Bar Control: Language */}
       <div
+        className={showForm ? 'auth-card-grid' : undefined}
         style={{
           position: 'fixed',
           top: '18px',
@@ -106,6 +107,7 @@ export default function AuthPage() {
 
       {/* Unified Expanding Midnight Navy Glass Card */}
       <div
+        className={showForm ? 'auth-card-grid' : undefined}
         style={{
           width: '100%',
           maxWidth: showForm ? '860px' : '430px',

@@ -110,74 +110,89 @@ def run_audit_pipeline(
 
     recommendations: list[dict[str, Any]] = []
     validations: list[dict[str, Any]] = []
-    for idx, pipe in enumerate(all_pipelines):
+    rec_seq = 1
+    for pipe in all_pipelines:
         dec = pipe.decision
         val = pipe.validation
         dst_id = str(dec.branch_id)
         if dst_id not in target_branch_set:
             continue
 
-        action = dec.recommendation.value.upper() if hasattr(dec.recommendation, "value") else str(dec.recommendation).upper()
-        if action not in ("TRANSFER", "PURCHASE"):
+        status_str = dec.status.value.upper() if hasattr(dec.status, "value") else str(dec.status).upper()
+        if status_str not in ("TRANSFER", "PURCHASE", "TRANSFER_AND_PURCHASE"):
             continue
 
-        t_rec = dec.transfer_recommendation
-        p_rec = dec.purchase_recommendation
-        src_id = getattr(t_rec, "source_branch_id", None) if t_rec else None
-        transfer_qty = float(getattr(t_rec, "recommended_quantity", 0) or 0) if t_rec else 0.0
-        purchase_qty = float(getattr(p_rec, "recommended_quantity", 0) or 0) if p_rec else 0.0
-
-        rec_id = f"REC-{audit_id[-6:]}-{idx + 1:03d}"
         val_status_raw = val.status.value.upper() if hasattr(val.status, "value") else str(val.status).upper()
         is_valid = val_status_raw in ("APPROVED", "VALID", "VALIDATED", "ACCEPTED")
         val_status = "VALIDATED" if is_valid else "REJECTED"
+        violations = [str(v) for v in (getattr(val, "violations", None) or [])]
+        val_reason = getattr(val, "reason", None)
 
         priority = "HIGH" if (pipe.target.deficit or 0) >= 20 else ("MEDIUM" if (pipe.target.deficit or 0) > 0 else "LOW")
         avg_dem = getattr(pipe.demand, "average_daily_demand", None)
         safety_qty = float(getattr(pipe.target, "safety_stock", 0) or 0)
         curr_snap = float(getattr(pipe.target, "base_available_stock", 0) or 0)
+        calc_expl = getattr(dec, "reason", None) or f"Target stock {pipe.target.target_stock} vs available {curr_snap} (avg daily demand {avg_dem})"
 
-        recommendations.append({
-            "recommendation_id": rec_id,
-            "medicine_id": int(dec.medicine_id),
-            "medicine_name": med_names.get(str(dec.medicine_id), f"Medicine #{dec.medicine_id}"),
-            "source_branch_id": int(src_id) if src_id else None,
-            "source_branch_name": branch_names.get(str(src_id), "External Supplier") if src_id else "External Supplier",
-            "destination_branch_id": int(dst_id),
-            "destination_branch_name": branch_names.get(dst_id, f"Branch #{dst_id}"),
-            "recommendation_type": action,
-            "proposed_transfer_qty": transfer_qty,
-            "recommended_purchase_qty": purchase_qty,
-            "avg_daily_demand": round(float(avg_dem), 2) if avg_dem is not None else None,
-            "safety_stock_qty": safety_qty,
-            "inventory_snapshot_qty": curr_snap,
-            "calculation_explanation": getattr(dec, "reason", None) or f"Target stock {pipe.target.target_stock} vs available {curr_snap} (avg daily demand {avg_dem})",
-            "expected_impact": f"Restores {branch_names.get(dst_id, dst_id)} coverage toward safety target.",
-            "priority": priority,
-            "validation_status": val_status,
-            "approval_status": "PENDING" if is_valid else "REJECTED",
-        })
+        def _append_rec(action_type: str, src_id: str | None, t_qty: float, p_qty: float) -> None:
+            nonlocal rec_seq
+            rec_id = f"REC-{audit_id[-6:]}-{rec_seq:03d}"
+            rec_seq += 1
+            recommendations.append({
+                "recommendation_id": rec_id,
+                "medicine_id": int(dec.medicine_id),
+                "medicine_name": med_names.get(str(dec.medicine_id), f"Medicine #{dec.medicine_id}"),
+                "source_branch_id": int(src_id) if src_id else None,
+                "source_branch_name": branch_names.get(str(src_id), "External Supplier") if src_id else "External Supplier",
+                "destination_branch_id": int(dst_id),
+                "destination_branch_name": branch_names.get(dst_id, f"Branch #{dst_id}"),
+                "recommendation_type": action_type,
+                "proposed_transfer_qty": t_qty,
+                "recommended_purchase_qty": p_qty,
+                "avg_daily_demand": round(float(avg_dem), 2) if avg_dem is not None else None,
+                "safety_stock_qty": safety_qty,
+                "inventory_snapshot_qty": curr_snap,
+                "calculation_explanation": calc_expl,
+                "expected_impact": f"Restores {branch_names.get(dst_id, dst_id)} coverage toward safety target.",
+                "priority": priority,
+                "validation_status": val_status,
+                "approval_status": "PENDING" if is_valid else "REJECTED",
+            })
+            validations.append({
+                "recommendation_id": rec_id,
+                "is_valid": is_valid,
+                "validation_status": "ACCEPTED" if is_valid else "REJECTED",
+                "recalculated_qty": t_qty if action_type == "TRANSFER" else p_qty,
+                "source_stock_verified": is_valid,
+                "safety_stock_verified": is_valid,
+                "expiry_verified": is_valid,
+                "rejection_reason": val_reason if not is_valid else ("; ".join(violations) if violations else None),
+                "warnings": violations if is_valid else [],
+            })
 
-        violations = [str(v) for v in (getattr(val, "violations", None) or [])]
-        val_reason = getattr(val, "reason", None)
-        validations.append({
-            "recommendation_id": rec_id,
-            "is_valid": is_valid,
-            "validation_status": "ACCEPTED" if is_valid else "REJECTED",
-            "recalculated_qty": transfer_qty if action == "TRANSFER" else purchase_qty,
-            "source_stock_verified": is_valid,
-            "safety_stock_verified": is_valid,
-            "expiry_verified": is_valid,
-            "rejection_reason": val_reason if not is_valid else ("; ".join(violations) if violations else None),
-            "warnings": violations if is_valid else [],
-        })
+        t_rec = dec.transfer_recommendation
+        p_rec = dec.purchase_recommendation
+
+        if t_rec and t_rec.proposed_sources:
+            by_src: dict[str, float] = {}
+            for src in t_rec.proposed_sources:
+                by_src[src.branch_id] = by_src.get(src.branch_id, 0.0) + float(src.quantity)
+            for src_id, t_qty in by_src.items():
+                if t_qty > 0:
+                    _append_rec("TRANSFER", src_id, round(t_qty, 2), 0.0)
+        elif status_str == "TRANSFER" and t_rec and float(t_rec.requested_quantity or 0) > 0:
+            _append_rec("TRANSFER", None, float(t_rec.requested_quantity), 0.0)
+
+        if p_rec and float(p_rec.requested_quantity or 0) > 0:
+            _append_rec("PURCHASE", None, 0.0, float(p_rec.requested_quantity))
 
     existing_fnd_keys = {(f["branch_id"], f["medicine_id"], f["problem_category"]) for f in findings}
     existing_rec_keys = {(r["destination_branch_id"], r["medicine_id"]) for r in recommendations}
     stock_rows = repo._query(
         """
         SELECT i.branch_id, b.medicine_id, m.medicine_name, br.branch_name,
-               SUM(i.quantity) AS total_qty, m.minimum_stock
+               COALESCE(SUM(CASE WHEN b.expiry_date > CURDATE() THEN GREATEST(0, i.quantity - i.reserved_quantity) ELSE 0 END), 0) AS total_qty,
+               m.minimum_stock
         FROM inventory i
         JOIN batches b ON b.batch_id = i.batch_id
         JOIN medicines m ON m.medicine_id = b.medicine_id
@@ -186,8 +201,15 @@ def run_audit_pipeline(
         """
     )
     by_med_stock: dict[int, list[dict]] = {}
+    remaining_excess: dict[tuple[int, int], float] = {}
     for row in stock_rows:
-        by_med_stock.setdefault(int(row["medicine_id"]), []).append(row)
+        m_id = int(row["medicine_id"])
+        b_id = int(row["branch_id"])
+        by_med_stock.setdefault(m_id, []).append(row)
+        src_qty = float(row["total_qty"] or 0)
+        src_min = float(row["minimum_stock"] or 20)
+        if src_qty > src_min * 1.8:
+            remaining_excess[(b_id, m_id)] = max(0.0, float(round(src_qty - src_min * 1.2)))
 
     extra_idx = len(recommendations) + 1
     for row in stock_rows:
@@ -218,19 +240,21 @@ def run_audit_pipeline(
             needed = max(1, round(min_stock * 1.5 - qty))
             candidates = [
                 c for c in by_med_stock.get(m_id, [])
-                if int(c["branch_id"]) != b_id and float(c["total_qty"] or 0) > float(c["minimum_stock"] or 20) * 1.8
+                if int(c["branch_id"]) != b_id and remaining_excess.get((int(c["branch_id"]), m_id), 0.0) >= 1.0
             ]
-            candidates.sort(key=lambda c: float(c["total_qty"] or 0), reverse=True)
+            candidates.sort(key=lambda c: remaining_excess.get((int(c["branch_id"]), m_id), 0.0), reverse=True)
             rec_id = f"REC-{audit_id[-6:]}-{extra_idx:03d}"
             extra_idx += 1
 
             if candidates:
                 src = candidates[0]
+                src_b_id = int(src["branch_id"])
                 src_qty = float(src["total_qty"] or 0)
-                src_min = float(src["minimum_stock"] or 20)
-                safe_excess = max(0, round(src_qty - src_min * 1.2))
+                safe_excess = remaining_excess.get((src_b_id, m_id), 0.0)
                 t_qty = float(min(needed, safe_excess))
                 is_valid = t_qty >= 1
+                if is_valid:
+                    remaining_excess[(src_b_id, m_id)] = max(0.0, safe_excess - t_qty)
                 recommendations.append({
                     "recommendation_id": rec_id,
                     "medicine_id": m_id,
@@ -309,7 +333,7 @@ def run_audit_pipeline(
     purchase_meds = sorted({r["medicine_name"] for r in recommendations if r["recommendation_type"] == "PURCHASE" and r["validation_status"] == "VALIDATED"})
 
     insights = [
-        f"Analyzed {len(target_branch_ids)} branch(es) and {len(medicines)} medicines under read-only DB user '{db_user}'.",
+        f"Analyzed {len(target_branch_ids)} branch(es) and {len(medicines)} medicines using a read-only database session.",
         f"Detected {len(findings)} total findings: {shortage_cnt} stock shortages, {surplus_cnt} surplus opportunities, and {expiry_cnt} expiration risks.",
         (
             f"Critical attention needed at: {', '.join(affected_branches[:4])}."
@@ -336,7 +360,6 @@ def run_audit_pipeline(
         "audit_id": audit_id,
         "trace_id": trace_id,
         "snapshot_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-        "db_user": db_user,
         "duration_ms": duration_ms,
         "branches_analyzed": len(target_branch_ids),
         "medicines_analyzed": len(medicines),

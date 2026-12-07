@@ -24,12 +24,14 @@ router.get(
 router.post(
   "/report-shortage",
   authenticateToken,
+  authorizeRoles("admin", "manager", "pharmacist", "inventory_staff"),
   recommendationController.reportBranchShortage,
 );
 
 router.post(
   "/:id/send-to-admin",
   authenticateToken,
+  authorizeRoles("admin", "manager", "pharmacist", "inventory_staff"),
   validateIdParam("id"),
   recommendationController.sendToAdmin,
 );

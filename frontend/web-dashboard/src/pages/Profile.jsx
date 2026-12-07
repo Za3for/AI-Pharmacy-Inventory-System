@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Building2, KeyRound, Mail, ShieldCheck, User as UserIcon } from 'lucide-react';
-import { getUser, ROLE_LABELS } from '../services/authStore';
+import { canManageAdmin, getUser, ROLE_LABELS } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import ChangePasswordModal from '../components/ChangePasswordModal';
 import { Button, Card, PageHeader, StatusBadge } from '../components/ui';
@@ -8,6 +8,17 @@ import { Button, Card, PageHeader, StatusBadge } from '../components/ui';
 export default function Profile() {
   const { tr } = usePreferences();
   const user = getUser();
+  const isAdmin = canManageAdmin(user);
+  const initials = (user?.name || 'U')
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  const branchLabel =
+    user?.branchName ||
+    user?.branch_name ||
+    (isAdmin ? tr('All Branches', 'جميع الفروع') : user?.branchId ? `${tr('Branch', 'فرع')} #${user.branchId}` : '—');
   const [pwdOpen, setPwdOpen] = useState(false);
 
   return (
@@ -30,7 +41,7 @@ export default function Profile() {
               justifyContent: 'center',
             }}
           >
-            {(user?.name || 'U').slice(0, 2).toUpperCase()}
+            {initials}
           </div>
           <div>
             <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#f8fafc' }}>
@@ -66,7 +77,7 @@ export default function Profile() {
               <Building2 size={13} /> {tr('Assigned Branch', 'الفرع التابع له')}
             </div>
             <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '4px' }}>
-              {user?.branchName || (user?.branchId ? `Branch #${user.branchId}` : tr('All Branches (Central)', 'جميع الفروع (مركزي)'))}
+              {branchLabel}
             </div>
           </div>
 
@@ -85,7 +96,7 @@ export default function Profile() {
         </Button>
       </Card>
 
-      <ChangePasswordModal isOpen={pwdOpen} onClose={() => setPwdOpen(false)} />
+      <ChangePasswordModal open={pwdOpen} onClose={() => setPwdOpen(false)} />
     </div>
   );
 }

@@ -162,16 +162,21 @@ export const createMedicine = async (payload) => {
   if (USE_MOCK) return apiRequest('/medicines', { method: 'POST', body: JSON.stringify(payload) });
 
   const cats = normalizeArray(await apiRequest('/products/categories').catch(() => []));
-  const matchedCat = cats.find((c) => c.category_name === payload.category) || cats[0];
+  const matchedCat =
+    cats.find((c) => c.category_name?.toLowerCase() === String(payload.category || '').trim().toLowerCase()) ||
+    cats[0];
+  const name = String(payload.name || '').trim();
+  const generic = String(payload.genericName || name).trim();
+  const parsedMin = Number(payload.minThreshold);
 
   return apiRequest('/products/medicines', {
     method: 'POST',
     body: JSON.stringify({
-      medicineName: payload.name,
-      genericName: payload.genericName || payload.name,
-      categoryId: matchedCat?.category_id || 1,
-      unit: payload.unit || 'Box',
-      minimumStock: Number(payload.minThreshold || 10),
+      medicine_name: name,
+      generic_name: generic || null,
+      category_id: matchedCat?.category_id ?? null,
+      unit: String(payload.unit || 'Box').trim() || 'Box',
+      minimum_stock: Number.isFinite(parsedMin) && parsedMin >= 0 ? Math.trunc(parsedMin) : 10,
     }),
   });
 };
@@ -395,16 +400,25 @@ export const getReportsOverview = async () => {
   const role = getUser()?.role || '';
   const canViewSales = ['admin', 'manager', 'pharmacist', 'central_management', 'system_admin', 'branch_manager'].includes(role);
 
-  const [inv, salesRows, rawSales, auditRows] = await Promise.all([
+  const isAdminUser = canManageAdmin(getUser());
+  const [inv, salesRows, rawSales, auditRows, branchRows] = await Promise.all([
     getInventory().catch(() => ({ items: [] })),
     canViewSales ? apiRequest('/reports/sales-summary').catch(() => []) : Promise.resolve([]),
     canViewSales ? apiRequest('/sales?type=sale&limit=100').catch(() => []) : Promise.resolve([]),
-    canManageAdmin(getUser())
+    isAdminUser
       ? apiRequest('/reports/audit-logs?limit=200').catch(() => [])
+      : Promise.resolve([]),
+    isAdminUser
+      ? apiRequest('/branches').catch(() => [])
       : Promise.resolve([]),
   ]);
 
   const byBranch = new Map();
+  for (const b of normalizeArray(branchRows)) {
+    if (b.is_active !== false && b.is_active !== 0 && b.branch_name) {
+      byBranch.set(b.branch_name, 0);
+    }
+  }
   const byMed = new Map();
   for (const row of inv.items || []) {
     byBranch.set(row.branchName, (byBranch.get(row.branchName) || 0) + row.quantity);
@@ -421,9 +435,19 @@ export const getReportsOverview = async () => {
   const branchStock = Array.from(byBranch.entries()).map(([branchName, units]) => ({ branchName, units }));
   const demandByMedicine = Array.from(byMed.values()).sort((a, b) => b.currentStock - a.currentStock).slice(0, 6);
 
+  const toLocalDateKey = (iso) => {
+    if (!iso) return 'Today';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10) || 'Today';
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
   const dayMap = new Map();
   const recentSales = normalizeArray(rawSales).map((s) => {
-    const day = String(s.created_at || '').slice(0, 10) || 'Today';
+    const day = toLocalDateKey(s.created_at);
     const qty = Number(s.quantity || 0);
     const total = Number(s.line_total ?? qty * Number(s.selling_price || 0));
     const entry = dayMap.get(day) || { label: day, revenueEgp: 0, units: 0 };
@@ -444,11 +468,17 @@ export const getReportsOverview = async () => {
   });
 
   const salesByDay = Array.from(dayMap.values()).sort((a, b) => a.label.localeCompare(b.label)).slice(-7);
-  const salesByMedicine = normalizeArray(salesRows).slice(0, 6).map((s, idx) => ({
-    label: s.medicine_name ? s.medicine_name.split(' ')[0] : `Med ${idx + 1}`,
-    revenueEgp: Number(s.total_revenue || 0),
-    units: Number(s.total_units_sold || 0),
-  }));
+  const medAggMap = new Map();
+  for (const s of normalizeArray(salesRows)) {
+    const key = String(s.medicine_name || `Med ${s.medicine_id || ''}`).trim();
+    const prev = medAggMap.get(key) || { label: key, revenueEgp: 0, units: 0 };
+    prev.revenueEgp += Number(s.total_revenue || 0);
+    prev.units += Number(s.total_units_sold || 0);
+    medAggMap.set(key, prev);
+  }
+  const salesByMedicine = Array.from(medAggMap.values())
+    .sort((a, b) => b.revenueEgp - a.revenueEgp)
+    .slice(0, 6);
 
   const monthlyTrend = salesByMedicine.map((m) => ({
     month: m.label,
@@ -593,7 +623,7 @@ export const getSalesAnalytics = async () => {
     };
   }
 
-  const canViewBranches = ['admin', 'super_admin', 'manager', 'branch_manager'].includes(getUser()?.role);
+  const canViewBranches = canManageAdmin(getUser()) || ['manager', 'branch_manager'].includes(getUser()?.role);
   const [rawSales, summaryRows, rawBranches] = await Promise.all([
     apiRequest('/sales?type=sale&limit=500'),
     apiRequest('/reports/sales-summary?days=365'),
@@ -810,11 +840,23 @@ export const getSalesAnalytics = async () => {
   };
 };
 
-export const markNotificationRead = (id) =>
-  apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+const emitNotificationsUpdated = () => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('notifications-updated'));
+  }
+};
 
-export const markAllNotificationsRead = () =>
-  apiRequest('/notifications/read-all', { method: 'PATCH' });
+export const markNotificationRead = async (id) => {
+  const res = await apiRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+  emitNotificationsUpdated();
+  return res;
+};
+
+export const markAllNotificationsRead = async () => {
+  const res = await apiRequest('/notifications/read-all', { method: 'PATCH' });
+  emitNotificationsUpdated();
+  return res;
+};
 
 export const getSalesHistory = async (limit = 100, type = 'sale') => {
   const data = await apiRequest(`/sales?type=${type}&limit=${limit}`);

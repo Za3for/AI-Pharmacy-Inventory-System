@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { createMedicine, getMedicines } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
@@ -19,19 +19,27 @@ export default function Medicines() {
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ name: '', genericName: '', category: 'Analgesics', unit: 'Box', minThreshold: 15, unitPrice: 50 });
+  const [form, setForm] = useState({ name: '', genericName: '', category: '', unit: 'Box', minThreshold: 15 });
 
   const isAdmin = canManageAdmin(getUser());
+  const reqSeqRef = useRef(0);
 
-  const fetchCatalog = (targetPage = page, targetSearch = search, targetCategory = category) =>
-    getMedicines({ page: targetPage, limit: PAGE_LIMIT, search: targetSearch, category: targetCategory })
+  const fetchCatalog = (targetPage = page, targetSearch = search, targetCategory = category) => {
+    const seq = ++reqSeqRef.current;
+    return getMedicines({ page: targetPage, limit: PAGE_LIMIT, search: targetSearch, category: targetCategory })
       .then((res) => {
+        if (seq !== reqSeqRef.current) return;
         setItems(res.items || []);
         setCategories(res.categories || []);
         setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
       })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if (seq === reqSeqRef.current) setError(err.message);
+      })
+      .finally(() => {
+        if (seq === reqSeqRef.current) setLoading(false);
+      });
+  };
 
   useEffect(() => {
     fetchCatalog(page, search, category);
@@ -44,7 +52,7 @@ export default function Medicines() {
     setSaving(true);
     try {
       await createMedicine(form);
-      setForm({ name: '', genericName: '', category: 'Analgesics', unit: 'Box', minThreshold: 15, unitPrice: 50 });
+      setForm({ name: '', genericName: '', category: '', unit: 'Box', minThreshold: 15 });
       setShowForm(false);
       setPage(1);
       await fetchCatalog(1, search, category);
@@ -74,10 +82,21 @@ export default function Medicines() {
           <form onSubmit={handleAdd} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
             <input placeholder={tr('Brand name *', 'الاسم التجاري *')} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="pill-input" />
             <input placeholder={tr('Generic name', 'الاسم العلمي')} value={form.genericName} onChange={(e) => setForm({ ...form, genericName: e.target.value })} className="pill-input" />
-            <input placeholder={tr('Category', 'التصنيف')} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="pill-input" />
+            {categories.length > 0 ? (
+              <select
+                value={form.category || categories[0]}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className="pill-input"
+              >
+                {categories.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            ) : (
+              <input placeholder={tr('Category', 'التصنيف')} value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="pill-input" />
+            )}
             <input placeholder={tr('Unit (Box/Pen)', 'الوحدة (علبة/قلم)')} value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="pill-input" />
-            <input type="number" min="1" placeholder={tr('Min threshold', 'الحد الأدنى')} value={form.minThreshold} onChange={(e) => setForm({ ...form, minThreshold: e.target.value })} className="pill-input" />
-            <input type="number" min="1" placeholder={tr('Unit price (EGP)', 'سعر الوحدة (جنيه)')} value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} className="pill-input" />
+            <input type="number" min="0" placeholder={tr('Min threshold', 'الحد الأدنى')} value={form.minThreshold} onChange={(e) => setForm({ ...form, minThreshold: e.target.value })} className="pill-input" />
             <div>
               <Button type="submit" disabled={saving}>{saving ? tr('Saving...', 'جاري الحفظ...') : tr('Save Medicine', 'حفظ الدواء')}</Button>
             </div>
@@ -127,7 +146,7 @@ export default function Medicines() {
           </div>
         </div>
 
-        <AsyncState loading={loading} error={error} empty={!loading && items.length === 0} emptyMessage="No medicines match your filters.">
+        <AsyncState loading={loading} error={error} empty={!loading && items.length === 0} emptyMessage={tr('No medicines match your filters.', 'لا توجد أدوية مطابقة للبحث.')}>
           <div className="table-scroll">
             <table className="clean-table">
               <thead>
@@ -166,7 +185,10 @@ export default function Medicines() {
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '8px' }}>
             <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-              Page {pagination.page} of {pagination.totalPages} ({pagination.total} medicines)
+              {tr(
+                `Page ${pagination.page} of ${pagination.totalPages} (${pagination.total} medicines)`,
+                `صفحة ${pagination.page} من ${pagination.totalPages} (${pagination.total} دواء)`,
+              )}
             </span>
             <div style={{ display: 'flex', gap: '8px' }}>
               <Button
@@ -177,7 +199,7 @@ export default function Medicines() {
                   setPage((p) => Math.max(1, p - 1));
                 }}
               >
-                Previous
+                {tr('Previous', 'السابق')}
               </Button>
               <Button
                 variant="secondary"
@@ -187,7 +209,7 @@ export default function Medicines() {
                   setPage((p) => p + 1);
                 }}
               >
-                Next
+                {tr('Next', 'التالي')}
               </Button>
             </div>
           </div>

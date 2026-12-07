@@ -4,10 +4,11 @@ import { getInventory } from '../services/inventoryApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { getBranches } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
-import { AsyncState, Card, PageHeader, StatusBadge } from '../components/ui';
+import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { daysUntil } from '../utils/dateUtils';
 
 const EXPIRY_WARNING_DAYS = 30;
+const INV_PAGE_SIZE = 20;
 
 export default function Inventory() {
   const { tr } = usePreferences();
@@ -16,6 +17,7 @@ export default function Inventory() {
   const [items, setItems] = useState([]);
   const [branches, setBranches] = useState([]);
   const [branchId, setBranchId] = useState('');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState(searchParams.get('q') || '');
@@ -28,17 +30,37 @@ export default function Inventory() {
   }, [isAdmin]);
 
   useEffect(() => {
+    setSearch(searchParams.get('q') || '');
+  }, [searchParams]);
+
+  useEffect(() => {
+    let active = true;
     setError('');
+    setLoading(true);
     getInventory(branchId ? { branchId } : {})
-      .then((data) => setItems(data.items || []))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .then((data) => {
+        if (!active) return;
+        setItems(data.items || []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [branchId]);
 
   const filtered = items.filter((i) =>
     i.medicineName.toLowerCase().includes(search.trim().toLowerCase()) ||
     i.batchNumber.toLowerCase().includes(search.trim().toLowerCase())
   );
+  const totalPages = Math.max(1, Math.ceil(filtered.length / INV_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paged = filtered.slice((safePage - 1) * INV_PAGE_SIZE, safePage * INV_PAGE_SIZE);
 
   const renderExpiry = (date) => {
     const days = daysUntil(date);
@@ -69,7 +91,7 @@ export default function Inventory() {
               id="search"
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder={tr('e.g. Panadol or P-2027', 'مثال: Panadol أو P-2027')}
               className="pill-input"
             />
@@ -85,6 +107,7 @@ export default function Inventory() {
                 value={branchId}
                 onChange={(e) => {
                   setLoading(true);
+                  setPage(1);
                   setBranchId(e.target.value);
                 }}
                 className="pill-input"
@@ -118,7 +141,7 @@ export default function Inventory() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((i) => (
+                {paged.map((i) => (
                   <tr key={`${i.branchId}-${i.medicineId}-${i.batchNumber}`}>
                     <td style={{ fontWeight: 600 }}>{i.medicineName}</td>
                     <td>{i.branchName || `Branch #${i.branchId}`}</td>
@@ -132,6 +155,25 @@ export default function Inventory() {
               </tbody>
             </table>
           </div>
+
+          {filtered.length > INV_PAGE_SIZE && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '8px' }}>
+              <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+                {tr(
+                  `Page ${safePage} of ${totalPages} (${filtered.length} records)`,
+                  `صفحة ${safePage} من ${totalPages} (${filtered.length} سجل)`,
+                )}
+              </span>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <Button variant="secondary" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                  {tr('Previous', 'السابق')}
+                </Button>
+                <Button variant="secondary" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                  {tr('Next', 'التالي')}
+                </Button>
+              </div>
+            </div>
+          )}
         </AsyncState>
       </Card>
     </div>

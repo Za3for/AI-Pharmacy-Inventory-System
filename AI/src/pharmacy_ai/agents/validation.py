@@ -42,7 +42,15 @@ def _blocked(decision: DecisionResult, violations: list[str], steps: list[str]) 
     return ValidationResult(validation_id=f"VAL-{decision.decision_id}", decision_id=decision.decision_id, branch_id=decision.branch_id, medicine_id=decision.medicine_id, status=ValidationStatus.BLOCKED, violations=list(dict.fromkeys(violations)), snapshot_at=decision.snapshot_at, algorithm_version=decision.algorithm_version, calculation_trace=trace, reason="Recommendation blocked: " + "; ".join(dict.fromkeys(violations)))
 
 
-def validate_decision(decision: DecisionResult, target: SurplusDeficitResult, source_results: list[SurplusDeficitResult], repo: InventoryReadRepository, config: PolicyConfig, as_of: date) -> ValidationResult:
+def validate_decision(
+    decision: DecisionResult,
+    target: SurplusDeficitResult,
+    source_results: list[SurplusDeficitResult],
+    repo: InventoryReadRepository,
+    config: PolicyConfig,
+    as_of: date,
+    prefetched_batches_by_id: dict[str, InventoryBatch] | None = None,
+) -> ValidationResult:
     """Revalidate an Agent 2 decision against a fresh read-only snapshot."""
     if decision.status == DecisionStatus.NO_ACTION and decision.recommendation is None:
         trace = CalculationTrace(inputs={"decision_id": decision.decision_id, "snapshot_at": decision.snapshot_at.isoformat()}, steps=["Confirmed NO_ACTION contains no executable recommendation."], assumptions=["No write operation is performed."])
@@ -61,10 +69,13 @@ def validate_decision(decision: DecisionResult, target: SurplusDeficitResult, so
     if rec.type == RecommendationType.TRANSFER and rec.uncovered_quantity > 1e-9: violations.append("TRANSFER_HAS_UNCOVERED_QUANTITY")
 
     source_by_branch = {s.branch_id: s for s in source_results}
-    batches_by_id: dict[str, InventoryBatch] = {}
-    for source in source_results:
-        for batch in repo.get_batches(branch_id=source.branch_id, medicine_id=source.medicine_id):
-            batches_by_id[batch.batch_id] = batch
+    if prefetched_batches_by_id is not None:
+        batches_by_id = prefetched_batches_by_id
+    else:
+        batches_by_id = {}
+        for source in source_results:
+            for batch in repo.get_batches(branch_id=source.branch_id, medicine_id=source.medicine_id):
+                batches_by_id[batch.batch_id] = batch
     seen: set[str] = set()
     allocated = 0.0
     allocated_by_batch: dict[str, float] = {}
@@ -126,7 +137,7 @@ def validate_decisions_batch(
     for decision in decisions:
         target = n3_by_key[(decision.branch_id, decision.medicine_id)]
         sources = [s for s in n3_by_med.get(decision.medicine_id, []) if s.branch_id != decision.branch_id]
-        single = validate_decision(decision, target, sources, repo, config, as_of)
+        single = validate_decision(decision, target, sources, repo, config, as_of, prefetched_batches_by_id=batches_by_id)
 
         rec = decision.recommendation
         if rec is None or not rec.proposed_sources:

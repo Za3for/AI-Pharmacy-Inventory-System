@@ -3,6 +3,7 @@ import { clearSession, getToken } from './authStore';
 
 const BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '';
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+let redirectingToLogin = false;
 
 export async function apiRequest(path, options = {}) {
   if (USE_MOCK) return mockRequest(path, options);
@@ -19,7 +20,8 @@ export async function apiRequest(path, options = {}) {
 
   if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/setup-admin')) {
     clearSession();
-    if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+    if (typeof window !== 'undefined' && window.location.pathname !== '/login' && !redirectingToLogin) {
+      redirectingToLogin = true;
       window.location.assign('/login');
     }
   }

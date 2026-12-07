@@ -15,14 +15,16 @@ const isPlainObject = (value) =>
  * @param {unknown} value
  * @returns {number|null}
  */
+const MAX_MYSQL_INT = 2147483647;
+
 const parsePositiveInt = (value) => {
   if (typeof value === "number") {
-    return Number.isSafeInteger(value) && value > 0 ? value : null;
+    return Number.isSafeInteger(value) && value > 0 && value <= MAX_MYSQL_INT ? value : null;
   }
 
   if (typeof value === "string" && /^\d+$/.test(value.trim())) {
     const parsed = Number(value.trim());
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+    return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= MAX_MYSQL_INT ? parsed : null;
   }
 
   return null;

@@ -76,12 +76,15 @@ def _purchase_orders(orders: list[OpenPurchaseOrder], branch_id: str, medicine_i
             accepted.append({"purchase_order_id": po.purchase_order_id, "remaining_quantity": remaining, "expected_arrival_date": po.expected_arrival_date.isoformat(), "status": po.status})
     return total, accepted, rejected
 
-def calculate_surplus_deficit(demand_result: DemandAverageResult, repo: InventoryReadRepository, config: PolicyConfig, as_of: date) -> SurplusDeficitResult:
-    """Calculate N3 metrics for one N2 result using read-only repository calls."""
+def _calculate_surplus_deficit_from_data(
+    demand_result: DemandAverageResult,
+    batches: list[InventoryBatch],
+    transfers: list[ConfirmedTransfer],
+    orders: list[OpenPurchaseOrder],
+    config: PolicyConfig,
+    as_of: date,
+) -> SurplusDeficitResult:
     branch_id, medicine_id = demand_result.branch_id, demand_result.medicine_id
-    batches = repo.get_batches(branch_id=branch_id, medicine_id=medicine_id)
-    transfers = repo.get_confirmed_transfers(branch_id=branch_id, medicine_id=medicine_id)
-    orders = repo.get_open_purchase_orders(branch_id=branch_id, medicine_id=medicine_id)
     inv = config.inventory_policy; horizon = inv.open_po_max_arrival_days.value
     base = _base_stock(batches, as_of, set(config.batch_status_rules.transferable_statuses.value))
     incoming, in_rows, in_rejected = _incoming(transfers, branch_id, medicine_id, as_of, horizon)
@@ -104,6 +107,42 @@ def calculate_surplus_deficit(demand_result: DemandAverageResult, repo: Inventor
     reason = "Deficit and surplus were not calculated because N2 did not provide reliable demand targets." if not valid else f"Effective stock={effective:.2f}; deficit={deficit:.2f}; surplus={surplus:.2f}; retention stock={demand_result.retention_stock:.2f}."
     return SurplusDeficitResult(branch_id=branch_id, medicine_id=medicine_id, snapshot_at=demand_result.snapshot_at, algorithm_version=demand_result.algorithm_version, average_daily_demand=demand_result.average_daily_demand, target_stock=demand_result.target_stock, retention_stock=demand_result.retention_stock, base_available_stock=base, incoming_transfer_quantity=incoming, open_purchase_order_quantity=po, outgoing_transfer_quantity=outgoing, effective_available_stock=effective, deficit=deficit, surplus=surplus, is_valid_for_recommendation=valid, is_valid_source=bool(valid and deficit is not None and deficit <= 0.0 and surplus is not None and surplus > 0.0), data_quality_flags=list(dict.fromkeys(flags)), calculation_trace=trace, reason=reason)
 
+
+def calculate_surplus_deficit(demand_result: DemandAverageResult, repo: InventoryReadRepository, config: PolicyConfig, as_of: date) -> SurplusDeficitResult:
+    """Calculate N3 metrics for one N2 result using read-only repository calls."""
+    branch_id, medicine_id = demand_result.branch_id, demand_result.medicine_id
+    batches = repo.get_batches(branch_id=branch_id, medicine_id=medicine_id)
+    transfers = repo.get_confirmed_transfers(branch_id=branch_id, medicine_id=medicine_id)
+    orders = repo.get_open_purchase_orders(branch_id=branch_id, medicine_id=medicine_id)
+    return _calculate_surplus_deficit_from_data(demand_result, batches, transfers, orders, config, as_of)
+
+
 def calculate_all_surplus_deficit(demand_results: list[DemandAverageResult], repo: InventoryReadRepository, config: PolicyConfig, as_of: date) -> list[SurplusDeficitResult]:
-    """Calculate N3 results in stable branch/medicine order."""
-    return sorted((calculate_surplus_deficit(r, repo, config, as_of) for r in demand_results), key=lambda r: (r.branch_id, r.medicine_id))
+    """Calculate N3 results in stable branch/medicine order using 3 bulk queries instead of 3*N queries."""
+    if not demand_results:
+        return []
+    batches_by_key: defaultdict[tuple[str, str], list[InventoryBatch]] = defaultdict(list)
+    for b in repo.get_batches():
+        batches_by_key[(b.branch_id, b.medicine_id)].append(b)
+    transfers_by_key: defaultdict[tuple[str, str], list[ConfirmedTransfer]] = defaultdict(list)
+    for t in repo.get_confirmed_transfers():
+        transfers_by_key[(t.source_branch_id, t.medicine_id)].append(t)
+        if t.destination_branch_id != t.source_branch_id:
+            transfers_by_key[(t.destination_branch_id, t.medicine_id)].append(t)
+    orders_by_key: defaultdict[tuple[str, str], list[OpenPurchaseOrder]] = defaultdict(list)
+    for po in repo.get_open_purchase_orders():
+        orders_by_key[(po.branch_id, po.medicine_id)].append(po)
+    return sorted(
+        (
+            _calculate_surplus_deficit_from_data(
+                r,
+                batches_by_key[(r.branch_id, r.medicine_id)],
+                transfers_by_key[(r.branch_id, r.medicine_id)],
+                orders_by_key[(r.branch_id, r.medicine_id)],
+                config,
+                as_of,
+            )
+            for r in demand_results
+        ),
+        key=lambda r: (r.branch_id, r.medicine_id),
+    )

@@ -84,6 +84,7 @@ export default function Operations() {
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const user = getUser();
   const approver = canApprove(user);
@@ -119,7 +120,10 @@ export default function Operations() {
       .then(([trRes, puRes, brRes, medRes, invRes]) => {
         const trItems = trRes.items || [];
         const puItems = puRes.items || [];
-        const invItems = (invRes.items || []).filter((i) => i.availableQuantity > 0);
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const invItems = (invRes.items || []).filter(
+          (i) => i.availableQuantity > 0 && (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
+        );
         setTransfers(trItems);
         setPurchases(puItems);
         setMedicines(medRes.items || []);
@@ -156,15 +160,17 @@ export default function Operations() {
     loadAll();
   }, []);
 
-  const availableTransferBatches = inventory.filter(
-    (b) =>
-      (!transferForm.medicineId || String(b.medicineId) === String(transferForm.medicineId)) &&
-      (!transferForm.fromBranchId || !b.branchId || String(b.branchId) === String(transferForm.fromBranchId)),
-  );
+  const availableTransferBatches = transferForm.medicineId
+    ? inventory.filter(
+        (b) =>
+          String(b.medicineId) === String(transferForm.medicineId) &&
+          (!transferForm.fromBranchId || !b.branchId || String(b.branchId) === String(transferForm.fromBranchId)),
+      )
+    : [];
 
   const handleCreateTransfer = async (e) => {
     e.preventDefault();
-    if (!transferForm.medicineId || !transferForm.fromBranchId || !transferForm.toBranchId) return;
+    if (submitting || !transferForm.medicineId || !transferForm.fromBranchId || !transferForm.toBranchId) return;
     if (transferForm.fromBranchId === transferForm.toBranchId) {
       setActionError(tr('Source and destination branches must be different.', 'يجب أن يختلف الفرع المصدر عن الفرع المستهدف.'));
       return;
@@ -174,6 +180,7 @@ export default function Operations() {
       setActionError(tr('Please select a valid source batch with available stock.', 'يرجى اختيار تشغيلة متاح بها رصيد للتحويل.'));
       return;
     }
+    setSubmitting(true);
     setActionError('');
     setNotice('');
     try {
@@ -184,12 +191,15 @@ export default function Operations() {
       await loadAll();
     } catch (err) {
       setActionError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleCreatePurchase = async (e) => {
     e.preventDefault();
-    if (!purchaseForm.medicineId || !purchaseForm.branchId) return;
+    if (submitting || !purchaseForm.medicineId || !purchaseForm.branchId) return;
+    setSubmitting(true);
     setActionError('');
     setNotice('');
     try {
@@ -200,6 +210,8 @@ export default function Operations() {
       await loadAll();
     } catch (err) {
       setActionError(err.message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -284,7 +296,13 @@ export default function Operations() {
                 <Plus size={16} /> {showForm ? tr('Close', 'إغلاق') : tab === 'transfers' ? tr('New Transfer', 'تحويل جديد') : tr('New Purchase', 'أمر شراء جديد')}
               </Button>
             )}
-            <Button variant="secondary" onClick={loadAll} disabled={loading}>
+            <Button
+              variant="secondary"
+              onClick={loadAll}
+              disabled={loading}
+              aria-label={tr('Refresh operations', 'تحديث العمليات')}
+              title={tr('Refresh', 'تحديث')}
+            >
               <RefreshCw size={14} />
             </Button>
           </div>
@@ -384,7 +402,7 @@ export default function Operations() {
               <input type="number" min="1" required value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} className="pill-input" />
               <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} className="pill-input" />
               <div>
-                <Button type="submit">{tr('Submit', 'إرسال')}</Button>
+                <Button type="submit" disabled={submitting}>{submitting ? tr('Submitting...', 'جاري الإرسال...') : tr('Submit', 'إرسال')}</Button>
               </div>
             </form>
           ) : (
@@ -405,7 +423,7 @@ export default function Operations() {
               <input type="number" min="1" required value={purchaseForm.quantity} onChange={(e) => setPurchaseForm({ ...purchaseForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} className="pill-input" />
               <input value={purchaseForm.notes} onChange={(e) => setPurchaseForm({ ...purchaseForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} className="pill-input" />
               <div>
-                <Button type="submit">{tr('Submit', 'إرسال')}</Button>
+                <Button type="submit" disabled={submitting}>{submitting ? tr('Submitting...', 'جاري الإرسال...') : tr('Submit', 'إرسال')}</Button>
               </div>
             </form>
           )}

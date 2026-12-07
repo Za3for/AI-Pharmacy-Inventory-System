@@ -29,7 +29,7 @@ const logAudit = async (
 
   try {
     const [latest] = await executor.execute(
-      `SELECT entry_hash FROM audit_logs ORDER BY log_id DESC LIMIT 1`,
+      `SELECT entry_hash FROM audit_logs ORDER BY log_id DESC LIMIT 1 FOR UPDATE`,
     );
     const prevHash = latest[0]?.entry_hash || GENESIS_HASH;
     const entryHash = computeEntryHash(prevHash, {

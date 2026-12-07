@@ -11,6 +11,56 @@ let isCycleRunning = false;
 const mysqlDateTime = (d = new Date()) =>
   d.toISOString().slice(0, 19).replace("T", " ");
 
+// Allowlist for PUT /api/monitoring/settings. Internal scheduler fields (schedule_id, last_run_at,
+// next_run_at, last_audit_at, updated_by) are silently ignored because the UI echoes the whole object.
+const SETTINGS_NUMERIC_RULES = {
+  monitoring_interval_minutes: { min: 1, max: 1440, integer: true },
+  expiry_interval_hours: { min: 1, max: 168, integer: true },
+  full_audit_interval_days: { min: 1, max: 90, integer: true },
+  near_expiry_days: { min: 7, max: 180, integer: true },
+  shortage_threshold_ratio: { min: 0.2, max: 3, integer: false },
+  surplus_multiplier: { min: 1.2, max: 10, integer: false },
+};
+const SETTINGS_BOOLEAN_FIELDS = ["enabled", "is_paused", "auto_analyze_on_alert"];
+
+function sanitizeSettingsPayload(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new AppError("Settings payload must be a JSON object.", 400);
+  }
+  const clean = {};
+  for (const [field, rule] of Object.entries(SETTINGS_NUMERIC_RULES)) {
+    if (payload[field] === undefined || payload[field] === null || payload[field] === "") continue;
+    const value = Number(payload[field]);
+    if (
+      !Number.isFinite(value) ||
+      (rule.integer && !Number.isInteger(value)) ||
+      value < rule.min ||
+      value > rule.max
+    ) {
+      throw new AppError(`${field} must be ${rule.integer ? "an integer" : "a number"} between ${rule.min} and ${rule.max}.`, 400);
+    }
+    clean[field] = value;
+  }
+  for (const field of SETTINGS_BOOLEAN_FIELDS) {
+    if (payload[field] === undefined) continue;
+    if (typeof payload[field] !== "boolean") {
+      throw new AppError(`${field} must be a boolean.`, 400);
+    }
+    clean[field] = payload[field];
+  }
+  if (payload.included_branch_ids !== undefined) {
+    const ids = payload.included_branch_ids;
+    if (!Array.isArray(ids) || ids.length > 500 || !ids.every((id) => Number.isInteger(Number(id)) && Number(id) > 0)) {
+      throw new AppError("included_branch_ids must be an array of positive branch IDs.", 400);
+    }
+    clean.included_branch_ids = [...new Set(ids.map(Number))];
+  }
+  return clean;
+}
+
+// Non-admin users must always be scoped to their own branch; a missing branch means "no data" (fail closed).
+const isScopedUser = (user) => Boolean(user && user.roleName !== "admin");
+
 function mapSeverity(sev) {
   const s = String(sev || "").toUpperCase();
   if (s === "CRITICAL") return "Critical";
@@ -38,7 +88,7 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
 
   isCycleRunning = true;
   const startedAt = new Date();
-  const runKey = Date.now().toString().slice(-6);
+  const runKey = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
   try {
     const branchIds = Array.isArray(settings.included_branch_ids) ? settings.included_branch_ids : [];
@@ -65,7 +115,7 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
       trigger_type: triggerType,
       status: "Healthy",
       duration_ms: Math.round(totalDuration * 0.4),
-      items_scanned: parsed.medicines_analyzed * parsed.branches_analyzed,
+      items_scanned: (Number(parsed.medicines_analyzed) || 0) * (Number(parsed.branches_analyzed) || 0),
       issues_detected: findings.length,
       recommendations_generated: 0,
       accepted_count: 0,
@@ -381,8 +431,8 @@ async function getAgentsTelemetry() {
 
 async function getHistoryAnalytics({ range = "7d", branchId = null, user = null } = {}) {
   const scopedBranchId =
-    user && user.roleName !== "admin" && user.branchId
-      ? String(user.branchId)
+    isScopedUser(user)
+      ? String(user.branchId || "__none__")
       : branchId
         ? String(branchId)
         : null;
@@ -461,8 +511,8 @@ async function getHistoryAnalytics({ range = "7d", branchId = null, user = null 
 async function getAlerts(filters = {}, user = null) {
   let alerts = await monitoringRepo.getAlerts();
   // Enforce branch-level permission for non-admin users
-  if (user && user.roleName !== "admin" && user.branchId) {
-    alerts = alerts.filter((a) => Number(a.branch_id) === Number(user.branchId));
+  if (isScopedUser(user)) {
+    alerts = user.branchId ? alerts.filter((a) => Number(a.branch_id) === Number(user.branchId)) : [];
   }
   if (filters.branchId) {
     alerts = alerts.filter((a) => String(a.branch_id) === String(filters.branchId));
@@ -500,7 +550,7 @@ async function getAlertStatistics(user = null) {
 async function getAlertById(alertId, user = null) {
   const alert = await monitoringRepo.getAlertById(alertId);
   if (!alert) throw new AppError("Alert not found", 404);
-  if (user && user.roleName !== "admin" && user.branchId && Number(user.branchId) !== Number(alert.branch_id)) {
+  if (isScopedUser(user) && (!user.branchId || Number(user.branchId) !== Number(alert.branch_id))) {
     throw new AppError("Forbidden: cannot access another branch's alert", 403);
   }
 
@@ -688,7 +738,14 @@ async function getAlertById(alertId, user = null) {
         unavailable_or_reserved: unavailableOrReserved,
       },
     },
-    cross_branch_comparison: crossBranchComparison,
+    cross_branch_comparison: isScopedUser(user)
+      ? // Branch-scoped roles only see their own branch (+ the recommended source branch, if any).
+        crossBranchComparison.filter(
+          (row) =>
+            row.branch_id === branchId ||
+            (rec && rec.source_branch_id !== null && row.branch_id === Number(rec.source_branch_id)),
+        )
+      : crossBranchComparison,
     recommendation: rec
       ? {
           recommendation_id: rec.recommendation_id,
@@ -788,9 +845,10 @@ async function resumeMonitoring(user) {
 }
 
 async function updateSettings(payload, user) {
-  const updated = await monitoringRepo.updateSettings({ ...payload, updated_by: user.userId });
-  if (payload.monitoring_interval_minutes) {
-    scheduleNextTick(payload.monitoring_interval_minutes);
+  const clean = sanitizeSettingsPayload(payload);
+  const updated = await monitoringRepo.updateSettings({ ...clean, updated_by: user.userId });
+  if (clean.monitoring_interval_minutes) {
+    scheduleNextTick(clean.monitoring_interval_minutes);
   }
   await monitoringRepo.logMonitoringEvent({
     event_type: "MONITORING_SETTINGS_UPDATED",

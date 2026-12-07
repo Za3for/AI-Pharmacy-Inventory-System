@@ -141,7 +141,7 @@ export default function Notifications() {
                   <Button
                     variant="primary"
                     style={{ fontSize: '12px', padding: '6px 12px' }}
-                    onClick={() => navigate(resolveNotificationRoute(n))}
+                    onClick={() => navigate(resolveNotificationRoute(n, isAdmin))}
                   >
                     <ExternalLink size={13} /> {tr('View', 'عرض')}
                   </Button>

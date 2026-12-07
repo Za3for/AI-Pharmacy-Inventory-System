@@ -298,7 +298,20 @@ const updateAlertStatus = async (alertId, fields) =>
       const keys = Object.keys(fields);
       const sets = keys.map((k) => `${k} = ?`).join(", ");
       const vals = keys.map((k) => fields[k]);
-      await pool.execute(`UPDATE inventory_alerts SET ${sets} WHERE alert_id = ?`, [...vals, alertId]);
+      try {
+        await pool.execute(`UPDATE inventory_alerts SET ${sets} WHERE alert_id = ?`, [...vals, alertId]);
+      } catch (err) {
+        // Fallback for older schemas where UNIQUE KEY (dedupe_key, status) blocks resolving recurring alerts:
+        if ((err?.code === "ER_DUP_ENTRY" || err?.errno === 1062) && (fields.status === "Resolved" || fields.status === "Dismissed")) {
+          const suffix = `:${String(alertId).slice(-8)}`;
+          await pool.execute(
+            `UPDATE inventory_alerts SET ${sets}, dedupe_key = CONCAT(LEFT(dedupe_key, 110), ?) WHERE alert_id = ?`,
+            [...vals, suffix, alertId],
+          );
+        } else {
+          throw err;
+        }
+      }
       return getAlertById(alertId);
     },
     () => {

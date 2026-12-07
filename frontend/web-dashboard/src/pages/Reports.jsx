@@ -20,7 +20,7 @@ function downloadCsv(filename, headers, rows) {
     headers.map(escapeCsvCell).join(','),
     ...rows.map((row) => row.map(escapeCsvCell).join(',')),
   ];
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -51,10 +51,17 @@ export default function Reports() {
 
   const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
 
+  const toLocalDateKey = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
   const inDateRange = (iso) => {
     if (!fromDate && !toDate) return true;
     if (dateRangeInvalid) return false;
-    const d = String(iso || '').slice(0, 10);
+    const d = toLocalDateKey(iso);
     if (!d) return false;
     if (fromDate && d < fromDate) return false;
     if (toDate && d > toDate) return false;
@@ -111,7 +118,34 @@ export default function Reports() {
     value: b.units,
   }));
 
-  const chartItems = chartMode === 'daily' ? data?.salesByDay || [] : data?.salesByMedicine || [];
+  const hasDateFilter = Boolean(fromDate || toDate);
+  const filteredSalesByDay = useMemo(() => {
+    if (!hasDateFilter) return data?.salesByDay || [];
+    const map = new Map();
+    for (const s of filteredSales) {
+      const key = toLocalDateKey(s.createdAt) || 'Today';
+      const entry = map.get(key) || { label: key, revenueEgp: 0, units: 0 };
+      entry.revenueEgp += Number(s.totalPrice || 0);
+      entry.units += Number(s.quantity || 0);
+      map.set(key, entry);
+    }
+    return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [hasDateFilter, data, filteredSales]);
+
+  const filteredSalesByMedicine = useMemo(() => {
+    if (!hasDateFilter) return data?.salesByMedicine || [];
+    const map = new Map();
+    for (const s of filteredSales) {
+      const key = s.medicineName || 'Medicine';
+      const entry = map.get(key) || { label: key, revenueEgp: 0, units: 0 };
+      entry.revenueEgp += Number(s.totalPrice || 0);
+      entry.units += Number(s.quantity || 0);
+      map.set(key, entry);
+    }
+    return Array.from(map.values()).sort((a, b) => b.revenueEgp - a.revenueEgp).slice(0, 6);
+  }, [hasDateFilter, data, filteredSales]);
+
+  const chartItems = chartMode === 'daily' ? filteredSalesByDay : filteredSalesByMedicine;
 
   return (
     <div>
@@ -143,7 +177,7 @@ export default function Reports() {
               type="date"
               value={fromDate}
               onChange={(e) => { setFromDate(e.target.value); setAuditPage(1); setSalesPage(1); }}
-              className="form-input"
+              className="field-input"
               style={{ width: 'auto', padding: '6px 10px' }}
             />
           </label>
@@ -153,7 +187,7 @@ export default function Reports() {
               type="date"
               value={toDate}
               onChange={(e) => { setToDate(e.target.value); setAuditPage(1); setSalesPage(1); }}
-              className="form-input"
+              className="field-input"
               style={{ width: 'auto', padding: '6px 10px' }}
             />
           </label>

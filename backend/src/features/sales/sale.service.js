@@ -52,7 +52,12 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
     const allocations = [];
     let grandTotal = 0;
 
-    for (const item of items) {
+    // Sort items deterministically to avoid row-lock deadlocks across concurrent multi-item sales.
+    const orderedItems = [...items].sort(
+      (a, b) => a.medicine_id - b.medicine_id || (a.batch_id || 0) - (b.batch_id || 0),
+    );
+
+    for (const item of orderedItems) {
       if (item.batch_id) {
         const batchInv = await saleRepository.lockBatchInventoryForSale(
           conn,

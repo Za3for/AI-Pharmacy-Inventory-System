@@ -104,7 +104,7 @@ def get_batch_status(
         days_left = (batch.expiry_date - as_of).days
         if batch.quantity <= 0:
             availability, reason = BatchAvailability.EMPTY, "Batch has no physical quantity."
-        elif days_left < 0:
+        elif days_left <= 0:
             availability, reason = BatchAvailability.EXPIRED, "Batch is expired and cannot be transferred."
         elif batch.status not in transferable:
             availability, reason = BatchAvailability.UNAVAILABLE, f"Batch status {batch.status!r} is not transferable."

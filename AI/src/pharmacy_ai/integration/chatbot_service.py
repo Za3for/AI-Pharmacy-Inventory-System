@@ -189,7 +189,9 @@ def _sql_query(repo: InventoryReadRepository, sql: str, params: list[Any]) -> li
         return []
     try:
         return repo._query(sql, params)
-    except Exception:
+    except Exception as error:
+        import sys
+        print(f"[chatbot_service] SQL query failed: {type(error).__name__}: {error}", file=sys.stderr)
         return []
 
 
@@ -400,7 +402,7 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
             JOIN sales s ON s.sale_id = si.sale_id
             JOIN batches b ON b.batch_id = si.batch_id
             JOIN medicines m ON m.medicine_id = b.medicine_id
-            WHERE s.sold_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) {branch_filter}
+            WHERE s.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) {branch_filter}
             GROUP BY m.medicine_id, m.medicine_name
             ORDER BY revenue DESC
             LIMIT 10
@@ -416,17 +418,17 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
 
     # 7. Transfers
     if any(w in lowered for w in _TRANSFER_WORDS):
-        branch_filter = "WHERE (t.from_branch_id = %s OR t.to_branch_id = %s)" if branch_id is not None else ""
+        branch_filter = "WHERE (t.source_branch_id = %s OR t.destination_branch_id = %s)" if branch_id is not None else ""
         params = [int(branch_id), int(branch_id)] if branch_id is not None else []
         tr_rows = _sql_query(
             repo,
             f"""
             SELECT t.transfer_id, t.status, fb.branch_name AS from_branch, tb.branch_name AS to_branch
             FROM transfers t
-            JOIN branches fb ON fb.branch_id = t.from_branch_id
-            JOIN branches tb ON tb.branch_id = t.to_branch_id
+            JOIN branches fb ON fb.branch_id = t.source_branch_id
+            JOIN branches tb ON tb.branch_id = t.destination_branch_id
             {branch_filter}
-            ORDER BY t.created_at DESC
+            ORDER BY t.requested_at DESC
             LIMIT 10
             """,
             params,
@@ -531,6 +533,10 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
 def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callable[[], None]]], host: str = "0.0.0.0", port: int = 8001,
                 api_key: str | None = None, config: PolicyConfig | None = None) -> ThreadingHTTPServer:
     config = config or load_policy_config()
+    # Fail closed: the service exposes inventory queries, audits and DB probes, so it must never run unauthenticated.
+    api_key = (api_key or "").strip()
+    if not api_key:
+        raise ValueError("AI_AGENT_API_KEY must be set (and match backend/.env) before starting the AI HTTP service.")
 
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: dict[str, Any]) -> None:
@@ -542,7 +548,8 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
             self._send(200, {"status": "ok"}) if self.path == "/health" else self._send(404, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802
-            if api_key and not hmac.compare_digest(self.headers.get("X-Agent-Api-Key", ""), api_key):
+            provided_key = (self.headers.get("X-Agent-Api-Key", "") or "").strip()
+            if not hmac.compare_digest(provided_key.encode("utf-8"), api_key.encode("utf-8")):
                 return self._send(401, {"error": "invalid agent key"})
             try:
                 content_len = int(self.headers.get("Content-Length", "0") or 0)
@@ -555,8 +562,9 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
             except (ValueError, json.JSONDecodeError):
                 return self._send(400, {"error": "invalid JSON"})
             route = self.path.split("?", 1)[0].rstrip("/")
-            repo, close = repo_factory()
+            close: Callable[[], None] | None = None
             try:
+                repo, close = repo_factory()
                 if route == "/audit/run":
                     result = run_audit_pipeline(
                         repo,
@@ -584,7 +592,8 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
             except Exception as error:  # the backend falls back to its built-in assistant on non-2xx
                 self._send(500, {"error": type(error).__name__})
             finally:
-                close()
+                if close is not None:
+                    close()
 
         def log_message(self, *args: Any) -> None:
             return
