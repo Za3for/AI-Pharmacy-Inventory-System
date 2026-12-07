@@ -30,6 +30,10 @@ const validateGetSalesQuery = (req, res, next) => {
     filters.to = to.trim();
   }
 
+  if (filters.from && filters.to && filters.from > filters.to) {
+    return next(new AppError("'from' date cannot be after 'to' date.", 400));
+  }
+
   if (limit !== undefined && limit !== "") {
     const parsedLimit = parsePositiveInt(limit);
     if (!parsedLimit || parsedLimit > 500) {

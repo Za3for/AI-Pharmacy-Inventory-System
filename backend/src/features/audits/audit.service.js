@@ -3,6 +3,8 @@ const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
 const { executeAiAudit } = require("../../shared/utils/ai-audit-client");
 const monitoringRepo = require("../monitoring/monitoring.repository");
+const saleRepository = require("../sales/sale.repository");
+const transferRepository = require("../transfers/transfer.repository");
 const auditRepository = require("./audit.repository");
 
 const AUDIT_STEPS = [
@@ -448,12 +450,37 @@ const approveRecommendation = async (recommendationId, { note }, user) => {
     executedType = rec.recommendation_type;
 
     if (rec.recommendation_type === "TRANSFER" && rec.source_branch_id) {
-      const [batchRows] = await conn.execute(
-        `SELECT i.batch_id FROM inventory i JOIN batches b ON b.batch_id = i.batch_id
-         WHERE i.branch_id = ? AND b.medicine_id = ? AND i.quantity > 0
-         ORDER BY b.expiry_date ASC LIMIT 1`,
-        [rec.source_branch_id, rec.medicine_id],
+      const fefoBatches = await saleRepository.lockFefoBatchesForMedicine(
+        conn,
+        rec.source_branch_id,
+        rec.medicine_id,
       );
+      const totalAvail = fefoBatches.reduce((sum, b) => sum + Number(b.available_quantity || 0), 0);
+      const neededQty = Number(rec.proposed_transfer_qty || 1);
+      if (totalAvail < neededQty) {
+        await conn.execute(
+          `UPDATE audit_recommendations SET approval_status = 'OUTDATED' WHERE recommendation_id = ?`,
+          [recommendationId],
+        );
+        await conn.execute(
+          `INSERT INTO recommendation_approvals
+           (recommendation_id, audit_id, reviewer_user_id, decision, review_note, live_revalidation_passed, revalidation_message, executed_operation_id)
+           VALUES (?, ?, ?, 'REJECTED', ?, 0, ?, NULL)`,
+          [
+            recommendationId,
+            rec.audit_id,
+            user.userId,
+            note || "Auto-marked OUTDATED during live pre-execution check",
+            `Available unreserved stock (${totalAvail}) is below proposed transfer (${neededQty}).`,
+          ],
+        );
+        await conn.commit();
+        throw new AppError(
+          `Inventory changed since audit: source branch only has ${totalAvail} unreserved units. Please run a new AI Audit.`,
+          409,
+        );
+      }
+
       const [trRes] = await conn.execute(
         `INSERT INTO transfers (source_branch_id, destination_branch_id, status, requested_by, approved_by, notes, approved_at)
          VALUES (?, ?, 'approved', ?, ?, ?, NOW())`,
@@ -466,11 +493,24 @@ const approveRecommendation = async (recommendationId, { note }, user) => {
         ],
       );
       executedId = trRes.insertId;
-      if (batchRows[0]?.batch_id) {
-        await conn.execute(
-          `INSERT INTO transfer_items (transfer_id, batch_id, quantity) VALUES (?, ?, ?)`,
-          [executedId, batchRows[0].batch_id, Number(rec.proposed_transfer_qty || 1)],
+
+      let remaining = neededQty;
+      for (const batch of fefoBatches) {
+        if (remaining <= 0) break;
+        const take = Math.min(remaining, Number(batch.available_quantity || 0));
+        if (take <= 0) continue;
+        await transferRepository.createTransferItem(conn, {
+          transfer_id: executedId,
+          batch_id: batch.batch_id,
+          quantity: take,
+        });
+        await transferRepository.reserveInventoryTx(
+          conn,
+          rec.source_branch_id,
+          batch.batch_id,
+          take,
         );
+        remaining -= take;
       }
     } else {
       const [supRows] = await conn.execute(`SELECT supplier_id FROM suppliers LIMIT 1`);

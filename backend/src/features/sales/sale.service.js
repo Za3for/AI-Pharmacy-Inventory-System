@@ -222,6 +222,22 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
   }
 
   return withTransaction(pool, async (conn) => {
+    const [[totals]] = await conn.execute(
+      `SELECT
+         COALESCE(SUM(CASE WHEN movement_type = 'sale' THEN quantity ELSE 0 END), 0) AS sold_qty,
+         COALESCE(SUM(CASE WHEN movement_type = 'return' THEN quantity ELSE 0 END), 0) AS returned_qty
+       FROM stock_movements
+       WHERE branch_id = ? AND batch_id = ? FOR UPDATE`,
+      [targetBranchId, batch_id],
+    );
+    const netReturnable = Number(totals?.sold_qty || 0) - Number(totals?.returned_qty || 0);
+    if (netReturnable < quantity) {
+      throw new AppError(
+        `Return quantity (${quantity}) exceeds net returnable sold units (${Math.max(0, netReturnable)}) for this batch.`,
+        400,
+      );
+    }
+
     await inventoryRepository.upsertInventoryDelta(
       conn,
       targetBranchId,

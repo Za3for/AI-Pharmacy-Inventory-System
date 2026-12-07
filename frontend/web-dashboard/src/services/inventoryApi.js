@@ -27,6 +27,7 @@ export const getInventory = async (params = {}) => {
       quantity: Number(row.quantity || 0),
       reservedQuantity: Number(row.reserved_quantity || 0),
       availableQuantity: Number(row.available_quantity ?? row.quantity ?? 0),
+      sellingPrice: Number(row.selling_price || 0),
       avgDailyDemand: Number(row.avg_daily_demand || 0),
     })),
   };

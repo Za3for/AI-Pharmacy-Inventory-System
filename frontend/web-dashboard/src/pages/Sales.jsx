@@ -83,7 +83,7 @@ export default function Sales() {
 
   const selectedBatch = batchOptions.find((b) => String(b.batchId) === String(selectedBatchId)) || batchOptions[0] || null;
   const matchedSaleRow = salesHistory.find((s) => String(s.medicineId) === String(selectedMedId));
-  const estimatedUnitPrice = matchedSaleRow?.unitPrice || 0;
+  const estimatedUnitPrice = Number(selectedBatch?.sellingPrice || matchedSaleRow?.unitPrice || 0);
   const estimatedTotal = estimatedUnitPrice * Number(quantity || 0);
 
   const handleRegisterSale = async (e) => {
