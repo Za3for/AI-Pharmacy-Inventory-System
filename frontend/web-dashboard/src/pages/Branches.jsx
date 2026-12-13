@@ -27,7 +27,7 @@ import {
 } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
-import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
+import { AsyncState, Button, Card, ModalPortal, PageHeader, StatusBadge } from '../components/ui';
 
 export default function Branches() {
   const { isRtl } = usePreferences();
@@ -855,6 +855,7 @@ export default function Branches() {
 
       {/* Edit Branch Modal */}
       {editTarget && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
@@ -933,10 +934,12 @@ export default function Branches() {
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Permanent Cascade Delete Confirmation Modal */}
       {deleteTarget && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
@@ -1058,6 +1061,7 @@ export default function Branches() {
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

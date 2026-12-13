@@ -25,7 +25,7 @@ import {
   rejectAuditRecommendation,
   startFullAudit,
 } from '../services/agentMonitoringApi';
-import { Button, Card } from './ui';
+import { Button, Card, ModalPortal } from './ui';
 
 const AUDIT_SCOPES = [
   { id: 'FULL_INVENTORY', label: 'Full Inventory Audit' },
@@ -1032,6 +1032,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
         const modalFindings = historyReportModal.data?.findings || [];
         const modalRecs = historyReportModal.data?.recommendations || [];
         return (
+          <ModalPortal>
           <div
             role="dialog"
             aria-modal="true"
@@ -1237,15 +1238,17 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
               </div>
             </div>
           </div>
+          </ModalPortal>
         );
       })()}
 
       {/* LAUNCH CONFIRMATION MODAL */}
       {showLaunchModal && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 110 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.78)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 120 }}
           onClick={() => !starting && setShowLaunchModal(false)}
         >
           <div
@@ -1311,14 +1314,16 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* HUMAN APPROVAL / REJECTION NOTE MODAL */}
       {reviewModal && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 115 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.78)', backdropFilter: 'blur(6px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 125 }}
           onClick={() => !reviewBusy && setReviewModal(null)}
         >
           <div
@@ -1351,6 +1356,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

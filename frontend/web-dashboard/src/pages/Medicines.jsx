@@ -3,7 +3,7 @@ import { Pencil, Plus, X } from 'lucide-react';
 import { createMedicine, getMedicines, updateMedicine } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
-import { AsyncState, Button, Card, PageHeader } from '../components/ui';
+import { AsyncState, Button, Card, ModalPortal, PageHeader } from '../components/ui';
 
 const PAGE_LIMIT = 5;
 
@@ -276,6 +276,7 @@ export default function Medicines() {
       </Card>
 
       {editTarget && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
@@ -372,6 +373,7 @@ export default function Medicines() {
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { KeyRound, X } from 'lucide-react';
 import { changePassword } from '../services/authApi';
 import { usePreferences } from '../services/preferences';
-import { Button } from './ui';
+import { Button, ModalPortal } from './ui';
 
 export default function ChangePasswordModal({ open, onClose }) {
   const { t } = usePreferences();
@@ -47,6 +47,7 @@ export default function ChangePasswordModal({ open, onClose }) {
   };
 
   return (
+    <ModalPortal>
     <div
       role="dialog"
       aria-modal="true"
@@ -151,5 +152,6 @@ export default function ChangePasswordModal({ open, onClose }) {
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 }

@@ -19,7 +19,7 @@ import {
 } from '../services/pharmacyApi';
 import { canApprove, canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
-import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
+import { AsyncState, Button, Card, ModalPortal, PageHeader, StatusBadge } from '../components/ui';
 import { formatDateTime } from '../utils/dateUtils';
 import { printOperationDocument } from '../utils/printReceipt';
 
@@ -900,6 +900,7 @@ export default function Operations() {
 
       {/* Partial / Full Purchase Receiving Modal */}
       {receiveModalPo && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
@@ -1019,6 +1020,7 @@ export default function Operations() {
             )}
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

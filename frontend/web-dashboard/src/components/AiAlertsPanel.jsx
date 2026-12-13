@@ -25,7 +25,7 @@ import {
   getAiAlertStatistics,
   updateAiAlertStatus,
 } from '../services/agentMonitoringApi';
-import { Button, Card } from './ui';
+import { Button, Card, ModalPortal } from './ui';
 
 const SEV_COLORS = {
   Critical: { bg: 'rgba(244,63,94,0.2)', color: '#fda4af' },
@@ -304,6 +304,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
 
       {/* COMPREHENSIVE INTELLIGENT ALERT DETAILS MODAL */}
       {selectedAlertId && alertDetail && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
@@ -625,6 +626,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );

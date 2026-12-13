@@ -1,6 +1,12 @@
 import { useId } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { usePreferences } from '../services/preferences';
+
+export function ModalPortal({ children }) {
+  if (typeof document === 'undefined') return children;
+  return createPortal(children, document.body);
+}
 
 const STATUS_VARIANTS = {
   pending: { bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.28)', color: '#fbbf24', label: 'Pending', ar: 'قيد الانتظار' },

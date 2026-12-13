@@ -8,7 +8,7 @@ import {
 } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
-import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
+import { AsyncState, Button, Card, ModalPortal, PageHeader, StatusBadge } from '../components/ui';
 
 const EMPTY_FORM = { name: '', contactPerson: '', phone: '', email: '', address: '' };
 
@@ -288,6 +288,7 @@ export default function Suppliers() {
       </AsyncState>
 
       {editTarget && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
@@ -374,6 +375,7 @@ export default function Suppliers() {
             </form>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );
