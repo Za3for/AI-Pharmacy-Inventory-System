@@ -28,7 +28,7 @@ from .tools import (
     get_stock_valuation,
 )
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 MAX_TOOL_ROUNDS = 5
 
 _AR_MED_ALIASES = {

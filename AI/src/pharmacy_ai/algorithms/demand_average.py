@@ -167,6 +167,9 @@ def _compute_demand_from_records(
     transactions: list[InventoryTransaction],
     config: PolicyConfig,
     as_of: date,
+    *,
+    orderpoint: Any = None,
+    med_criticality: int = 1,
 ) -> DemandAverageResult:
     """Pure deterministic N2 computation from pre-fetched records for one (branch, medicine)."""
     tz = resolve_timezone(config.demand.day_boundary_timezone.value)
@@ -227,14 +230,8 @@ def _compute_demand_from_records(
     retention_days = config.inventory_policy.retention_stock_days.value
 
     # M7: Apply per-branch orderpoint overrides (lead_time_days, min_quantity, max_quantity) when present
-    op_fn = getattr(repo, "get_branch_orderpoints", None)
-    orderpoint = None
-    if callable(op_fn):
-        ops = op_fn(branch_id=branch_id, medicine_id=medicine_id)
-        if ops:
-            orderpoint = ops[0]
-            if orderpoint.lead_time_days > 0:
-                lead_time_days = orderpoint.lead_time_days
+    if orderpoint is not None and getattr(orderpoint, "lead_time_days", 0) > 0:
+        lead_time_days = orderpoint.lead_time_days
 
     if valid_days < 2:
         daily_std_dev: float | None = None
@@ -258,8 +255,6 @@ def _compute_demand_from_records(
 
     # Dynamic Safety Stock: max(policy days floor, z * sigma * sqrt(L))
     # Higher z-score (2.05 ~ 98% service level) for critical medicines (criticality=3), else 1.65 (~95%)
-    med_obj = next((m for m in repo.get_medicines() if m.medicine_id == medicine_id), None)
-    med_criticality = getattr(med_obj, "criticality", 1) if med_obj is not None else 1
     z_score = 2.05 if med_criticality >= 3 else 1.65
 
     if add is not None:
@@ -504,6 +499,11 @@ def calculate_demand_metrics(
         branch_id=branch_id,
         medicine_id=medicine_id,
     )
+    op_fn = getattr(repo, "get_branch_orderpoints", None)
+    ops = op_fn(branch_id=branch_id, medicine_id=medicine_id) if callable(op_fn) else []
+    orderpoint = ops[0] if ops else None
+    med_obj = next((m for m in repo.get_medicines() if m.medicine_id == medicine_id), None)
+    med_criticality = int(getattr(med_obj, "criticality", 1)) if med_obj is not None else 1
     return _compute_demand_from_records(
         branch_id=branch_id,
         medicine_id=medicine_id,
@@ -512,6 +512,8 @@ def calculate_demand_metrics(
         transactions=transactions,
         config=config,
         as_of=as_of,
+        orderpoint=orderpoint,
+        med_criticality=med_criticality,
     )
 
 
@@ -544,6 +546,10 @@ def calculate_all_demand_metrics(
     for tx in all_txs:
         txs_by_pair[(tx.branch_id, tx.medicine_id)].append(tx)
 
+    op_fn = getattr(repo, "get_branch_orderpoints", None)
+    all_ops = op_fn() if callable(op_fn) else []
+    ops_by_pair = {(op.branch_id, op.medicine_id): op for op in all_ops}
+
     results: list[DemandAverageResult] = []
     for branch in sorted(branches, key=lambda x: x.branch_id):
         for med in sorted(medicines, key=lambda x: x.medicine_id):
@@ -557,6 +563,8 @@ def calculate_all_demand_metrics(
                     transactions=txs_by_pair.get(key, []),
                     config=config,
                     as_of=as_of,
+                    orderpoint=ops_by_pair.get(key),
+                    med_criticality=int(getattr(med, "criticality", 1)),
                 )
             )
     return results
