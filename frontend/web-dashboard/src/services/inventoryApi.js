@@ -22,6 +22,7 @@ export const getInventory = async (params = {}) => {
       batchId: row.batch_id,
       medicineId: row.medicine_id,
       medicineName: row.medicine_name,
+      barcode: row.barcode || '',
       batchNumber: row.batch_number,
       expiryDate: String(row.expiry_date || '').slice(0, 10),
       quantity: Number(row.quantity || 0),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, ExternalLink, RefreshCw } from 'lucide-react';
+import { Bell, CheckCheck, ChevronDown, ChevronUp, ExternalLink, RefreshCw } from 'lucide-react';
 import {
   getAlerts,
   getNotifications,
@@ -19,6 +19,7 @@ export default function Notifications() {
   const isAdmin = canManageAdmin();
   const [notifications, setNotifications] = useState([]);
   const [alertsSummary, setAlertsSummary] = useState(null);
+  const [showPeriodicReports, setShowPeriodicReports] = useState(false);
   const [lastUpdated, setLastUpdated] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -44,6 +45,11 @@ export default function Notifications() {
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
+  const isPeriodicReport = (n) =>
+    n.entity_type === 'ai_monitoring' || /periodic ai monitoring report/i.test(String(n.title || ''));
+  const urgentNotifications = notifications.filter((n) => !isPeriodicReport(n));
+  const periodicNotifications = notifications.filter(isPeriodicReport);
+  const unreadPeriodicCount = periodicNotifications.filter((n) => !n.is_read).length;
 
   return (
     <div>
@@ -100,7 +106,48 @@ export default function Notifications() {
         )}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          {notifications.map((n) => (
+          {periodicNotifications.length > 0 && (
+            <Card style={{ padding: '14px 18px', borderColor: 'rgba(139, 92, 246, 0.35)', background: 'rgba(139, 92, 246, 0.06)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <strong style={{ fontSize: '14px', color: '#f8fafc' }}>
+                      {tr(`Periodic AI Monitoring Reports (${periodicNotifications.length})`, `تقارير مراقبة الذكاء الاصطناعي الدورية (${periodicNotifications.length})`)}
+                    </strong>
+                    {unreadPeriodicCount > 0 && (
+                      <StatusBadge status="pending" label={tr(`${unreadPeriodicCount} unread`, `${unreadPeriodicCount} غير مقروء`)} />
+                    )}
+                  </div>
+                  <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                    {tr('Latest:', 'الأحدث:')} {periodicNotifications[0]?.message} ({formatDateTime(periodicNotifications[0]?.created_at)})
+                  </div>
+                </div>
+                <Button variant="secondary" style={{ fontSize: '12px', padding: '6px 12px' }} onClick={() => setShowPeriodicReports((v) => !v)}>
+                  {showPeriodicReports ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  {showPeriodicReports ? tr('Collapse', 'إخفاء') : tr('Show All', 'عرض الكل')}
+                </Button>
+              </div>
+              {showPeriodicReports && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-soft)' }}>
+                  {periodicNotifications.map((n) => (
+                    <div key={n.notification_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '12.5px', padding: '8px 10px', borderRadius: '10px', background: 'var(--bg-muted)' }}>
+                      <div>
+                        <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{n.message}</span>
+                        <span style={{ color: 'var(--text-muted)', marginInlineStart: '8px', fontSize: '11.5px' }}>{formatDateTime(n.created_at)}</span>
+                      </div>
+                      {!n.is_read && (
+                        <Button variant="secondary" style={{ fontSize: '11.5px', padding: '4px 10px' }} onClick={() => markNotificationRead(n.notification_id).then(load).catch(() => {})}>
+                          {tr('Mark Read', 'مقروء')}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
+
+          {urgentNotifications.map((n) => (
             <Card
               key={n.notification_id}
               style={{

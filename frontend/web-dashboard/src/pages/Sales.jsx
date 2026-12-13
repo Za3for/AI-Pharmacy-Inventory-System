@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
-import { RefreshCw, RotateCcw, Search, ShoppingCart } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Barcode, Minus, Plus, Printer, RefreshCw, RotateCcw, Search, ShoppingCart, Trash2, Usb } from 'lucide-react';
 import { getInventory } from '../services/inventoryApi';
 import {
   createSale,
+  getMedicines,
   getReturnsHistory,
   getSalesAnalytics,
   getSalesHistory,
   returnSale,
 } from '../services/pharmacyApi';
+import { getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import AnalyticsBento from '../components/ui/AnalyticsBento';
 import { formatDateTime } from '../utils/dateUtils';
+import { printSaleReceipt } from '../utils/printReceipt';
 
 export default function Sales() {
   const { lang, t, tr } = usePreferences();
@@ -25,28 +28,42 @@ export default function Sales() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  // POS Sale State
+  // POS Sale State (Multi-item Cart + Barcode Scanner)
+  const user = getUser();
+  const [barcodeInput, setBarcodeInput] = useState('');
+  const [barcodeMap, setBarcodeMap] = useState({});
+  const [scannerHwStatus, setScannerHwStatus] = useState('unpaired'); // 'unpaired' | 'connected' | 'disconnected'
+  const [scannerDeviceName, setScannerDeviceName] = useState('');
+  const [lastScanTime, setLastScanTime] = useState(null);
   const [medSearch, setMedSearch] = useState('');
   const [selectedMedId, setSelectedMedId] = useState('');
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
+  const [cart, setCart] = useState([]);
+  const [lastReceipt, setLastReceipt] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   const loadAll = async () => {
     setError('');
     setLoading(true);
     try {
-      const [anRes, histRes, retRes, invRes] = await Promise.all([
+      const [anRes, histRes, retRes, invRes, medRes] = await Promise.all([
         getSalesAnalytics().catch(() => null),
         getSalesHistory(100).catch(() => ({ items: [] })),
         getReturnsHistory(100).catch(() => ({ items: [] })),
         getInventory().catch(() => ({ items: [] })),
+        getMedicines({ limit: 500 }).catch(() => ({ items: [] })),
       ]);
       const todayIso = new Date().toISOString().slice(0, 10);
       setAnalytics(anRes);
       setSalesHistory(histRes.items || []);
       setReturnsHistory(retRes.items || []);
+      const bcMap = {};
+      for (const m of medRes.items || []) {
+        if (m.barcode) bcMap[String(m.barcode).trim().toLowerCase()] = Number(m.id);
+      }
+      setBarcodeMap(bcMap);
       setInventory(
         (invRes.items || []).filter(
           (i) => i.availableQuantity > 0 && (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
@@ -97,24 +114,384 @@ export default function Sales() {
   const estimatedUnitPrice = Number((selectedBatch || batchOptions[0])?.sellingPrice || matchedSaleRow?.unitPrice || 0);
   const estimatedTotal = estimatedUnitPrice * Number(quantity || 0);
 
+  const addLineToCart = ({ medId, batchId = '', qty = 1 }) => {
+    const mId = Number(medId);
+    const bId = batchId ? Number(batchId) : null;
+    const medBatches = inventory.filter((i) => Number(i.medicineId) === mId);
+    if (medBatches.length === 0) {
+      setError(tr('Selected medicine has no available non-expired stock.', 'لا يوجد رصيد متاح صالح لهذا الدواء.'));
+      return;
+    }
+    const chosenBatch = bId ? medBatches.find((b) => Number(b.batchId) === bId) : null;
+    const maxAvail = chosenBatch
+      ? Number(chosenBatch.availableQuantity || 0)
+      : medBatches.reduce((s, b) => s + Number(b.availableQuantity || 0), 0);
+    const matchedHist = salesHistory.find((s) => Number(s.medicineId) === mId);
+    const unitPrice = Number((chosenBatch || medBatches[0])?.sellingPrice || matchedHist?.unitPrice || 0);
+    const medicineName = medBatches[0].medicineName;
+    const batchLabel = chosenBatch ? chosenBatch.batchNumber : tr('FEFO Auto', 'تلقائي FEFO');
+    const lineKey = `${mId}:${bId || 'fefo'}`;
+
+    setError('');
+    setCart((prev) => {
+      const existing = prev.find((c) => c.key === lineKey);
+      if (existing) {
+        const nextQty = Math.min(maxAvail, existing.quantity + Number(qty || 1));
+        return prev.map((c) => (c.key === lineKey ? { ...c, quantity: nextQty, maxAvail } : c));
+      }
+      return [
+        ...prev,
+        {
+          key: lineKey,
+          medicineId: mId,
+          medicineName,
+          batchId: bId,
+          batchLabel,
+          quantity: Math.min(maxAvail, Math.max(1, Number(qty || 1))),
+          maxAvail,
+          unitPrice,
+        },
+      ];
+    });
+  };
+
+  const handleAddCurrentToCart = () => {
+    if (!selectedMedId || Number(quantity) < 1) return;
+    addLineToCart({ medId: selectedMedId, batchId: selectedBatchId, qty: Number(quantity) });
+    setQuantity(1);
+    setSelectedBatchId('');
+  };
+
+  const processScannedCode = (rawValue) => {
+    const trimmed = String(rawValue || '').trim();
+    if (!trimmed) return;
+
+    let candidates = [trimmed];
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        const extracted = [parsed.barcode, parsed.batch_number, parsed.batch, parsed.code, parsed.medicine_name, parsed.name]
+          .filter(Boolean)
+          .map((v) => String(v).trim());
+        if (extracted.length > 0) candidates = extracted;
+      } catch {
+        // Treat as plain code string
+      }
+    }
+
+    for (const candidate of candidates) {
+      const raw = candidate.toLowerCase();
+      const matchedMedId = barcodeMap[raw];
+      if (matchedMedId) {
+        const invRow = inventory.find((i) => Number(i.medicineId) === Number(matchedMedId));
+        if (invRow) {
+          addLineToCart({ medId: matchedMedId, qty: 1 });
+          setBarcodeInput('');
+          setLastScanTime(new Date());
+          setNotice(tr(`Scanned & added "${invRow.medicineName}" to cart.`, `تمت قراءة وإضافة "${invRow.medicineName}" للسلة.`));
+          return;
+        }
+      }
+
+      const invMatch = inventory.find(
+        (i) =>
+          (i.barcode && String(i.barcode).trim().toLowerCase() === raw) ||
+          String(i.batchNumber || '').trim().toLowerCase() === raw ||
+          String(i.medicineName || '').trim().toLowerCase() === raw,
+      );
+      if (invMatch) {
+        addLineToCart({
+          medId: invMatch.medicineId,
+          batchId: String(invMatch.batchNumber || '').trim().toLowerCase() === raw ? invMatch.batchId : '',
+          qty: 1,
+        });
+        setBarcodeInput('');
+        setLastScanTime(new Date());
+        setNotice(tr(`Scanned & added "${invMatch.medicineName}" to cart.`, `تمت قراءة وإضافة "${invMatch.medicineName}" للسلة.`));
+        return;
+      }
+    }
+
+    setError(tr(`No in-stock medicine matched barcode "${trimmed}".`, `لم يتم العثور على دواء متاح مطابق للباركود "${trimmed}".`));
+  };
+
+  const scanHandlerRef = useRef(processScannedCode);
+  scanHandlerRef.current = processScannedCode;
+
+  // Real USB / Serial hardware scanner connection monitoring (WebUSB / Web Serial in Chrome & Edge)
+  useEffect(() => {
+    let mounted = true;
+    const usb = typeof navigator !== 'undefined' ? navigator.usb : null;
+    const serial = typeof navigator !== 'undefined' ? navigator.serial : null;
+
+    const syncUsbDevices = async () => {
+      if (!usb?.getDevices) return false;
+      try {
+        const devices = await usb.getDevices();
+        if (!mounted) return false;
+        if (devices.length > 0) {
+          setScannerHwStatus('connected');
+          setScannerDeviceName(devices[0].productName || devices[0].manufacturerName || 'USB Scanner');
+          return true;
+        }
+      } catch {
+        // Ignore permission errors
+      }
+      return false;
+    };
+
+    const syncSerialPorts = async () => {
+      if (!serial?.getPorts) return;
+      try {
+        const ports = await serial.getPorts();
+        if (!mounted) return;
+        if (ports.length > 0) {
+          setScannerHwStatus('connected');
+          setScannerDeviceName('Serial Scanner');
+        }
+      } catch {
+        // Ignore
+      }
+    };
+
+    syncUsbDevices().then((found) => {
+      if (!found) syncSerialPorts();
+    });
+
+    const onUsbConnect = (e) => {
+      const name = e?.device?.productName || e?.device?.manufacturerName || 'USB Scanner';
+      setScannerHwStatus('connected');
+      setScannerDeviceName(name);
+      setError('');
+      setNotice(tr(`Scanner connected (${name}).`, `تم توصيل الماسح الضوئي (${name}).`));
+    };
+
+    const onUsbDisconnect = (e) => {
+      const name = e?.device?.productName || scannerDeviceName || 'USB Scanner';
+      setScannerHwStatus('disconnected');
+      setNotice('');
+      setError(
+        tr(
+          `Scanner disconnected (${name}) — check USB cable or power.`,
+          `تم فصل الماسح الضوئي (${name}) — يرجى التحقق من الكابل أو البطارية.`,
+        ),
+      );
+    };
+
+    const onSerialConnect = () => {
+      setScannerHwStatus('connected');
+      setScannerDeviceName('Serial Scanner');
+      setError('');
+      setNotice(tr('Serial scanner connected.', 'تم توصيل الماسح الضوئي (Serial).'));
+    };
+
+    const onSerialDisconnect = () => {
+      setScannerHwStatus('disconnected');
+      setNotice('');
+      setError(
+        tr(
+          'Scanner disconnected — check cable or connection.',
+          'تم فصل الماسح الضوئي — يرجى التحقق من الكابل أو التوصيل.',
+        ),
+      );
+    };
+
+    usb?.addEventListener?.('connect', onUsbConnect);
+    usb?.addEventListener?.('disconnect', onUsbDisconnect);
+    serial?.addEventListener?.('connect', onSerialConnect);
+    serial?.addEventListener?.('disconnect', onSerialDisconnect);
+
+    return () => {
+      mounted = false;
+      usb?.removeEventListener?.('connect', onUsbConnect);
+      usb?.removeEventListener?.('disconnect', onUsbDisconnect);
+      serial?.removeEventListener?.('connect', onSerialConnect);
+      serial?.removeEventListener?.('disconnect', onSerialDisconnect);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handlePairHardwareScanner = async () => {
+    setError('');
+    const usb = typeof navigator !== 'undefined' ? navigator.usb : null;
+    const serial = typeof navigator !== 'undefined' ? navigator.serial : null;
+    try {
+      if (usb?.requestDevice) {
+        const device = await usb.requestDevice({ filters: [] });
+        if (device) {
+          const name = device.productName || device.manufacturerName || 'USB Scanner';
+          setScannerHwStatus('connected');
+          setScannerDeviceName(name);
+          setNotice(tr(`Paired USB scanner "${name}". Disconnect detection is now live.`, `تم ربط الماسح "${name}" — مراقبة الفصل والتوصيل تعمل الآن لحظياً.`));
+          return;
+        }
+      }
+      if (serial?.requestPort) {
+        const port = await serial.requestPort();
+        if (port) {
+          setScannerHwStatus('connected');
+          setScannerDeviceName('Serial Scanner');
+          setNotice(tr('Paired Serial scanner. Disconnect detection is now live.', 'تم ربط الماسح (Serial) — مراقبة الفصل والتوصيل تعمل الآن لحظياً.'));
+          return;
+        }
+      }
+      setError(
+        tr(
+          'Hardware pairing requires Chrome or Edge over HTTPS/localhost. Auto-scan keyboard listening still works.',
+          'ربط الهاردوير يتطلب متصفح Chrome أو Edge. الاستقبال التلقائي للماسح ما زال يعمل بشكل طبيعي.',
+        ),
+      );
+    } catch (err) {
+      if (err?.name === 'NotFoundError' || err?.name === 'AbortError') return;
+      setError(err?.message || tr('Could not pair scanner device.', 'تعذر ربط جهاز الماسح الضوئي.'));
+    }
+  };
+
+  // Global hands-free Barcode / QR HID Scanner listener (active only on POS tab when not typing in another field)
+  useEffect(() => {
+    if (tab !== 'pos') return undefined;
+
+    let buffer = '';
+    let lastKeyTime = 0;
+    let resetTimer = null;
+
+    const clearBuffer = () => {
+      buffer = '';
+      lastKeyTime = 0;
+      if (resetTimer) {
+        clearTimeout(resetTimer);
+        resetTimer = null;
+      }
+    };
+
+    const onKeyDown = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const active = document.activeElement;
+      const tag = active?.tagName?.toUpperCase() || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active?.isContentEditable) {
+        return;
+      }
+
+      const now = Date.now();
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        if (buffer.length >= 3) {
+          e.preventDefault();
+          const code = buffer;
+          clearBuffer();
+          scanHandlerRef.current(code);
+        } else {
+          clearBuffer();
+        }
+        return;
+      }
+
+      if (e.key.length === 1) {
+        if (lastKeyTime && now - lastKeyTime > 120) {
+          buffer = '';
+        }
+        buffer += e.key;
+        lastKeyTime = now;
+        if (resetTimer) clearTimeout(resetTimer);
+        resetTimer = setTimeout(clearBuffer, 220);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      clearBuffer();
+    };
+  }, [tab]);
+
+  const handleBarcodeSubmit = (e) => {
+    e.preventDefault();
+    processScannedCode(barcodeInput);
+  };
+
+  const updateCartQty = (key, delta) => {
+    setCart((prev) =>
+      prev
+        .map((c) => {
+          if (c.key !== key) return c;
+          const next = c.quantity + delta;
+          if (next < 1) return null;
+          return { ...c, quantity: Math.min(c.maxAvail, next) };
+        })
+        .filter(Boolean),
+    );
+  };
+
+  const removeCartLine = (key) => setCart((prev) => prev.filter((c) => c.key !== key));
+
+  const cartTotal = cart.reduce((sum, c) => sum + c.quantity * c.unitPrice, 0);
+
   const handleRegisterSale = async (e) => {
     e.preventDefault();
-    if (!selectedMedId || Number(quantity) < 1) return;
+    const lines =
+      cart.length > 0
+        ? cart
+        : selectedMedId && Number(quantity) >= 1
+          ? [
+              {
+                medicineId: Number(selectedMedId),
+                medicineName: batchOptions[0]?.medicineName || 'Medicine',
+                batchId: selectedBatchId ? Number(selectedBatchId) : null,
+                batchLabel: selectedBatch?.batchNumber || 'FEFO',
+                quantity: Number(quantity),
+                unitPrice: estimatedUnitPrice,
+              },
+            ]
+          : [];
+    if (lines.length === 0) return;
+
     setSubmitting(true);
     setError('');
     setNotice('');
     try {
-      await createSale({
+      const res = await createSale({
         notes: notes.trim() || undefined,
-        items: [
-          {
-            medicine_id: Number(selectedMedId),
-            quantity: Number(quantity),
-            ...(selectedBatchId ? { batch_id: Number(selectedBatchId) } : {}),
-          },
-        ],
+        items: lines.map((l) => ({
+          medicine_id: Number(l.medicineId),
+          quantity: Number(l.quantity),
+          ...(l.batchId ? { batch_id: Number(l.batchId) } : {}),
+        })),
       });
-      setNotice(tr('Sale registered and stock deducted via FEFO.', 'تم تسجيل عملية البيع وخصم المخزون بنجاح.'));
+      const receiptData = res?.data || res || {};
+      const receiptItems =
+        Array.isArray(receiptData.items) && receiptData.items.length > 0
+          ? receiptData.items.map((it) => ({
+              medicineName: it.medicine_name || lines.find((l) => l.medicineId === Number(it.medicine_id))?.medicineName || 'Medicine',
+              batchNumber: it.batch_number || '',
+              quantity: Number(it.quantity || 0),
+              unitPrice: Number(it.selling_price || 0),
+              lineTotal: Number(it.line_total ?? Number(it.quantity || 0) * Number(it.selling_price || 0)),
+            }))
+          : lines.map((l) => ({
+              medicineName: l.medicineName,
+              batchNumber: l.batchLabel,
+              quantity: l.quantity,
+              unitPrice: l.unitPrice,
+              lineTotal: l.quantity * l.unitPrice,
+            }));
+
+      setLastReceipt({
+        receiptId: receiptData.sale_id || Date.now().toString().slice(-6),
+        branchName: user?.branchName || user?.branch_name || batchOptions[0]?.branchName || '',
+        cashierName: user?.name || '',
+        createdAt: new Date().toLocaleString(),
+        notes: notes.trim(),
+        items: receiptItems,
+        totalAmount: Number(receiptData.total_amount ?? receiptItems.reduce((s, i) => s + i.lineTotal, 0)),
+      });
+      setNotice(
+        tr(
+          `Sale completed (${lines.length} ${lines.length === 1 ? 'item' : 'items'}) and stock deducted via FEFO.`,
+          `تم إتمام البيع (${lines.length} أصناف) وخصم المخزون بنظام FEFO.`,
+        ),
+      );
+      setCart([]);
+      setSelectedMedId('');
+      setSelectedBatchId('');
       setQuantity(1);
       setNotes('');
       await loadAll();
@@ -180,120 +557,296 @@ export default function Sales() {
 
       {notice && (
         <Card style={{ marginBottom: '14px', borderColor: 'rgba(16,185,129,0.45)', background: 'rgba(16,185,129,0.08)' }}>
-          <div style={{ color: '#6ee7b7', fontSize: '13px', fontWeight: 600 }}>{notice}</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div role="status" style={{ color: '#6ee7b7', fontSize: '13px', fontWeight: 600 }}>{notice}</div>
+            {lastReceipt && (
+              <Button
+                variant="secondary"
+                style={{ padding: '5px 12px', fontSize: '12px' }}
+                onClick={() => printSaleReceipt({ ...lastReceipt, lang })}
+              >
+                <Printer size={13} /> {tr('Print Receipt', 'طباعة الفاتورة')}
+              </Button>
+            )}
+          </div>
         </Card>
       )}
       {error && (
         <Card style={{ marginBottom: '14px', borderColor: 'rgba(244,63,94,0.45)', background: 'rgba(244,63,94,0.08)' }}>
-          <div style={{ color: '#fda4af', fontSize: '13px', fontWeight: 600 }}>{error}</div>
+          <div role="alert" style={{ color: '#fda4af', fontSize: '13px', fontWeight: 600 }}>{error}</div>
         </Card>
       )}
 
       {tab === 'pos' && (
         <Card style={{ marginBottom: '18px' }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: '16px', fontWeight: 700 }}>
-            {tr('Point of Sale — Register Medicine Sale', 'نقطة البيع — تسجيل صرف دواء')}
-          </h3>
-          <form onSubmit={handleRegisterSale} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '12px' }}>
-            <div>
-              <label htmlFor="pos-med-search" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                {tr('Search Medicine', 'بحث عن دواء')}
-              </label>
-              <div style={{ position: 'relative' }}>
-                <Search size={14} aria-hidden="true" style={{ position: 'absolute', top: '50%', insetInlineStart: '12px', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
+              {tr('Point of Sale — Multi-Item Cart & Barcode', 'نقطة البيع — سلة متعددة الأصناف وباركود')}
+            </h3>
+            <form onSubmit={handleBarcodeSubmit} style={{ display: 'flex', gap: '8px', alignItems: 'center', flex: '1 1 460px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              {scannerHwStatus === 'connected' ? (
+                <span
+                  title={tr(`Hardware verified via USB/Serial: ${scannerDeviceName}`, `تم التحقق من توصيل الجهاز فعلياً: ${scannerDeviceName}`)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    background: 'rgba(16, 185, 129, 0.14)',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    color: '#6ee7b7',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#34d399', boxShadow: '0 0 8px #34d399' }} />
+                  {tr(`Connected: ${scannerDeviceName}`, `متصل: ${scannerDeviceName}`)}
+                </span>
+              ) : scannerHwStatus === 'disconnected' ? (
+                <span
+                  role="alert"
+                  title={tr('USB/Serial scanner was unplugged or turned off', 'تم فصل الماسح الضوئي أو إغلاقه')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    background: 'rgba(244, 63, 94, 0.16)',
+                    border: '1px solid rgba(244, 63, 94, 0.45)',
+                    color: '#fda4af',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#fb7185', boxShadow: '0 0 8px #fb7185' }} />
+                  {tr('Scanner Disconnected', 'الماسح غير متصل')}
+                </span>
+              ) : (
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span
+                    title={tr('Hands-free keyboard listener is active. Pair USB to detect cable disconnects.', 'الاستقبال التلقائي نشط. اربط جهاز USB لاكتشاف فصل الكابل لحظياً.')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      background: 'rgba(56, 189, 248, 0.12)',
+                      border: '1px solid rgba(56, 189, 248, 0.28)',
+                      color: '#7dd3fc',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: lastScanTime ? '#34d399' : '#38bdf8' }} />
+                    {lastScanTime
+                      ? tr(`Auto-Scan · ${lastScanTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`, `مسح تلقائي · ${lastScanTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`)
+                      : tr('Auto-Scan (Unpaired)', 'مسح تلقائي (غير مربوط)')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handlePairHardwareScanner}
+                    className="btn-pill btn-pill-soft"
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                    title={tr('Pair USB/Serial scanner to monitor live connect/disconnect status', 'اربط الماسح الضوئي لمراقبة حالة التوصيل والفصل لحظياً')}
+                  >
+                    <Usb size={12} /> {tr('Pair USB', 'ربط الماسح')}
+                  </button>
+                </div>
+              )}
+              <div style={{ position: 'relative', flex: '1 1 200px', maxWidth: '280px' }}>
+                <Barcode size={15} aria-hidden="true" style={{ position: 'absolute', top: '50%', insetInlineStart: '11px', transform: 'translateY(-50%)', color: '#38bdf8' }} />
                 <input
-                  id="pos-med-search"
                   type="text"
-                  value={medSearch}
-                  onChange={(e) => setMedSearch(e.target.value)}
-                  placeholder={tr('Filter medicines...', 'تصفية الأدوية...')}
+                  aria-label={tr('Scan barcode or batch', 'قراءة الباركود أو التشغيلة')}
+                  value={barcodeInput}
+                  onChange={(e) => setBarcodeInput(e.target.value)}
+                  placeholder={tr('Scan barcode / batch + Enter...', 'امسح الباركود أو التشغيلة + Enter...')}
                   className="field-input"
-                  style={{ paddingInlineStart: '34px' }}
+                  style={{ paddingInlineStart: '34px', paddingBlock: '8px' }}
                 />
+              </div>
+              <Button type="submit" variant="secondary" style={{ padding: '8px 12px', fontSize: '12px' }}>
+                <Plus size={14} /> {tr('Scan', 'إضافة')}
+              </Button>
+            </form>
+          </div>
+
+          <form onSubmit={handleRegisterSale}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+              <div>
+                <label htmlFor="pos-med-search" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  {tr('Search Medicine', 'بحث عن دواء')}
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <Search size={14} aria-hidden="true" style={{ position: 'absolute', top: '50%', insetInlineStart: '12px', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+                  <input
+                    id="pos-med-search"
+                    type="text"
+                    value={medSearch}
+                    onChange={(e) => setMedSearch(e.target.value)}
+                    placeholder={tr('Filter medicines...', 'تصفية الأدوية...')}
+                    className="field-input"
+                    style={{ paddingInlineStart: '34px' }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="pos-med-select" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  {tr('Select Medicine', 'اختر الدواء')}
+                </label>
+                <select
+                  id="pos-med-select"
+                  required={cart.length === 0}
+                  value={selectedMedId}
+                  onChange={(e) => {
+                    setSelectedMedId(e.target.value);
+                    setSelectedBatchId('');
+                  }}
+                  className="field-input"
+                >
+                  <option value="">{tr('Choose medicine...', 'اختر الدواء...')}</option>
+                  {medicineOptions.map((m) => (
+                    <option key={m.medicineId} value={m.medicineId}>
+                      {m.medicineName} ({m.totalAvailable} {tr('avail', 'متاح')})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="pos-batch-select" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  {tr('Batch (FEFO Auto if blank)', 'التشغيلة (تلقائي FEFO)')}
+                </label>
+                <select
+                  id="pos-batch-select"
+                  value={selectedBatchId}
+                  onChange={(e) => setSelectedBatchId(e.target.value)}
+                  className="field-input"
+                  disabled={!selectedMedId}
+                >
+                  <option value="">{tr('Auto-allocate FEFO', 'تخصيص تلقائي للأقرب انتهاءً')}</option>
+                  {batchOptions.map((b) => (
+                    <option key={`${b.batchId}-${b.branchId || ''}`} value={b.batchId}>
+                      {b.batchNumber} · {b.branchName ? `${b.branchName} · ` : ''}{b.availableQuantity} {tr('units', 'وحدة')} · {b.expiryDate}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="pos-quantity" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  {tr('Quantity', 'الكمية')}
+                </label>
+                <input
+                  id="pos-quantity"
+                  type="number"
+                  min="1"
+                  max={selectedBatch ? selectedBatch.availableQuantity : (selectedMedTotalAvailable || undefined)}
+                  required={cart.length === 0}
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value === '' ? '' : Number(e.target.value))}
+                  className="field-input"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="pos-notes" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                  {tr('Notes (Optional)', 'ملاحظات (اختياري)')}
+                </label>
+                <input
+                  id="pos-notes"
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={tr('Prescription / POS note', 'ملاحظة الفاتورة')}
+                  className="field-input"
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: '6px' }}>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={!selectedMedId || Number(quantity) < 1}
+                  onClick={handleAddCurrentToCart}
+                >
+                  <Plus size={15} /> {tr('Add to Cart', 'إضافة للسلة')}
+                </Button>
               </div>
             </div>
 
-            <div>
-              <label htmlFor="pos-med-select" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                {tr('Select Medicine *', 'اختر الدواء *')}
-              </label>
-              <select
-                id="pos-med-select"
-                required
-                value={selectedMedId}
-                onChange={(e) => {
-                  setSelectedMedId(e.target.value);
-                  setSelectedBatchId('');
-                }}
-                className="field-input"
-              >
-                <option value="">{tr('Choose medicine...', 'اختر الدواء...')}</option>
-                {medicineOptions.map((m) => (
-                  <option key={m.medicineId} value={m.medicineId}>
-                    {m.medicineName} ({m.totalAvailable} {tr('avail', 'متاح')})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="pos-batch-select" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                {tr('Batch (FEFO Auto if blank)', 'التشغيلة (تلقائي FEFO)')}
-              </label>
-              <select
-                id="pos-batch-select"
-                value={selectedBatchId}
-                onChange={(e) => setSelectedBatchId(e.target.value)}
-                className="field-input"
-                disabled={!selectedMedId}
-              >
-                <option value="">{tr('Auto-allocate FEFO', 'تخصيص تلقائي للأقرب انتهاءً')}</option>
-                {batchOptions.map((b) => (
-                  <option key={`${b.batchId}-${b.branchId || ''}`} value={b.batchId}>
-                    {b.batchNumber} · {b.branchName ? `${b.branchName} · ` : ''}{b.availableQuantity} {tr('units', 'وحدة')} · {b.expiryDate}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="pos-quantity" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                {tr('Quantity *', 'الكمية *')}
-              </label>
-              <input
-                id="pos-quantity"
-                type="number"
-                min="1"
-                max={selectedBatch ? selectedBatch.availableQuantity : (selectedMedTotalAvailable || undefined)}
-                required
-                value={quantity}
-                onChange={(e) => setQuantity(e.target.value === '' ? '' : Number(e.target.value))}
-                className="field-input"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="pos-notes" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                {tr('Notes (Optional)', 'ملاحظات (اختياري)')}
-              </label>
-              <input
-                id="pos-notes"
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder={tr('Prescription / POS note', 'ملاحظة الفاتورة')}
-                className="field-input"
-              />
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-              {estimatedTotal > 0 && (
-                <div style={{ fontSize: '12px', color: '#34d399', fontWeight: 700, marginBottom: '6px' }}>
-                  {tr('Estimated Total:', 'الإجمالي التقديري:')} EGP {estimatedTotal.toLocaleString()}
+            {cart.length > 0 && (
+              <div style={{ marginTop: '16px', padding: '14px', borderRadius: '14px', background: 'var(--bg-muted)', border: '1px solid var(--border-soft)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                  <strong style={{ fontSize: '13.5px', color: '#f8fafc' }}>
+                    {tr(`POS Cart (${cart.length} ${cart.length === 1 ? 'item' : 'items'})`, `سلة البيع (${cart.length} أصناف)`)}
+                  </strong>
+                  <Button type="button" variant="secondary" style={{ padding: '4px 10px', fontSize: '11.5px' }} onClick={() => setCart([])}>
+                    {tr('Clear Cart', 'إفراغ السلة')}
+                  </Button>
                 </div>
-              )}
-              <Button type="submit" disabled={submitting || !selectedMedId}>
-                <ShoppingCart size={15} /> {submitting ? '...' : tr('Complete Sale', 'إتمام البيع')}
+                <div className="table-scroll">
+                  <table className="clean-table">
+                    <thead>
+                      <tr>
+                        <th>{tr('Medicine', 'الدواء')}</th>
+                        <th>{tr('Batch', 'التشغيلة')}</th>
+                        <th>{tr('Qty', 'الكمية')}</th>
+                        <th>{tr('Unit Price', 'سعر الوحدة')}</th>
+                        <th>{tr('Subtotal', 'الإجمالي')}</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cart.map((line) => (
+                        <tr key={line.key}>
+                          <td style={{ fontWeight: 600 }}>{line.medicineName}</td>
+                          <td style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>{line.batchLabel}</td>
+                          <td>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                              <button type="button" aria-label={tr('Decrease quantity', 'تقليل الكمية')} className="btn-pill btn-pill-soft" style={{ padding: '3px 7px' }} onClick={() => updateCartQty(line.key, -1)}>
+                                <Minus size={12} />
+                              </button>
+                              <strong style={{ minWidth: '22px', textAlign: 'center' }}>{line.quantity}</strong>
+                              <button type="button" aria-label={tr('Increase quantity', 'زيادة الكمية')} className="btn-pill btn-pill-soft" style={{ padding: '3px 7px' }} disabled={line.quantity >= line.maxAvail} onClick={() => updateCartQty(line.key, 1)}>
+                                <Plus size={12} />
+                              </button>
+                            </div>
+                          </td>
+                          <td>EGP {line.unitPrice.toLocaleString()}</td>
+                          <td style={{ fontWeight: 700, color: '#34d399' }}>EGP {(line.quantity * line.unitPrice).toLocaleString()}</td>
+                          <td>
+                            <button type="button" aria-label={tr('Remove item', 'حذف الصنف')} className="btn-pill btn-pill-soft" style={{ padding: '4px 8px', color: '#fda4af' }} onClick={() => removeCartLine(line.key)}>
+                              <Trash2 size={13} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-soft)' }}>
+              <div style={{ fontSize: '15px', fontWeight: 800, color: '#34d399' }}>
+                {tr('Checkout Total:', 'إجمالي الفاتورة:')}{' '}
+                EGP {Math.round(cart.length > 0 ? cartTotal : estimatedTotal).toLocaleString()}
+              </div>
+              <Button type="submit" disabled={submitting || (cart.length === 0 && !selectedMedId)}>
+                <ShoppingCart size={15} />{' '}
+                {submitting
+                  ? tr('Processing...', 'جاري التنفيذ...')
+                  : cart.length > 0
+                    ? tr(`Complete Sale (${cart.length})`, `إتمام البيع (${cart.length})`)
+                    : tr('Complete Sale', 'إتمام البيع')}
               </Button>
             </div>
           </form>
@@ -354,30 +907,59 @@ export default function Sales() {
                       </td>
                       <td style={{ fontWeight: 700 }}>EGP {s.totalPrice.toLocaleString()}</td>
                       <td>
-                        {remainingQty === 0 ? (
-                          <span
-                            style={{
-                              fontSize: '11.5px',
-                              fontWeight: 700,
-                              padding: '4px 10px',
-                              borderRadius: '999px',
-                              background: 'rgba(16, 185, 129, 0.14)',
-                              color: '#34d399',
-                              border: '1px solid rgba(16, 185, 129, 0.3)',
-                            }}
-                          >
-                            {tr('Fully Returned', 'تم الإرجاع بالكامل')}
-                          </span>
-                        ) : (
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {remainingQty === 0 ? (
+                            <span
+                              style={{
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                padding: '4px 10px',
+                                borderRadius: '999px',
+                                background: 'rgba(16, 185, 129, 0.14)',
+                                color: '#34d399',
+                                border: '1px solid rgba(16, 185, 129, 0.3)',
+                              }}
+                            >
+                              {tr('Fully Returned', 'تم الإرجاع بالكامل')}
+                            </span>
+                          ) : (
+                            <Button
+                              variant="secondary"
+                              disabled={submitting}
+                              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                              onClick={() => handleQuickReturn(s)}
+                            >
+                              <RotateCcw size={12} /> {tr('Return 1', 'إرجاع 1')}
+                            </Button>
+                          )}
                           <Button
                             variant="secondary"
-                            disabled={submitting}
-                            style={{ padding: '4px 10px', fontSize: '11.5px' }}
-                            onClick={() => handleQuickReturn(s)}
+                            style={{ padding: '4px 8px', fontSize: '11.5px' }}
+                            aria-label={tr(`Print receipt #${s.saleId}`, `طباعة فاتورة #${s.saleId}`)}
+                            onClick={() =>
+                              printSaleReceipt({
+                                receiptId: s.saleId || s.id,
+                                branchName: s.branchName,
+                                cashierName: s.soldBy,
+                                createdAt: formatDateTime(s.createdAt),
+                                notes: s.notes,
+                                items: [
+                                  {
+                                    medicineName: s.medicineName,
+                                    batchNumber: s.batchNumber,
+                                    quantity: s.quantity,
+                                    unitPrice: s.unitPrice,
+                                    lineTotal: s.totalPrice,
+                                  },
+                                ],
+                                totalAmount: s.totalPrice,
+                                lang,
+                              })
+                            }
                           >
-                            <RotateCcw size={12} /> {tr('Return 1', 'إرجاع 1')}
+                            <Printer size={12} />
                           </Button>
-                        )}
+                        </div>
                       </td>
                     </tr>
                     );
