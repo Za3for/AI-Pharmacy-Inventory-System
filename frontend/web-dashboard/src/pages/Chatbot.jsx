@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, CheckCircle2, ShieldAlert, User, XCircle } from 'lucide-react';
+import { Bot, CheckCircle2, MessageSquare, Plus, ShieldAlert, Trash2, User, XCircle } from 'lucide-react';
 import { askChatbot, executeChatbotAction, getBranches } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
@@ -55,12 +55,27 @@ export default function Chatbot() {
   const isAdminScoped = canManageAdmin(user);
   const bottomRef = useRef(null);
 
-  const historyStorageKey = `pharmacy_chatbot_history_${user?.userId || 'guest'}`;
+  const makeGreetingMessage = () => ({
+    id: 1,
+    sender: 'bot',
+    isGreeting: true,
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    text: '',
+  });
+
+  const makeNewThread = () => ({
+    id: `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    title: '',
+    updatedAt: Date.now(),
+    messages: [makeGreetingMessage()],
+  });
+
+  const threadsStorageKey = `pharmacy_chatbot_threads_${user?.userId || 'guest'}`;
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState('');
-  const [messages, setMessages] = useState(() => {
+  const [threads, setThreads] = useState(() => {
     try {
-      const saved = sessionStorage.getItem(historyStorageKey);
+      const saved = localStorage.getItem(threadsStorageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -68,26 +83,63 @@ export default function Chatbot() {
     } catch {
       // ignore storage errors
     }
-    return [
-      {
-        id: 1,
-        sender: 'bot',
-        isGreeting: true,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        text: '',
-      },
-    ];
+    return [makeNewThread()];
   });
+  const [activeThreadId, setActiveThreadId] = useState(() => threads[0]?.id);
+  const activeThread = threads.find((th) => th.id === activeThreadId) || threads[0];
+  const messages = activeThread?.messages || [makeGreetingMessage()];
+
+  const setMessages = (updater) => {
+    setThreads((prevThreads) => {
+      const targetId = prevThreads.some((th) => th.id === activeThreadId) ? activeThreadId : prevThreads[0]?.id;
+      return prevThreads.map((th) => {
+        if (th.id !== targetId) return th;
+        const nextMsgs = typeof updater === 'function' ? updater(th.messages) : updater;
+        const firstUserMsg = nextMsgs.find((m) => m.sender === 'user' && typeof m.text === 'string' && m.text.trim());
+        const nextTitle = firstUserMsg ? firstUserMsg.text.trim().slice(0, 38) : th.title;
+        return {
+          ...th,
+          title: nextTitle,
+          updatedAt: Date.now(),
+          messages: nextMsgs,
+        };
+      });
+    });
+  };
+
+  const createNewChat = () => {
+    const fresh = makeNewThread();
+    setThreads((prev) => [fresh, ...prev].slice(0, 30));
+    setActiveThreadId(fresh.id);
+    setInput('');
+  };
+
+  const deleteThread = (threadId, e) => {
+    if (e) e.stopPropagation();
+    setThreads((prev) => {
+      const remaining = prev.filter((th) => th.id !== threadId);
+      if (remaining.length === 0) {
+        const fresh = makeNewThread();
+        setActiveThreadId(fresh.id);
+        return [fresh];
+      }
+      if (threadId === activeThreadId) {
+        setActiveThreadId(remaining[0].id);
+      }
+      return remaining;
+    });
+  };
+
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     try {
-      sessionStorage.setItem(historyStorageKey, JSON.stringify(messages.slice(-20)));
+      localStorage.setItem(threadsStorageKey, JSON.stringify(threads.slice(0, 30)));
     } catch {
       // ignore storage errors
     }
-  }, [messages, historyStorageKey]);
+  }, [threads, threadsStorageKey]);
 
   useEffect(() => {
     if (!isAdminScoped) return;
@@ -178,18 +230,126 @@ export default function Chatbot() {
 
       <div
         style={{
-          maxWidth: '960px',
+          display: 'flex',
+          gap: '16px',
           height: 'calc(100vh - 185px)',
           minHeight: '540px',
-          display: 'flex',
-          flexDirection: 'column',
-          background: 'linear-gradient(145deg, rgba(13, 19, 36, 0.94), rgba(7, 11, 22, 0.98))',
-          borderRadius: '22px',
-          border: '1px solid rgba(148, 163, 184, 0.16)',
-          boxShadow: '0 22px 54px rgba(2, 6, 23, 0.65)',
-          overflow: 'hidden',
+          alignItems: 'stretch',
         }}
       >
+        {/* ChatGPT/Gemini-style Saved Chats Sidebar */}
+        <div
+          style={{
+            width: '250px',
+            flexShrink: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            background: 'linear-gradient(145deg, rgba(13, 19, 36, 0.94), rgba(7, 11, 22, 0.98))',
+            borderRadius: '20px',
+            border: '1px solid rgba(148, 163, 184, 0.16)',
+            padding: '14px',
+            gap: '10px',
+            overflow: 'hidden',
+          }}
+        >
+          <button
+            type="button"
+            onClick={createNewChat}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              padding: '10px 12px',
+              borderRadius: '12px',
+              border: '1px solid rgba(167, 139, 250, 0.4)',
+              background: 'rgba(99, 102, 241, 0.16)',
+              color: '#e2e8f0',
+              fontWeight: 600,
+              fontSize: '13px',
+              cursor: 'pointer',
+            }}
+          >
+            <Plus size={15} />
+            {lang === 'ar' ? 'محادثة جديدة' : 'New Chat'}
+          </button>
+
+          <div style={{ fontSize: '11px', fontWeight: 700, color: '#94a3b8', paddingInline: '4px', marginTop: '4px' }}>
+            {lang === 'ar' ? 'المحادثات السابقة' : 'Recent Chats'}
+          </div>
+
+          <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {threads.map((th) => {
+              const isActive = th.id === activeThread?.id;
+              const label = th.title || (lang === 'ar' ? 'محادثة جديدة' : 'New Chat');
+              return (
+                <div
+                  key={th.id}
+                  onClick={() => setActiveThreadId(th.id)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                    padding: '9px 10px',
+                    borderRadius: '10px',
+                    cursor: 'pointer',
+                    backgroundColor: isActive ? 'rgba(99, 102, 241, 0.24)' : 'rgba(255, 255, 255, 0.02)',
+                    border: isActive ? '1px solid rgba(167, 139, 250, 0.45)' : '1px solid transparent',
+                    color: isActive ? '#ffffff' : '#cbd5e1',
+                    fontSize: '12.5px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
+                    <MessageSquare size={13} style={{ flexShrink: 0, color: '#a78bfa' }} />
+                    <span
+                      dir="auto"
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {label}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    title={lang === 'ar' ? 'حذف المحادثة' : 'Delete chat'}
+                    onClick={(e) => deleteThread(th.id, e)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      padding: '3px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      borderRadius: '6px',
+                    }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Main Chat Panel */}
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            background: 'linear-gradient(145deg, rgba(13, 19, 36, 0.94), rgba(7, 11, 22, 0.98))',
+            borderRadius: '22px',
+            border: '1px solid rgba(148, 163, 184, 0.16)',
+            boxShadow: '0 22px 54px rgba(2, 6, 23, 0.65)',
+            overflow: 'hidden',
+          }}
+        >
         {/* Mascot Header */}
         <div
           style={{
@@ -204,27 +364,50 @@ export default function Chatbot() {
             emotion={sending ? 'thinking' : 'idle'}
             lookOffset={input.length > 0 ? Math.min(4, (input.length % 9) - 4) : 0}
             rightSlot={
-              isAdminScoped && branches.length > 0 ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <label htmlFor="chatbot-branch" style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    {t('selectBranch')}:
-                  </label>
-                  <select
-                    id="chatbot-branch"
-                    value={selectedBranchId}
-                    onChange={(e) => setSelectedBranchId(e.target.value)}
-                    className="field-input"
-                    style={{ width: 'auto', padding: '6px 12px', fontSize: '12.5px' }}
-                  >
-                    <option value="">{lang === 'ar' ? 'كل الفروع' : 'All Branches'}</option>
-                    {branches.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : null
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {isAdminScoped && branches.length > 0 && (
+                  <>
+                    <label htmlFor="chatbot-branch" style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                      {t('selectBranch')}:
+                    </label>
+                    <select
+                      id="chatbot-branch"
+                      value={selectedBranchId}
+                      onChange={(e) => setSelectedBranchId(e.target.value)}
+                      className="field-input"
+                      style={{ width: 'auto', padding: '6px 12px', fontSize: '12.5px' }}
+                    >
+                      <option value="">{lang === 'ar' ? 'كل الفروع' : 'All Branches'}</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+                <button
+                  type="button"
+                  title={lang === 'ar' ? 'مسح المحادثة الحالية' : 'Delete current chat'}
+                  onClick={() => deleteThread(activeThread?.id)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '6px 10px',
+                    borderRadius: '10px',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    color: '#fca5a5',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Trash2 size={14} />
+                  {lang === 'ar' ? 'مسح' : 'Clear'}
+                </button>
+              </div>
             }
           />
         </div>
@@ -440,6 +623,7 @@ export default function Chatbot() {
             quickPrompts={prompts}
             onSelectPrompt={(prompt) => sendQuestion(prompt)}
           />
+        </div>
         </div>
       </div>
     </div>
