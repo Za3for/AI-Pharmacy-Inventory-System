@@ -68,6 +68,25 @@ const receivePurchase = async (req, res) => {
   });
 };
 
+const getSupplierReturns = async (req, res) => {
+  const returns = await purchaseService.getSupplierReturns(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Supplier returns retrieved successfully.",
+    count: returns.length,
+    data: returns,
+  });
+};
+
+const createSupplierReturn = async (req, res) => {
+  const result = await purchaseService.createSupplierReturn(req.body, req.user);
+  return res.status(201).json({
+    success: true,
+    message: "Supplier return recorded successfully.",
+    data: result,
+  });
+};
+
 module.exports = {
   getPurchases,
   getPurchaseById,
@@ -76,4 +95,6 @@ module.exports = {
   rejectPurchase,
   cancelPurchase,
   receivePurchase,
+  getSupplierReturns,
+  createSupplierReturn,
 };

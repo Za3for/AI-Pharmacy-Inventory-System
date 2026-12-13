@@ -282,6 +282,165 @@ const receivePurchase = async (purchaseId, itemsToReceive, user) => {
   return getPurchaseById(purchaseId, user);
 };
 
+const getSupplierReturns = async (filters, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
+  return purchaseRepository.findSupplierReturns({
+    ...filters,
+    branchId: scopedBranchId,
+  });
+};
+
+const createSupplierReturn = async (
+  { branch_id, supplier_id, purchase_id, reason, notes, items },
+  user,
+) => {
+  const targetBranchId = resolveScopedBranchId(user, branch_id ?? null, {
+    requireBranch: true,
+  });
+
+  const branch = await userRepository.findBranchById(targetBranchId);
+  if (!branch || !branch.is_active) {
+    throw new AppError("Branch not found or inactive.", 400);
+  }
+
+  const supplier = await supplierRepository.findById(supplier_id);
+  if (!supplier || !supplier.is_active) {
+    throw new AppError("Supplier not found or inactive.", 400);
+  }
+
+  if (purchase_id) {
+    const po = await purchaseRepository.findById(purchase_id);
+    if (!po) {
+      throw new AppError("Referenced purchase order not found.", 404);
+    }
+    if (Number(po.branch_id) !== Number(targetBranchId)) {
+      throw new AppError("Purchase order does not belong to the target branch.", 400);
+    }
+  }
+
+  const sortedItems = [...items].sort((a, b) => a.batch_id - b.batch_id);
+  const batchesById = new Map();
+  for (const item of sortedItems) {
+    const batch = await productRepository.findBatchById(item.batch_id);
+    if (!batch) {
+      throw new AppError(`Batch #${item.batch_id} not found.`, 404);
+    }
+    batchesById.set(item.batch_id, batch);
+  }
+
+  return withTransaction(pool, async (conn) => {
+    const evaluated = [];
+    let totalAmount = 0;
+
+    for (const item of sortedItems) {
+      const existing = await inventoryRepository.lockInventoryRow(
+        conn,
+        targetBranchId,
+        item.batch_id,
+      );
+      const currentQty = existing ? Number(existing.quantity) : 0;
+      const reservedQty = existing ? Number(existing.reserved_quantity) : 0;
+      const availableQty = currentQty - reservedQty;
+
+      if (item.quantity > availableQty) {
+        throw new AppError(
+          `Insufficient unreserved stock for batch #${item.batch_id}. Available: ${availableQty}, requested: ${item.quantity}.`,
+          400,
+        );
+      }
+
+      const batch = batchesById.get(item.batch_id);
+      const unitCost =
+        item.unit_cost !== undefined ? Number(item.unit_cost) : Number(batch.purchase_price || 0);
+      const lineTotal = Number((unitCost * item.quantity).toFixed(2));
+      totalAmount = Number((totalAmount + lineTotal).toFixed(2));
+
+      evaluated.push({
+        batch_id: item.batch_id,
+        quantity: item.quantity,
+        unit_cost: unitCost,
+        line_total: lineTotal,
+      });
+    }
+
+    const returnId = await purchaseRepository.insertSupplierReturn(conn, {
+      branch_id: targetBranchId,
+      supplier_id,
+      purchase_id: purchase_id ?? null,
+      reason,
+      total_amount: totalAmount,
+      notes,
+      performed_by: user.userId,
+    });
+
+    const savedItems = [];
+    for (const row of evaluated) {
+      await inventoryRepository.upsertInventoryDelta(
+        conn,
+        targetBranchId,
+        row.batch_id,
+        -row.quantity,
+      );
+
+      const movementId = await inventoryRepository.insertStockMovement(conn, {
+        branch_id: targetBranchId,
+        batch_id: row.batch_id,
+        movement_type: "supplier_return",
+        quantity: row.quantity,
+        reference_type: "supplier_return",
+        reference_id: returnId,
+        performed_by: user.userId,
+        notes: `Return to ${supplier.supplier_name} (${reason})${notes ? `: ${notes}` : ""}`,
+      });
+
+      const returnItemId = await purchaseRepository.insertSupplierReturnItem(conn, {
+        return_id: returnId,
+        batch_id: row.batch_id,
+        quantity: row.quantity,
+        unit_cost: row.unit_cost,
+        line_total: row.line_total,
+        movement_id: movementId,
+      });
+
+      savedItems.push({
+        return_item_id: returnItemId,
+        ...row,
+        movement_id: movementId,
+      });
+    }
+
+    await auditLogger.logAudit(
+      {
+        userId: user.userId,
+        action: "SUPPLIER_RETURN_CREATED",
+        entityType: "supplier_return",
+        entityId: returnId,
+        details: {
+          branch_id: targetBranchId,
+          supplier_id,
+          purchase_id: purchase_id ?? null,
+          reason,
+          total_amount: totalAmount,
+          items_count: savedItems.length,
+        },
+      },
+      conn,
+    );
+
+    return {
+      return_id: returnId,
+      branch_id: targetBranchId,
+      supplier_id,
+      purchase_id: purchase_id ?? null,
+      status: "completed",
+      reason,
+      total_amount: totalAmount,
+      notes,
+      items: savedItems,
+    };
+  });
+};
+
 module.exports = {
   getPurchases,
   getPurchaseById,
@@ -290,4 +449,6 @@ module.exports = {
   rejectPurchase,
   cancelPurchase,
   receivePurchase,
+  getSupplierReturns,
+  createSupplierReturn,
 };

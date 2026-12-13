@@ -4,6 +4,8 @@ const {
   validateGetPurchasesQuery,
   validateCreatePurchase,
   validateReceivePurchase,
+  validateGetSupplierReturnsQuery,
+  validateCreateSupplierReturn,
 } = require("./purchase.validator");
 const authenticateToken = require("../../shared/middleware/auth.middleware");
 const authorizeRoles = require("../../shared/middleware/authorize.middleware");
@@ -12,6 +14,20 @@ const validateIdParam = require("../../shared/middleware/validate-id.middleware"
 const router = express.Router();
 
 router.use(authenticateToken);
+
+router.get(
+  "/returns",
+  authorizeRoles("admin", "manager", "inventory_staff"),
+  validateGetSupplierReturnsQuery,
+  purchaseController.getSupplierReturns,
+);
+
+router.post(
+  "/returns",
+  authorizeRoles("admin", "manager", "inventory_staff"),
+  validateCreateSupplierReturn,
+  purchaseController.createSupplierReturn,
+);
 
 router.get(
   "/",

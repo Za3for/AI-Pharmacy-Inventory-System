@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Check, ClipboardCheck, Plus, Printer, RefreshCw, ShoppingCart, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ClipboardCheck, ClipboardList, Flame, Plus, Printer, RefreshCw, RotateCcw, ShoppingCart, Trash2, X } from 'lucide-react';
+import M5OperationsPanel from '../components/M5OperationsPanel';
 import { getInventory } from '../services/inventoryApi';
 import {
   completeTransfer,
@@ -74,13 +75,15 @@ export default function Operations() {
   const { lang, tr } = usePreferences();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const [tab, setTab] = useState(['transfers', 'purchases', 'receiving'].includes(tabParam) ? tabParam : 'transfers');
+  const VALID_TABS = ['transfers', 'purchases', 'receiving', 'scrap', 'cycle-counts', 'supplier-returns'];
+  const [tab, setTab] = useState(VALID_TABS.includes(tabParam) ? tabParam : 'transfers');
   const [transfers, setTransfers] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [branches, setBranches] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [inventory, setInventory] = useState([]);
+  const [fullInventory, setFullInventory] = useState([]);
   const [selected, setSelected] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -105,9 +108,10 @@ export default function Operations() {
   const [loadingReceiveModal, setLoadingReceiveModal] = useState(false);
 
   useEffect(() => {
-    if (['transfers', 'purchases', 'receiving'].includes(tabParam)) {
+    if (VALID_TABS.includes(tabParam)) {
       setTab(tabParam);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabParam]);
 
   const switchTab = (next) => {
@@ -143,6 +147,7 @@ export default function Operations() {
         }
         setMedicines(medRes.items || []);
         setInventory(invItems);
+        setFullInventory(invRes.items || []);
 
         if ((brRes.items || []).length > 0) {
           setBranches(brRes.items);
@@ -458,7 +463,7 @@ export default function Operations() {
         title={tr('Operations, Transfers & Receiving', 'العمليات والتحويلات والاستلام')}
         action={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {tab !== 'receiving' && (
+            {(tab === 'transfers' || tab === 'purchases') && (
               <Button onClick={() => setShowForm((v) => !v)}>
                 <Plus size={16} /> {showForm ? tr('Close', 'إغلاق') : tab === 'transfers' ? tr('New Transfer', 'تحويل جديد') : tr('New Purchase', 'أمر شراء جديد')}
               </Button>
@@ -501,9 +506,18 @@ export default function Operations() {
         <Button variant={tab === 'receiving' ? 'primary' : 'secondary'} onClick={() => switchTab('receiving')}>
           <ClipboardCheck size={15} /> {tr('Receiving & Shipments', 'الاستلام والشحنات')} ({receivingCount})
         </Button>
+        <Button variant={tab === 'scrap' ? 'primary' : 'secondary'} onClick={() => switchTab('scrap')}>
+          <Flame size={15} /> {tr('Scrap / Write-off', 'الهوالك والمنتهي')}
+        </Button>
+        <Button variant={tab === 'cycle-counts' ? 'primary' : 'secondary'} onClick={() => switchTab('cycle-counts')}>
+          <ClipboardList size={15} /> {tr('Cycle Count', 'الجرد الدوري')}
+        </Button>
+        <Button variant={tab === 'supplier-returns' ? 'primary' : 'secondary'} onClick={() => switchTab('supplier-returns')}>
+          <RotateCcw size={15} /> {tr('Supplier Returns', 'مرتجع الموردين')}
+        </Button>
       </div>
 
-      {showForm && tab !== 'receiving' && (
+      {showForm && (tab === 'transfers' || tab === 'purchases') && (
         <Card style={{ marginBottom: '16px' }}>
           <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>
             {tab === 'transfers' ? tr('New Transfer Request', 'طلب تحويل جديد') : tr('New Purchase Request', 'طلب شراء جديد')}
@@ -746,6 +760,16 @@ export default function Operations() {
             </AsyncState>
           </Card>
         </div>
+      ) : ['scrap', 'cycle-counts', 'supplier-returns'].includes(tab) ? (
+        <M5OperationsPanel
+          key={tab}
+          mode={tab}
+          branches={branches}
+          suppliers={suppliers}
+          purchases={purchases}
+          fullInventory={fullInventory}
+          onStockChanged={loadAll}
+        />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: selected ? '2fr 1fr' : '1fr', gap: '16px' }}>
           <Card>

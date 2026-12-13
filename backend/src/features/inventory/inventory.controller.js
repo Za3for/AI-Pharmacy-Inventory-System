@@ -29,8 +29,50 @@ const adjustInventory = async (req, res) => {
   });
 };
 
+const getScraps = async (req, res) => {
+  const scraps = await inventoryService.getScraps(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Scrap records retrieved successfully.",
+    count: scraps.length,
+    data: scraps,
+  });
+};
+
+const createScrap = async (req, res) => {
+  const result = await inventoryService.createScrap(req.body, req.user);
+  return res.status(201).json({
+    success: true,
+    message: "Inventory scrapped successfully.",
+    data: result,
+  });
+};
+
+const getCycleCounts = async (req, res) => {
+  const counts = await inventoryService.getCycleCounts(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Cycle counts retrieved successfully.",
+    count: counts.length,
+    data: counts,
+  });
+};
+
+const createCycleCount = async (req, res) => {
+  const result = await inventoryService.createCycleCount(req.body, req.user);
+  return res.status(201).json({
+    success: true,
+    message: "Cycle count applied successfully.",
+    data: result,
+  });
+};
+
 module.exports = {
   getInventory,
   getMovements,
   adjustInventory,
+  getScraps,
+  createScrap,
+  getCycleCounts,
+  createCycleCount,
 };

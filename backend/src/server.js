@@ -1,6 +1,7 @@
 const env = require("./config/env");
 const app = require("./app");
 const pool = require("./config/db");
+const ensureM5Schema = require("./db/ensureM5Schema");
 const { startScheduler } = require("./features/monitoring/monitoring.scheduler");
 
 let server;
@@ -9,6 +10,7 @@ const startServer = async () => {
   try {
     const connection = await pool.getConnection();
     console.log("Database connected successfully");
+    await ensureM5Schema(connection);
     connection.release();
 
     server = app.listen(env.port, () => {

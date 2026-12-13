@@ -168,8 +168,144 @@ const validateReceivePurchase = (req, res, next) => {
   return next();
 };
 
+const ALLOWED_SUPPLIER_RETURN_REASONS = [
+  "near_expiry",
+  "expired",
+  "damaged",
+  "wrong_item",
+  "overstock",
+  "recall",
+  "other",
+];
+
+const validateGetSupplierReturnsQuery = (req, res, next) => {
+  const { branch_id, supplier_id, limit } = req.query;
+  const filters = { limit: 100 };
+
+  if (branch_id !== undefined && branch_id !== "") {
+    const parsed = parsePositiveInt(branch_id);
+    if (!parsed) return next(new AppError("Invalid branch_id query parameter.", 400));
+    filters.branchId = parsed;
+  }
+
+  if (supplier_id !== undefined && supplier_id !== "") {
+    const parsed = parsePositiveInt(supplier_id);
+    if (!parsed) return next(new AppError("Invalid supplier_id query parameter.", 400));
+    filters.supplierId = parsed;
+  }
+
+  if (limit !== undefined && limit !== "") {
+    const parsedLimit = parsePositiveInt(limit);
+    if (!parsedLimit || parsedLimit > 500) {
+      return next(new AppError("limit must be between 1 and 500.", 400));
+    }
+    filters.limit = parsedLimit;
+  }
+
+  req.validatedQuery = filters;
+  return next();
+};
+
+const validateCreateSupplierReturn = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(new AppError("Validation failed", 400, ["Request body must be a JSON object."]));
+  }
+
+  const errors = [];
+  const sanitized = { items: [] };
+
+  if (req.body.branch_id !== undefined && req.body.branch_id !== "") {
+    const branchId = parsePositiveInt(req.body.branch_id);
+    if (!branchId) errors.push("A valid branch_id is required.");
+    else sanitized.branch_id = branchId;
+  }
+
+  const supplierId = parsePositiveInt(req.body.supplier_id);
+  if (!supplierId) errors.push("A valid supplier_id is required.");
+  else sanitized.supplier_id = supplierId;
+
+  if (req.body.purchase_id !== undefined && req.body.purchase_id !== null && req.body.purchase_id !== "") {
+    const purchaseId = parsePositiveInt(req.body.purchase_id);
+    if (!purchaseId) errors.push("purchase_id must be a positive integer.");
+    else sanitized.purchase_id = purchaseId;
+  } else {
+    sanitized.purchase_id = null;
+  }
+
+  const reason = typeof req.body.reason === "string" ? req.body.reason.trim().toLowerCase() : "near_expiry";
+  if (!ALLOWED_SUPPLIER_RETURN_REASONS.includes(reason)) {
+    errors.push(`reason must be one of: ${ALLOWED_SUPPLIER_RETURN_REASONS.join(", ")}.`);
+  } else {
+    sanitized.reason = reason;
+  }
+
+  if (req.body.notes !== undefined && req.body.notes !== null) {
+    if (typeof req.body.notes !== "string" || req.body.notes.trim().length > 500) {
+      errors.push("notes must be a string up to 500 characters.");
+    } else {
+      sanitized.notes = req.body.notes.trim() || null;
+    }
+  } else {
+    sanitized.notes = null;
+  }
+
+  if (!Array.isArray(req.body.items) || req.body.items.length === 0) {
+    errors.push("items must be a non-empty array.");
+  } else if (req.body.items.length > 100) {
+    errors.push("items cannot exceed 100 entries per supplier return.");
+  } else {
+    const seen = new Set();
+    req.body.items.forEach((raw, idx) => {
+      if (!isPlainObject(raw)) {
+        errors.push(`items[${idx}] must be an object.`);
+        return;
+      }
+      const batchId = parsePositiveInt(raw.batch_id);
+      if (!batchId) {
+        errors.push(`items[${idx}].batch_id must be a positive integer.`);
+        return;
+      }
+      if (seen.has(batchId)) {
+        errors.push(`Duplicate batch_id ${batchId} in supplier return items.`);
+        return;
+      }
+      seen.add(batchId);
+
+      const qty = parsePositiveInt(raw.quantity);
+      if (!qty) {
+        errors.push(`items[${idx}].quantity must be a positive integer.`);
+        return;
+      }
+
+      let unitCost = null;
+      if (raw.unit_cost !== undefined && raw.unit_cost !== null && raw.unit_cost !== "") {
+        unitCost = parseNonNegativeNumber(raw.unit_cost);
+        if (unitCost === null) {
+          errors.push(`items[${idx}].unit_cost must be a non-negative number.`);
+          return;
+        }
+      }
+
+      sanitized.items.push({
+        batch_id: batchId,
+        quantity: qty,
+        ...(unitCost !== null && { unit_cost: unitCost }),
+      });
+    });
+  }
+
+  if (errors.length > 0) {
+    return next(new AppError("Validation failed", 400, errors));
+  }
+
+  req.body = sanitized;
+  return next();
+};
+
 module.exports = {
   validateGetPurchasesQuery,
   validateCreatePurchase,
   validateReceivePurchase,
+  validateGetSupplierReturnsQuery,
+  validateCreateSupplierReturn,
 };

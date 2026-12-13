@@ -139,6 +139,16 @@ const lockInventoryRow = async (conn, branchId, batchId) => {
 };
 
 const upsertInventoryDelta = async (conn, branchId, batchId, delta) => {
+  if (Number(delta) < 0) {
+    await conn.execute(
+      `UPDATE inventory
+       SET quantity = quantity + ?
+       WHERE branch_id = ? AND batch_id = ?`,
+      [delta, branchId, batchId],
+    );
+    return;
+  }
+
   await conn.execute(
     `INSERT INTO inventory (branch_id, batch_id, quantity, reserved_quantity)
      VALUES (?, ?, ?, 0)
@@ -169,10 +179,215 @@ const insertStockMovement = async (
   return result.insertId;
 };
 
+const findScraps = async ({ branchId, reason, limit = 100 } = {}) => {
+  const conditions = [];
+  const params = [];
+
+  if (branchId) {
+    conditions.push(`s.branch_id = ?`);
+    params.push(branchId);
+  }
+  if (reason) {
+    conditions.push(`s.reason = ?`);
+    params.push(reason);
+  }
+
+  let sql = `
+    SELECT
+      s.scrap_id,
+      s.branch_id,
+      br.branch_name,
+      s.batch_id,
+      b.batch_number,
+      b.expiry_date,
+      m.medicine_id,
+      m.medicine_name,
+      s.quantity,
+      s.unit_cost,
+      s.total_loss,
+      s.reason,
+      s.notes,
+      s.movement_id,
+      s.performed_by,
+      u.full_name AS performed_by_name,
+      s.created_at
+    FROM inventory_scraps s
+    INNER JOIN branches br ON br.branch_id = s.branch_id
+    INNER JOIN batches b ON b.batch_id = s.batch_id
+    INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+    LEFT JOIN users u ON u.user_id = s.performed_by
+  `;
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+  sql += ` ORDER BY s.scrap_id DESC LIMIT ?`;
+  params.push(Number(limit));
+
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const insertScrap = async (
+  conn,
+  { branch_id, batch_id, quantity, unit_cost, total_loss, reason, notes, performed_by },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO inventory_scraps
+       (branch_id, batch_id, quantity, unit_cost, total_loss, reason, notes, movement_id, performed_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+    [branch_id, batch_id, quantity, unit_cost, total_loss, reason, notes ?? null, performed_by],
+  );
+  return result.insertId;
+};
+
+const updateScrapMovementId = async (conn, scrapId, movementId) => {
+  await conn.execute(
+    `UPDATE inventory_scraps SET movement_id = ? WHERE scrap_id = ?`,
+    [movementId, scrapId],
+  );
+};
+
+const findCycleCounts = async ({ branchId, limit = 100 } = {}) => {
+  const conditions = [];
+  const params = [];
+
+  if (branchId) {
+    conditions.push(`cc.branch_id = ?`);
+    params.push(branchId);
+  }
+
+  let sql = `
+    SELECT
+      cc.count_id,
+      cc.branch_id,
+      br.branch_name,
+      cc.status,
+      cc.total_items,
+      cc.total_variance_units,
+      cc.total_variance_value,
+      cc.notes,
+      cc.performed_by,
+      u.full_name AS performed_by_name,
+      cc.applied_at,
+      cc.created_at
+    FROM cycle_counts cc
+    INNER JOIN branches br ON br.branch_id = cc.branch_id
+    LEFT JOIN users u ON u.user_id = cc.performed_by
+  `;
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+  sql += ` ORDER BY cc.count_id DESC LIMIT ?`;
+  params.push(Number(limit));
+
+  const [counts] = await pool.execute(sql, params);
+  if (counts.length === 0) return [];
+
+  const countIds = counts.map((c) => c.count_id);
+  const placeholders = countIds.map(() => "?").join(",");
+  const [items] = await pool.execute(
+    `SELECT
+       cci.count_item_id,
+       cci.count_id,
+       cci.batch_id,
+       b.batch_number,
+       b.expiry_date,
+       m.medicine_id,
+       m.medicine_name,
+       cci.system_quantity,
+       cci.counted_quantity,
+       cci.variance_quantity,
+       cci.unit_cost,
+       cci.variance_value,
+       cci.movement_id,
+       cci.notes
+     FROM cycle_count_items cci
+     INNER JOIN batches b ON b.batch_id = cci.batch_id
+     INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+     WHERE cci.count_id IN (${placeholders})
+     ORDER BY cci.count_item_id ASC`,
+    countIds,
+  );
+
+  const itemsByCount = new Map();
+  for (const item of items) {
+    const key = Number(item.count_id);
+    if (!itemsByCount.has(key)) itemsByCount.set(key, []);
+    itemsByCount.get(key).push({
+      ...item,
+      system_quantity: Number(item.system_quantity),
+      counted_quantity: Number(item.counted_quantity),
+      variance_quantity: Number(item.variance_quantity),
+      unit_cost: Number(item.unit_cost),
+      variance_value: Number(item.variance_value),
+    });
+  }
+
+  return counts.map((c) => ({
+    ...c,
+    total_items: Number(c.total_items),
+    total_variance_units: Number(c.total_variance_units),
+    total_variance_value: Number(c.total_variance_value),
+    items: itemsByCount.get(Number(c.count_id)) || [],
+  }));
+};
+
+const insertCycleCount = async (
+  conn,
+  { branch_id, status, total_items, total_variance_units, total_variance_value, notes, performed_by },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO cycle_counts
+       (branch_id, status, total_items, total_variance_units, total_variance_value, notes, performed_by, applied_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
+    [branch_id, status, total_items, total_variance_units, total_variance_value, notes ?? null, performed_by],
+  );
+  return result.insertId;
+};
+
+const insertCycleCountItem = async (
+  conn,
+  {
+    count_id,
+    batch_id,
+    system_quantity,
+    counted_quantity,
+    variance_quantity,
+    unit_cost,
+    variance_value,
+    movement_id,
+    notes,
+  },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO cycle_count_items
+       (count_id, batch_id, system_quantity, counted_quantity, variance_quantity, unit_cost, variance_value, movement_id, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      count_id,
+      batch_id,
+      system_quantity,
+      counted_quantity,
+      variance_quantity,
+      unit_cost,
+      variance_value,
+      movement_id ?? null,
+      notes ?? null,
+    ],
+  );
+  return result.insertId;
+};
+
 module.exports = {
   findInventory,
   findMovements,
   lockInventoryRow,
   upsertInventoryDelta,
   insertStockMovement,
+  findScraps,
+  insertScrap,
+  updateScrapMovementId,
+  findCycleCounts,
+  insertCycleCount,
+  insertCycleCountItem,
 };

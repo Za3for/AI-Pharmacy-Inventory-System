@@ -218,6 +218,116 @@ const findOrCreateBatchTx = async (
   return inserted.insertId;
 };
 
+const findSupplierReturns = async ({ branchId, supplierId, limit = 100 } = {}) => {
+  const conditions = [];
+  const params = [];
+
+  if (branchId) {
+    conditions.push(`sr.branch_id = ?`);
+    params.push(branchId);
+  }
+  if (supplierId) {
+    conditions.push(`sr.supplier_id = ?`);
+    params.push(supplierId);
+  }
+
+  let sql = `
+    SELECT
+      sr.return_id,
+      sr.branch_id,
+      br.branch_name,
+      sr.supplier_id,
+      sup.supplier_name,
+      sr.purchase_id,
+      sr.status,
+      sr.reason,
+      sr.total_amount,
+      sr.notes,
+      sr.performed_by,
+      u.full_name AS performed_by_name,
+      sr.created_at
+    FROM supplier_returns sr
+    INNER JOIN branches br ON br.branch_id = sr.branch_id
+    INNER JOIN suppliers sup ON sup.supplier_id = sr.supplier_id
+    LEFT JOIN users u ON u.user_id = sr.performed_by
+  `;
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+  sql += ` ORDER BY sr.return_id DESC LIMIT ?`;
+  params.push(Number(limit));
+
+  const [returns] = await pool.execute(sql, params);
+  if (returns.length === 0) return [];
+
+  const returnIds = returns.map((r) => r.return_id);
+  const placeholders = returnIds.map(() => "?").join(",");
+  const [items] = await pool.execute(
+    `SELECT
+       sri.return_item_id,
+       sri.return_id,
+       sri.batch_id,
+       b.batch_number,
+       b.expiry_date,
+       m.medicine_id,
+       m.medicine_name,
+       sri.quantity,
+       sri.unit_cost,
+       sri.line_total,
+       sri.movement_id
+     FROM supplier_return_items sri
+     INNER JOIN batches b ON b.batch_id = sri.batch_id
+     INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+     WHERE sri.return_id IN (${placeholders})
+     ORDER BY sri.return_item_id ASC`,
+    returnIds,
+  );
+
+  const itemsByReturn = new Map();
+  for (const item of items) {
+    const key = Number(item.return_id);
+    if (!itemsByReturn.has(key)) itemsByReturn.set(key, []);
+    itemsByReturn.get(key).push({
+      ...item,
+      quantity: Number(item.quantity),
+      unit_cost: Number(item.unit_cost),
+      line_total: Number(item.line_total),
+    });
+  }
+
+  return returns.map((r) => ({
+    ...r,
+    total_amount: Number(r.total_amount),
+    items: itemsByReturn.get(Number(r.return_id)) || [],
+  }));
+};
+
+const insertSupplierReturn = async (
+  conn,
+  { branch_id, supplier_id, purchase_id, reason, total_amount, notes, performed_by },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO supplier_returns
+       (branch_id, supplier_id, purchase_id, status, reason, total_amount, notes, performed_by)
+     VALUES (?, ?, ?, 'completed', ?, ?, ?, ?)`,
+    [branch_id, supplier_id, purchase_id ?? null, reason, total_amount, notes ?? null, performed_by],
+  );
+  return result.insertId;
+};
+
+const insertSupplierReturnItem = async (
+  conn,
+  { return_id, batch_id, quantity, unit_cost, line_total, movement_id },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO supplier_return_items
+       (return_id, batch_id, quantity, unit_cost, line_total, movement_id)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [return_id, batch_id, quantity, unit_cost, line_total, movement_id ?? null],
+  );
+  return result.insertId;
+};
+
 module.exports = {
   findAll,
   findById,
@@ -230,4 +340,7 @@ module.exports = {
   updatePurchaseStatus,
   incrementPurchaseItemReceived,
   findOrCreateBatchTx,
+  findSupplierReturns,
+  insertSupplierReturn,
+  insertSupplierReturnItem,
 };
