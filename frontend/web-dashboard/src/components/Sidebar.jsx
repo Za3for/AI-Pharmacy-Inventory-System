@@ -227,13 +227,6 @@ export default function Sidebar({ isOpen, onClose }) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       className={`app-sidebar ${isOpen ? 'is-open' : ''} ${expanded ? 'is-expanded' : 'is-collapsed'}`}
-      style={{
-        width: expanded ? '264px' : '76px',
-        padding: '24px 12px',
-        transition: 'width 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s ease',
-        overflowX: 'hidden',
-        willChange: 'width, transform',
-      }}
     >
       <div className="sidebar-brand" style={{ justifyContent: 'space-between', paddingInline: '10px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
