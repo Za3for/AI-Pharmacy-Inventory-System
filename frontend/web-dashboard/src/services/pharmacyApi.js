@@ -152,7 +152,12 @@ export const getMedicines = async (params = {}) => {
 
   if (params.search) {
     const q = params.search.toLowerCase();
-    items = items.filter((m) => m.name.toLowerCase().includes(q) || m.genericName.toLowerCase().includes(q));
+    items = items.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.genericName.toLowerCase().includes(q) ||
+        String(m.barcode || '').toLowerCase().includes(q),
+    );
   }
   if (params.category) {
     items = items.filter((m) => m.category === params.category);

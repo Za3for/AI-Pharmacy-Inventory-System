@@ -197,6 +197,7 @@ export default function Medicines() {
                 <tr>
                   <th>{tr('Medicine', 'الدواء')}</th>
                   <th>{tr('Generic', 'الاسم العلمي')}</th>
+                  <th>{tr('Barcode (EAN-13)', 'الباركود')}</th>
                   <th>{tr('Category', 'التصنيف')}</th>
                   <th>{tr('Unit Price', 'سعر الوحدة')}</th>
                   <th>{tr('Min Threshold', 'الحد الأدنى')}</th>
@@ -209,6 +210,7 @@ export default function Medicines() {
                   <tr key={m.id}>
                     <td style={{ fontWeight: 600 }}>{m.name}</td>
                     <td style={{ color: 'var(--text-secondary)' }}>{m.genericName}</td>
+                    <td style={{ fontFamily: 'monospace', fontSize: '12px', color: 'var(--text-secondary)' }}>{m.barcode || '—'}</td>
                     <td>{m.category}</td>
                     <td>{m.unitPrice > 0 ? `EGP ${m.unitPrice.toLocaleString()}` : '—'}</td>
                     <td>{m.minThreshold} {m.unit}</td>
