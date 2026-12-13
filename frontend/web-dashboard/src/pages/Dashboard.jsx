@@ -267,8 +267,8 @@ export default function Dashboard() {
                     <svg viewBox="0 0 360 95" style={{ width: '100%', height: '92px', display: 'block', overflow: 'visible' }}>
                       <defs>
                         <linearGradient id="bentoWaveFill" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.28" />
-                          <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.02" />
+                          <stop offset="0%" stopColor="var(--forest)" stopOpacity="0.28" />
+                          <stop offset="100%" stopColor="var(--forest)" stopOpacity="0.02" />
                         </linearGradient>
                       </defs>
                       <path
@@ -278,12 +278,12 @@ export default function Dashboard() {
                       <path
                         d="M0 78 C35 68, 52 24, 92 42 C132 60, 152 18, 195 36 C238 54, 256 26, 298 44 C324 55, 344 38, 360 32"
                         fill="none"
-                        stroke="#f43f5e"
+                        stroke="var(--forest)"
                         strokeWidth="2.4"
                         strokeLinecap="round"
                       />
                       <line x1="195" y1="36" x2="195" y2="92" stroke="var(--border-soft)" strokeDasharray="3 3" />
-                      <circle cx="195" cy="36" r="5" fill="#f43f5e" stroke="#ffffff" strokeWidth="2" />
+                      <circle cx="195" cy="36" r="5" fill="var(--forest)" stroke="#ffffff" strokeWidth="2" />
                       <rect x="206" y="10" width="124" height="32" rx="10" fill="var(--bg-surface)" stroke="var(--border-soft)" />
                       <text x="216" y="24" fill="var(--text-muted)" fontSize="9.5">
                         {tr('Total Inventory', 'إجمالي المخزون')}
@@ -322,9 +322,9 @@ export default function Dashboard() {
                                 height: `${h}%`,
                                 borderRadius: '999px',
                                 background: isPeak
-                                  ? 'linear-gradient(180deg, #f43f5e 0%, #9f1239 100%)'
+                                  ? 'var(--accent-gradient)'
                                   : 'var(--bg-muted)',
-                                boxShadow: isPeak ? '0 8px 20px rgba(244, 63, 94, 0.35)' : 'none',
+                                boxShadow: isPeak ? 'var(--accent-glow)' : 'none',
                               }}
                             />
                           </div>
@@ -425,7 +425,7 @@ export default function Dashboard() {
                           <span style={{ color: '#4ade80', fontWeight: 700 }}>92%</span>
                         </div>
                         <div style={{ height: '6px', borderRadius: '999px', backgroundColor: 'var(--bg-soft)', overflow: 'hidden' }}>
-                          <div style={{ width: '92%', height: '100%', borderRadius: '999px', background: 'linear-gradient(90deg, #f43f5e, #ec4899)' }} />
+                          <div style={{ width: '92%', height: '100%', borderRadius: '999px', background: 'var(--accent-bar-gradient)' }} />
                         </div>
                       </div>
                       <div>
@@ -434,7 +434,7 @@ export default function Dashboard() {
                           <span style={{ color: '#4ade80', fontWeight: 700 }}>78%</span>
                         </div>
                         <div style={{ height: '6px', borderRadius: '999px', backgroundColor: 'var(--bg-soft)', overflow: 'hidden' }}>
-                          <div style={{ width: '78%', height: '100%', borderRadius: '999px', background: 'linear-gradient(90deg, #f43f5e, #ec4899)' }} />
+                          <div style={{ width: '78%', height: '100%', borderRadius: '999px', background: 'var(--accent-bar-gradient)' }} />
                         </div>
                       </div>
                     </div>
@@ -453,8 +453,8 @@ export default function Dashboard() {
                         textDecoration: 'none',
                         borderRadius: '16px',
                         padding: '14px 16px',
-                        background: 'linear-gradient(135deg, #be123c 0%, #f43f5e 60%, #fb7185 100%)',
-                        boxShadow: '0 10px 24px rgba(244, 63, 94, 0.3)',
+                        background: 'var(--accent-card-gradient)',
+                        boxShadow: 'var(--accent-glow)',
                         color: '#ffffff',
                       }}
                     >

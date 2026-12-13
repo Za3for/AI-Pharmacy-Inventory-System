@@ -267,10 +267,10 @@ export default function Sidebar({ isOpen, onClose }) {
             title={pinned ? tr('Auto-collapse rail', 'إغلاق تلقائي') : tr('Pin sidebar open', 'تثبيت القائمة')}
             aria-label={pinned ? 'Unpin sidebar' : 'Pin sidebar'}
             style={{
-              background: pinned ? 'rgba(244, 63, 94, 0.16)' : 'rgba(255, 255, 255, 0.06)',
+              background: pinned ? 'var(--accent-soft)' : 'rgba(255, 255, 255, 0.06)',
               border: '1px solid rgba(255, 255, 255, 0.1)',
               borderRadius: '999px',
-              color: pinned ? '#f43f5e' : 'var(--text-secondary)',
+              color: pinned ? 'var(--forest)' : 'var(--text-secondary)',
               cursor: 'pointer',
               width: '26px',
               height: '26px',
@@ -313,9 +313,9 @@ export default function Sidebar({ isOpen, onClose }) {
               height: `${indicator.height}px`,
               transform: `translateY(${indicator.top}px)`,
               borderRadius: '14px',
-              backgroundColor: 'rgba(244, 63, 94, 0.16)',
-              border: '1px solid rgba(244, 63, 94, 0.34)',
-              boxShadow: '0 4px 14px rgba(244, 63, 94, 0.16)',
+              backgroundColor: 'var(--accent-soft)',
+              border: '1px solid var(--accent-border)',
+              boxShadow: 'none',
               transition:
                 'transform 0.38s cubic-bezier(0.34, 1.4, 0.64, 1), height 0.25s ease',
               pointerEvents: 'none',
