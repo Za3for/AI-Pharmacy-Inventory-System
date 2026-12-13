@@ -45,6 +45,9 @@ export default function Branches() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({ name: '', code: '', address: '', phone: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState(null);
 
