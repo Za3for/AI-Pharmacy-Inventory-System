@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
   Bell,
+  Building2,
   Calculator,
   CheckCircle2,
   ChevronDown,
@@ -13,6 +14,7 @@ import {
   Send,
   ShieldCheck,
   TrendingUp,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -244,6 +246,13 @@ function RecommendationBreakdown({ rec, tr, compact = false }) {
 
 export default function Recommendations() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusBranchIdRaw = searchParams.get('branchId');
+  const focusBranchId = focusBranchIdRaw ? Number(focusBranchIdRaw) : null;
+  const focusBranchName = searchParams.get('branchName') || '';
+  const firstMatchRef = useRef(null);
+  const scrolledForBranchRef = useRef(null);
+  const [filterByFocusBranch, setFilterByFocusBranch] = useState(Boolean(focusBranchId));
   const { lang, tr } = usePreferences();
   const [items, setItems] = useState([]);
   const [notifications, setNotifications] = useState([]);
@@ -357,13 +366,37 @@ export default function Recommendations() {
     }
   };
 
+  useEffect(() => {
+    if (focusBranchId) {
+      setFilterByFocusBranch(true);
+      setFilter('all');
+      setRecPage(1);
+      scrolledForBranchRef.current = null;
+    }
+  }, [focusBranchId]);
+
+  const isRecommendationForFocusBranch = (r) => {
+    if (!focusBranchId) return false;
+    return (
+      Number(r.toBranchId) === focusBranchId ||
+      Number(r.branchId) === focusBranchId ||
+      Number(r.fromBranchId) === focusBranchId ||
+      (focusBranchName &&
+        (String(r.toBranchName || '').toLowerCase() === focusBranchName.toLowerCase() ||
+          String(r.fromBranchName || '').toLowerCase() === focusBranchName.toLowerCase()))
+    );
+  };
+
   const matchesStatusFilter = (status, activeFilter) => {
     if (activeFilter === 'all') return true;
     if (activeFilter === 'approved') return status === 'approved' || status === 'executed';
     return status === activeFilter;
   };
 
-  const filtered = items.filter((r) => matchesStatusFilter(r.status, filter));
+  const statusMatchedItems = items.filter((r) => matchesStatusFilter(r.status, filter));
+  const focusBranchMatches = focusBranchId ? statusMatchedItems.filter(isRecommendationForFocusBranch) : [];
+  const filtered =
+    focusBranchId && filterByFocusBranch ? focusBranchMatches : statusMatchedItems;
   const periodicReports = notifications.filter(
     (n) => n.entity_type === 'ai_monitoring' || /periodic ai monitoring report/i.test(String(n.title || '')),
   );
@@ -382,7 +415,19 @@ export default function Recommendations() {
 
   useEffect(() => {
     setRecPage(1);
-  }, [filter]);
+  }, [filter, filterByFocusBranch]);
+
+  useEffect(() => {
+    if (!loading && focusBranchId && scrolledForBranchRef.current !== focusBranchId && firstMatchRef.current) {
+      scrolledForBranchRef.current = focusBranchId;
+      firstMatchRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [loading, focusBranchId, pagedItems.length]);
+
+  const clearBranchFocus = () => {
+    setFilterByFocusBranch(false);
+    setSearchParams({});
+  };
 
   return (
     <div>
@@ -412,6 +457,71 @@ export default function Recommendations() {
           </div>
         }
       />
+
+      {focusBranchId && (
+        <Card
+          style={{
+            marginBottom: '16px',
+            borderColor: 'var(--forest)',
+            background: 'linear-gradient(135deg, color-mix(in srgb, var(--forest) 14%, var(--bg-surface)), var(--bg-surface))',
+            padding: '14px 18px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '10px',
+                  background: 'color-mix(in srgb, var(--forest) 18%, transparent)',
+                  border: '1px solid var(--forest)',
+                  color: 'var(--forest)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Building2 size={16} />
+              </span>
+              <div>
+                <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                  {tr(
+                    `Rebalance Focus: ${focusBranchName || `Branch #${focusBranchId}`}`,
+                    `تركيز الموازنة: ${focusBranchName || `فرع #${focusBranchId}`}`,
+                  )}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  {tr(
+                    `Showing ${focusBranchMatches.length} live AI recommendation(s) linked to this branch.`,
+                    `عرض ${focusBranchMatches.length} توصية ذكاء اصطناعي مرتبطة بهذا الفرع.`,
+                  )}
+                </div>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <Button
+                variant="secondary"
+                style={{ fontSize: '12px', padding: '6px 12px' }}
+                onClick={() => setFilterByFocusBranch((v) => !v)}
+              >
+                {filterByFocusBranch
+                  ? tr('Show All Branches (Keep Highlight)', 'عرض كل الفروع (مع الإبراز)')
+                  : tr('Filter Only This Branch', 'تصفية هذا الفرع فقط')}
+              </Button>
+              <Button
+                variant="secondary"
+                style={{ fontSize: '12px', padding: '6px 10px' }}
+                onClick={clearBranchFocus}
+                aria-label={tr('Clear branch focus', 'إلغاء التركيز على الفرع')}
+              >
+                <X size={14} />
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {notice && (
         <Card style={{ marginBottom: '14px', borderColor: 'var(--forest)' }}>
@@ -681,9 +791,11 @@ export default function Recommendations() {
         </p>
       )}
 
-      <AsyncState loading={loading} error={error} empty={!loading && filtered.length === 0} emptyMessage={tr('No recommendations found.', 'لا توجد توصيات حالياً.')}>
+      <AsyncState loading={loading} error={error} empty={!loading && filtered.length === 0} emptyMessage={focusBranchId && filterByFocusBranch ? tr(`No active AI recommendations currently open for ${focusBranchName || `Branch #${focusBranchId}`}.`, `لا توجد توصيات ذكاء اصطناعي نشطة حالياً لفرع ${focusBranchName || `#${focusBranchId}`}.`) : tr('No recommendations found.', 'لا توجد توصيات حالياً.')}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {pagedItems.map((rec) => {
+          {pagedItems.map((rec, idx) => {
+            const isHighlightedBranch = isRecommendationForFocusBranch(rec);
+            const isFirstHighlighted = isHighlightedBranch && pagedItems.findIndex(isRecommendationForFocusBranch) === idx;
             const hasDemand = rec.avgDailyDemand > 0;
             const canDecideThisRec =
               isAdmin ||
@@ -694,12 +806,38 @@ export default function Recommendations() {
                   : Number(user.branchId) === Number(rec.toBranchId)));
 
             return (
-              <Card key={rec.id} style={{ padding: '20px' }}>
+              <div
+                key={rec.id}
+                ref={isFirstHighlighted ? firstMatchRef : undefined}
+              >
+              <Card
+                className={isHighlightedBranch ? 'rec-branch-highlight' : ''}
+                style={{ padding: '20px' }}
+              >
                 {/* Card Header */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>{rec.medicineName}</h3>
+                      {isHighlightedBranch && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            padding: '3px 9px',
+                            borderRadius: '999px',
+                            backgroundColor: 'color-mix(in srgb, var(--forest) 18%, transparent)',
+                            border: '1px solid var(--forest)',
+                            color: 'var(--forest)',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <Building2 size={11} />
+                          {focusBranchName || rec.toBranchName}
+                        </span>
+                      )}
                       <StatusBadge status={rec.type} />
                       <StatusBadge status={rec.status} />
                       <span
@@ -790,6 +928,7 @@ export default function Recommendations() {
                   </div>
                 )}
               </Card>
+              </div>
             );
           })}
         </div>

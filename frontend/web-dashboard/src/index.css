@@ -1354,6 +1354,32 @@ select option {
   }
 }
 
+@keyframes recBranchPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px var(--forest),
+      0 10px 28px color-mix(in srgb, var(--forest) 34%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px var(--forest),
+      0 12px 42px color-mix(in srgb, var(--forest) 54%, transparent);
+  }
+}
+
+.rec-branch-highlight {
+  border-color: var(--forest) !important;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--forest) 14%, var(--bg-surface)) 0%,
+    var(--bg-surface) 62%
+  ) !important;
+  box-shadow:
+    0 0 0 2px var(--forest),
+    0 10px 30px color-mix(in srgb, var(--forest) 36%, transparent) !important;
+  animation: recBranchPulse 2.2s ease-in-out 2;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

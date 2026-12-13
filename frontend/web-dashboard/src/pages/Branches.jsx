@@ -837,7 +837,7 @@ export default function Branches() {
                           </div>
                         </div>
                         <Link
-                          to="/recommendations"
+                          to={`/recommendations?branchId=${branch.id}&branchName=${encodeURIComponent(branch.name)}`}
                           className="btn-pill btn-pill-soft"
                           style={{ padding: '5px 10px', fontSize: '11.5px', flexShrink: 0 }}
                         >
