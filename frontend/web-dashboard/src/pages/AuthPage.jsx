@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Languages, ShieldCheck } from 'lucide-react';
 import HygeiaIntro from '../components/HygeiaIntro';
-import { getSetupStatus, login, setupAdmin } from '../services/authApi';
+import { forgotPassword, getSetupStatus, login, resetPassword, setupAdmin } from '../services/authApi';
 import { setSession } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 
@@ -12,16 +12,18 @@ export default function AuthPage() {
 
   const [introDone, setIntroDone] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
-  const [mode, setMode] = useState('login'); // 'setup' | 'login'
+  const [mode, setMode] = useState('login'); // 'setup' | 'login' | 'forgot' | 'reset'
   const [statusLoaded, setStatusLoaded] = useState(false);
 
   const [setupSecret, setSetupSecret] = useState('');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   const [error, setError] = useState('');
+  const [infoMessage, setInfoMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -43,6 +45,7 @@ export default function AuthPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setInfoMessage('');
     setSubmitting(true);
     try {
       if (mode === 'setup') {
@@ -54,6 +57,27 @@ export default function AuthPage() {
         });
         setSession(data.accessToken, data.user);
         navigate('/', { replace: true });
+      } else if (mode === 'forgot') {
+        const res = await forgotPassword(email.trim());
+        const devToken = res?.reset_token || res?.data?.reset_token || '';
+        if (devToken) setResetToken(devToken);
+        setInfoMessage(
+          lang === 'ar'
+            ? 'إذا كان الحساب نشطاً، تم إنشاء رمز إعادة التعيين. أدخل الرمز وكلمة المرور الجديدة.'
+            : 'If an active account exists for this email, a reset token has been generated. Enter the token and your new password.',
+        );
+        setPassword('');
+        setMode('reset');
+      } else if (mode === 'reset') {
+        await resetPassword(resetToken.trim(), password);
+        setInfoMessage(
+          lang === 'ar'
+            ? 'تم تحديث كلمة المرور بنجاح. يمكنك تسجيل الدخول الآن.'
+            : 'Password reset successfully. You can now sign in with your new password.',
+        );
+        setResetToken('');
+        setPassword('');
+        setMode('login');
       } else {
         const data = await login(email.trim(), password);
         setSession(data.accessToken, data.user);
@@ -285,60 +309,101 @@ export default function AuthPage() {
               </>
             )}
 
-            <div style={{ marginBottom: '14px' }}>
-              <label htmlFor="email" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
-                {t('email')}
-              </label>
-              <input
-                id="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="field-input"
-                style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', borderColor: 'rgba(148, 163, 184, 0.2)' }}
-              />
-            </div>
-
-            <div style={{ marginBottom: '20px' }}>
-              <label htmlFor="password" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
-                {t('password')}
-              </label>
-              <div style={{ position: 'relative' }}>
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete={mode === 'setup' ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="field-input"
-                  style={{
-                    paddingInlineEnd: '42px',
-                    backgroundColor: 'rgba(15, 23, 42, 0.65)',
-                    borderColor: 'rgba(148, 163, 184, 0.2)',
-                  }}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  aria-label="Toggle password visibility"
-                  style={{
-                    position: 'absolute',
-                    top: '50%',
-                    insetInlineEnd: '10px',
-                    transform: 'translateY(-50%)',
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#94a3b8',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                </button>
+            {infoMessage && (
+              <div
+                role="status"
+                style={{
+                  marginBottom: '14px',
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                  color: '#6ee7b7',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                }}
+              >
+                {infoMessage}
               </div>
-            </div>
+            )}
+
+            {mode !== 'reset' && (
+              <div style={{ marginBottom: '14px' }}>
+                <label htmlFor="email" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
+                  {t('email')}
+                </label>
+                <input
+                  id="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="field-input"
+                  style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', borderColor: 'rgba(148, 163, 184, 0.2)' }}
+                />
+              </div>
+            )}
+
+            {mode === 'reset' && (
+              <div style={{ marginBottom: '14px' }}>
+                <label htmlFor="reset-token" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
+                  {lang === 'ar' ? 'رمز إعادة التعيين *' : 'Reset Token *'}
+                </label>
+                <input
+                  id="reset-token"
+                  type="text"
+                  required
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  placeholder={lang === 'ar' ? 'أدخل رمز إعادة التعيين' : 'Paste reset token'}
+                  className="field-input"
+                  style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', borderColor: 'rgba(148, 163, 184, 0.2)' }}
+                />
+              </div>
+            )}
+
+            {mode !== 'forgot' && (
+              <div style={{ marginBottom: '20px' }}>
+                <label htmlFor="password" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
+                  {mode === 'reset' ? (lang === 'ar' ? 'كلمة المرور الجديدة *' : 'New Password *') : t('password')}
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete={mode === 'setup' || mode === 'reset' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === 'reset' ? 'Min 8 chars, Aa1!' : undefined}
+                    className="field-input"
+                    style={{
+                      paddingInlineEnd: '42px',
+                      backgroundColor: 'rgba(15, 23, 42, 0.65)',
+                      borderColor: 'rgba(148, 163, 184, 0.2)',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label="Toggle password visibility"
+                    style={{
+                      position: 'absolute',
+                      top: '50%',
+                      insetInlineEnd: '10px',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"
@@ -359,18 +424,69 @@ export default function AuthPage() {
               {submitting
                 ? mode === 'setup'
                   ? t('settingUp')
-                  : t('signingIn')
+                  : mode === 'forgot'
+                    ? (lang === 'ar' ? 'جاري الإرسال...' : 'Requesting...')
+                    : mode === 'reset'
+                      ? (lang === 'ar' ? 'جاري التحديث...' : 'Updating...')
+                      : t('signingIn')
                 : mode === 'setup'
                   ? t('createAdminBtn')
-                  : t('signInBtn')}
+                  : mode === 'forgot'
+                    ? (lang === 'ar' ? 'إرسال رمز الاستعادة' : 'Send Reset Token')
+                    : mode === 'reset'
+                      ? (lang === 'ar' ? 'تحديث كلمة المرور' : 'Update Password')
+                      : t('signInBtn')}
             </button>
 
-            {setupRequired && (
-              <div style={{ marginTop: '14px', textAlign: 'center' }}>
+            <div style={{ marginTop: '14px', display: 'flex', justifyContent: 'center', gap: '14px', flexWrap: 'wrap' }}>
+              {mode === 'login' && (
                 <button
                   type="button"
                   onClick={() => {
                     setError('');
+                    setInfoMessage('');
+                    setMode('forgot');
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#7dd3fc',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {lang === 'ar' ? 'نسيت كلمة المرور؟' : 'Forgot password?'}
+                </button>
+              )}
+              {(mode === 'forgot' || mode === 'reset') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setInfoMessage('');
+                    setMode('login');
+                  }}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: '#94a3b8',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  {lang === 'ar' ? 'العودة لتسجيل الدخول' : 'Back to Sign In'}
+                </button>
+              )}
+              {setupRequired && (mode === 'setup' || mode === 'login') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setInfoMessage('');
                     setMode((m) => (m === 'setup' ? 'login' : 'setup'));
                   }}
                   style={{
@@ -385,8 +501,8 @@ export default function AuthPage() {
                 >
                   {mode === 'setup' ? t('switchToLogin') : t('switchToSetup')}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </form>
         </div>
       </div>

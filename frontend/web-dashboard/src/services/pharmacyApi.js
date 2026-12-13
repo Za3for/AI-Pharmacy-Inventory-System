@@ -304,13 +304,21 @@ export const getTransfers = async () => {
 export const createTransfer = (payload) => {
   if (USE_MOCK) return apiRequest('/transfers', { method: 'POST', body: JSON.stringify(payload) });
 
+  const items =
+    Array.isArray(payload.items) && payload.items.length > 0
+      ? payload.items.map((it) => ({
+          batch_id: Number(it.batch_id ?? it.batchId),
+          quantity: Number(it.quantity),
+        }))
+      : [{ batch_id: Number(payload.batchId), quantity: Number(payload.quantity) }];
+
   return apiRequest('/transfers', {
     method: 'POST',
     body: JSON.stringify({
       source_branch_id: Number(payload.fromBranchId),
       destination_branch_id: Number(payload.toBranchId),
       notes: payload.notes || '',
-      items: [{ batch_id: Number(payload.batchId), quantity: Number(payload.quantity) }],
+      items,
     }),
   });
 };
@@ -414,21 +422,35 @@ export const createPurchase = async (payload) => {
     supplierId = Number(matchedSup.supplier_id);
   }
 
+  const items =
+    Array.isArray(payload.items) && payload.items.length > 0
+      ? payload.items.map((it) => ({
+          medicine_id: Number(it.medicine_id ?? it.medicineId),
+          quantity: Number(it.quantity),
+          unit_cost: Number(it.unit_cost ?? it.unitCost ?? 50),
+        }))
+      : [
+          {
+            medicine_id: Number(payload.medicineId),
+            quantity: Number(payload.quantity),
+            unit_cost: Number(payload.unitCost || 50),
+          },
+        ];
+
   return apiRequest('/purchases', {
     method: 'POST',
     body: JSON.stringify({
       branch_id: Number(payload.branchId),
       supplier_id: supplierId,
       notes: payload.notes || '',
-      items: [
-        {
-          medicine_id: Number(payload.medicineId),
-          quantity: Number(payload.quantity),
-          unit_cost: Number(payload.unitCost || 50),
-        },
-      ],
+      items,
     }),
   });
+};
+
+export const getPurchaseById = async (purchaseId) => {
+  const po = await apiRequest(`/purchases/${purchaseId}`);
+  return po?.data || po;
 };
 
 export const decidePurchase = (id, action, actor) => {

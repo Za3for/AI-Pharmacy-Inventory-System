@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Check, ClipboardCheck, Plus, RefreshCw, ShoppingCart, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ClipboardCheck, Plus, Printer, RefreshCw, ShoppingCart, Trash2, X } from 'lucide-react';
 import { getInventory } from '../services/inventoryApi';
 import {
   completeTransfer,
@@ -11,6 +11,7 @@ import {
   dispatchTransfer,
   getBranches,
   getMedicines,
+  getPurchaseById,
   getPurchases,
   getSuppliers,
   getTransfers,
@@ -20,6 +21,7 @@ import { canApprove, canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { formatDateTime } from '../utils/dateUtils';
+import { printOperationDocument } from '../utils/printReceipt';
 
 const TRANSFER_STEPS = ['pending', 'approved', 'in_transit', 'completed'];
 const PURCHASE_STEPS = ['pending', 'approved', 'ordered', 'received'];
@@ -69,7 +71,7 @@ function WorkflowStepper({ steps, currentStatus, tr }) {
 }
 
 export default function Operations() {
-  const { tr } = usePreferences();
+  const { lang, tr } = usePreferences();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const [tab, setTab] = useState(['transfers', 'purchases', 'receiving'].includes(tabParam) ? tabParam : 'transfers');
@@ -95,7 +97,12 @@ export default function Operations() {
   const canDispatchTransfer = (t) => t.status === 'approved' && (isAdmin || Number(user?.branchId) === Number(t.fromBranchId));
   const canReceiveTransfer = (t) => t.status === 'in_transit' && (isAdmin || Number(user?.branchId) === Number(t.toBranchId));
   const [transferForm, setTransferForm] = useState({ medicineId: '', batchId: '', fromBranchId: user?.branchId ? String(user.branchId) : '', toBranchId: '', quantity: 5, notes: '' });
-  const [purchaseForm, setPurchaseForm] = useState({ medicineId: '', branchId: user?.branchId ? String(user.branchId) : '', supplierId: '', quantity: 20, notes: '' });
+  const [transferLines, setTransferLines] = useState([]);
+  const [purchaseForm, setPurchaseForm] = useState({ medicineId: '', branchId: user?.branchId ? String(user.branchId) : '', supplierId: '', quantity: 20, unitCost: 50, notes: '' });
+  const [purchaseLines, setPurchaseLines] = useState([]);
+  const [receiveModalPo, setReceiveModalPo] = useState(null);
+  const [receiveLines, setReceiveLines] = useState([]);
+  const [loadingReceiveModal, setLoadingReceiveModal] = useState(false);
 
   useEffect(() => {
     if (['transfers', 'purchases', 'receiving'].includes(tabParam)) {
@@ -181,25 +188,61 @@ export default function Operations() {
       )
     : [];
 
+  const handleAddTransferLine = () => {
+    const resolvedBatchId = transferForm.batchId || availableTransferBatches[0]?.batchId || '';
+    if (!transferForm.medicineId || !resolvedBatchId || Number(transferForm.quantity) < 1) {
+      setActionError(tr('Select medicine, batch, and valid quantity before adding line.', 'اختر الدواء والتشغيلة والكمية قبل الإضافة.'));
+      return;
+    }
+    if (transferLines.some((l) => Number(l.batchId) === Number(resolvedBatchId))) {
+      setActionError(tr('This batch is already in the transfer list.', 'هذه التشغيلة مضافة بالفعل في قائمة التحويل.'));
+      return;
+    }
+    const med = medicines.find((m) => String(m.id) === String(transferForm.medicineId));
+    const batch = availableTransferBatches.find((b) => String(b.batchId) === String(resolvedBatchId));
+    setActionError('');
+    setTransferLines((prev) => [
+      ...prev,
+      {
+        batchId: Number(resolvedBatchId),
+        batchNumber: batch?.batchNumber || `#${resolvedBatchId}`,
+        medicineName: med?.name || batch?.medicineName || `Medicine #${transferForm.medicineId}`,
+        quantity: Number(transferForm.quantity),
+      },
+    ]);
+    setTransferForm((prev) => ({ ...prev, medicineId: '', batchId: '', quantity: 5 }));
+  };
+
   const handleCreateTransfer = async (e) => {
     e.preventDefault();
-    if (submitting || !transferForm.medicineId || !transferForm.fromBranchId || !transferForm.toBranchId) return;
+    if (submitting || !transferForm.fromBranchId || !transferForm.toBranchId) return;
     if (transferForm.fromBranchId === transferForm.toBranchId) {
       setActionError(tr('Source and destination branches must be different.', 'يجب أن يختلف الفرع المصدر عن الفرع المستهدف.'));
       return;
     }
-    const resolvedBatchId = transferForm.batchId || availableTransferBatches[0]?.batchId || '';
-    if (!resolvedBatchId) {
-      setActionError(tr('Please select a valid source batch with available stock.', 'يرجى اختيار تشغيلة متاح بها رصيد للتحويل.'));
-      return;
+    let itemsToSubmit = transferLines.map((l) => ({ batch_id: l.batchId, quantity: l.quantity }));
+    if (itemsToSubmit.length === 0) {
+      const resolvedBatchId = transferForm.batchId || availableTransferBatches[0]?.batchId || '';
+      if (!transferForm.medicineId || !resolvedBatchId) {
+        setActionError(tr('Please select a valid source batch with available stock.', 'يرجى اختيار تشغيلة متاح بها رصيد للتحويل.'));
+        return;
+      }
+      itemsToSubmit = [{ batch_id: Number(resolvedBatchId), quantity: Number(transferForm.quantity) }];
     }
     setSubmitting(true);
     setActionError('');
     setNotice('');
     try {
-      await createTransfer({ ...transferForm, batchId: resolvedBatchId, requestedBy: user?.name });
+      await createTransfer({
+        fromBranchId: transferForm.fromBranchId,
+        toBranchId: transferForm.toBranchId,
+        notes: transferForm.notes,
+        items: itemsToSubmit,
+        requestedBy: user?.name,
+      });
       setShowForm(false);
-      setNotice(tr('Transfer request submitted.', 'تم إرسال طلب التحويل.'));
+      setTransferLines([]);
+      setNotice(tr(`Transfer request submitted (${itemsToSubmit.length} line item(s)).`, `تم إرسال طلب التحويل (${itemsToSubmit.length} أصناف).`));
       setTransferForm({ medicineId: '', batchId: '', fromBranchId: user?.branchId ? String(user.branchId) : '', toBranchId: '', quantity: 5, notes: '' });
       await loadAll();
     } catch (err) {
@@ -209,21 +252,67 @@ export default function Operations() {
     }
   };
 
+  const handleAddPurchaseLine = () => {
+    if (!purchaseForm.medicineId || Number(purchaseForm.quantity) < 1) {
+      setActionError(tr('Select medicine and valid quantity before adding line.', 'اختر الدواء والكمية قبل الإضافة.'));
+      return;
+    }
+    if (purchaseLines.some((l) => Number(l.medicineId) === Number(purchaseForm.medicineId))) {
+      setActionError(tr('This medicine is already in the purchase order.', 'هذا الدواء مضاف بالفعل في أمر الشراء.'));
+      return;
+    }
+    const med = medicines.find((m) => String(m.id) === String(purchaseForm.medicineId));
+    setActionError('');
+    setPurchaseLines((prev) => [
+      ...prev,
+      {
+        medicineId: Number(purchaseForm.medicineId),
+        medicineName: med?.name || `Medicine #${purchaseForm.medicineId}`,
+        quantity: Number(purchaseForm.quantity),
+        unitCost: Number(purchaseForm.unitCost || 50),
+      },
+    ]);
+    setPurchaseForm((prev) => ({ ...prev, medicineId: '', quantity: 20 }));
+  };
+
   const handleCreatePurchase = async (e) => {
     e.preventDefault();
-    if (submitting || !purchaseForm.medicineId || !purchaseForm.branchId || !purchaseForm.supplierId) return;
+    if (submitting || !purchaseForm.branchId || !purchaseForm.supplierId) return;
+    let itemsToSubmit = purchaseLines.map((l) => ({
+      medicine_id: l.medicineId,
+      quantity: l.quantity,
+      unit_cost: l.unitCost,
+    }));
+    if (itemsToSubmit.length === 0) {
+      if (!purchaseForm.medicineId) return;
+      itemsToSubmit = [
+        {
+          medicine_id: Number(purchaseForm.medicineId),
+          quantity: Number(purchaseForm.quantity),
+          unit_cost: Number(purchaseForm.unitCost || 50),
+        },
+      ];
+    }
     setSubmitting(true);
     setActionError('');
     setNotice('');
     try {
-      await createPurchase({ ...purchaseForm, requestedBy: user?.name });
+      await createPurchase({
+        branchId: purchaseForm.branchId,
+        supplierId: purchaseForm.supplierId,
+        notes: purchaseForm.notes,
+        items: itemsToSubmit,
+        requestedBy: user?.name,
+      });
       setShowForm(false);
-      setNotice(tr('Purchase request submitted.', 'تم إرسال طلب الشراء.'));
+      setPurchaseLines([]);
+      setNotice(tr(`Purchase request submitted (${itemsToSubmit.length} line item(s)).`, `تم إرسال طلب الشراء (${itemsToSubmit.length} أصناف).`));
       setPurchaseForm({
         medicineId: '',
         branchId: user?.branchId ? String(user.branchId) : '',
         supplierId: suppliers[0] ? String(suppliers[0].id) : '',
         quantity: 20,
+        unitCost: 50,
         notes: '',
       });
       await loadAll();
@@ -284,13 +373,72 @@ export default function Operations() {
     }
   };
 
-  const handleConfirmPurchaseReceipt = async (id) => {
-    setBusyId(`recv-po-${id}`);
+  useEffect(() => {
+    if (!receiveModalPo) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !busyId) setReceiveModalPo(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [receiveModalPo, busyId]);
+
+  const openReceivePurchaseModal = async (poRow) => {
+    setActionError('');
+    setLoadingReceiveModal(true);
+    setReceiveModalPo(poRow);
+    try {
+      const fullPo = await getPurchaseById(poRow.id);
+      const dbItems = fullPo?.items || [];
+      const defaultExpiry = new Date(Date.now() + 365 * 2 * 86400000).toISOString().slice(0, 10);
+      setReceiveLines(
+        dbItems.map((it) => {
+          const ordered = Number(it.quantity ?? it.quantity_ordered ?? 0);
+          const already = Number(it.received_quantity ?? it.quantity_received ?? 0);
+          const remaining = Math.max(0, ordered - already);
+          return {
+            purchase_item_id: it.purchase_item_id,
+            medicine_name: it.medicine_name || `Medicine #${it.medicine_id}`,
+            ordered,
+            already,
+            remaining,
+            received_quantity: remaining,
+            batch_number: `PO${poRow.id}-M${it.medicine_id}-${Date.now().toString().slice(-4)}`,
+            expiry_date: defaultExpiry,
+            selling_price: Number((Number(it.unit_cost || 50) * 1.25).toFixed(2)),
+          };
+        }),
+      );
+    } catch (err) {
+      setActionError(err.message);
+      setReceiveModalPo(null);
+    } finally {
+      setLoadingReceiveModal(false);
+    }
+  };
+
+  const handleSubmitPartialReceive = async (e) => {
+    e.preventDefault();
+    if (!receiveModalPo) return;
+    const activeLines = receiveLines
+      .filter((l) => Number(l.received_quantity) > 0)
+      .map((l) => ({
+        purchase_item_id: l.purchase_item_id,
+        received_quantity: Number(l.received_quantity),
+        batch_number: String(l.batch_number || '').trim(),
+        expiry_date: l.expiry_date,
+        selling_price: Number(l.selling_price),
+      }));
+    if (activeLines.length === 0) {
+      setActionError(tr('Enter at least 1 unit to receive.', 'أدخل كمية استلام واحدة على الأقل.'));
+      return;
+    }
+    setBusyId(`recv-po-${receiveModalPo.id}`);
     setActionError('');
     setNotice('');
     try {
-      await receivePurchase(id);
-      setNotice(tr(`Purchase order #${id} received and added to branch stock.`, `تم استلام أمر الشراء #${id} وإضافته للمخزون.`));
+      await receivePurchase(receiveModalPo.id, activeLines);
+      setNotice(tr(`Purchase order #${receiveModalPo.id} delivery recorded (${activeLines.length} line(s)).`, `تم تسجيل استلام أمر الشراء #${receiveModalPo.id} (${activeLines.length} أصناف).`));
+      setReceiveModalPo(null);
       await loadAll();
     } catch (err) {
       setActionError(err.message);
@@ -361,78 +509,134 @@ export default function Operations() {
             {tab === 'transfers' ? tr('New Transfer Request', 'طلب تحويل جديد') : tr('New Purchase Request', 'طلب شراء جديد')}
           </h3>
           {tab === 'transfers' ? (
-            <form onSubmit={handleCreateTransfer} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-              <select
-                required
-                value={transferForm.medicineId}
-                onChange={(e) => {
-                  const medId = e.target.value;
-                  const firstBatch = inventory.find(
-                    (b) => String(b.medicineId) === String(medId) && (!transferForm.fromBranchId || !b.branchId || String(b.branchId) === String(transferForm.fromBranchId)),
-                  );
-                  setTransferForm({ ...transferForm, medicineId: medId, batchId: firstBatch ? String(firstBatch.batchId) : '' });
-                }}
-                className="pill-input"
-              >
-                <option value="">{tr('Medicine *', 'الدواء *')}</option>
-                {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-              {availableTransferBatches.length > 0 ? (
+            <form onSubmit={handleCreateTransfer}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
                 <select
-                  required
-                  value={transferForm.batchId || availableTransferBatches[0]?.batchId || ''}
-                  onChange={(e) => setTransferForm({ ...transferForm, batchId: e.target.value })}
+                  required={transferLines.length === 0}
+                  value={transferForm.medicineId}
+                  onChange={(e) => {
+                    const medId = e.target.value;
+                    const firstBatch = inventory.find(
+                      (b) => String(b.medicineId) === String(medId) && (!transferForm.fromBranchId || !b.branchId || String(b.branchId) === String(transferForm.fromBranchId)),
+                    );
+                    setTransferForm({ ...transferForm, medicineId: medId, batchId: firstBatch ? String(firstBatch.batchId) : '' });
+                  }}
                   className="pill-input"
+                  aria-label={tr('Medicine', 'الدواء')}
                 >
-                  {availableTransferBatches.map((b) => (
-                    <option key={b.batchId} value={b.batchId}>
-                      {b.batchNumber} ({b.availableQuantity} {tr('avail', 'متاح')})
-                    </option>
-                  ))}
+                  <option value="">{tr('Medicine *', 'الدواء *')}</option>
+                  {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                 </select>
-              ) : (
-                <input
-                  type="number"
-                  min="1"
-                  required
-                  value={transferForm.batchId}
-                  onChange={(e) => setTransferForm({ ...transferForm, batchId: e.target.value })}
-                  placeholder={tr('Batch ID *', 'رقم التشغيلة *')}
-                  className="pill-input"
-                />
+                {availableTransferBatches.length > 0 ? (
+                  <select
+                    required={transferLines.length === 0}
+                    value={transferForm.batchId || availableTransferBatches[0]?.batchId || ''}
+                    onChange={(e) => setTransferForm({ ...transferForm, batchId: e.target.value })}
+                    className="pill-input"
+                    aria-label={tr('Batch', 'التشغيلة')}
+                  >
+                    {availableTransferBatches.map((b) => (
+                      <option key={b.batchId} value={b.batchId}>
+                        {b.batchNumber} ({b.availableQuantity} {tr('avail', 'متاح')})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="number"
+                    min="1"
+                    required={transferLines.length === 0}
+                    value={transferForm.batchId}
+                    onChange={(e) => setTransferForm({ ...transferForm, batchId: e.target.value })}
+                    placeholder={tr('Batch ID *', 'رقم التشغيلة *')}
+                    aria-label={tr('Batch ID', 'رقم التشغيلة')}
+                    className="pill-input"
+                  />
+                )}
+                <select required value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} className="pill-input" aria-label={tr('From branch', 'من فرع')}>
+                  <option value="">{tr('From branch *', 'من فرع *')}</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+                <select required value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} className="pill-input" aria-label={tr('To branch', 'إلى فرع')}>
+                  <option value="">{tr('To branch *', 'إلى فرع *')}</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+                <input type="number" min="1" required={transferLines.length === 0} value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} aria-label={tr('Quantity', 'الكمية')} className="pill-input" />
+                <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} aria-label={tr('Notes', 'ملاحظات')} className="pill-input" />
+              </div>
+
+              {transferLines.length > 0 && (
+                <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '12px', background: 'var(--bg-muted)', border: '1px solid var(--border-soft)' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '8px', color: '#7dd3fc' }}>
+                    {tr(`Transfer Items (${transferLines.length})`, `أصناف التحويل (${transferLines.length})`)}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {transferLines.map((l) => (
+                      <div key={l.batchId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
+                        <span><strong>{l.medicineName}</strong> · {l.batchNumber} · {l.quantity} {tr('units', 'وحدة')}</span>
+                        <button type="button" aria-label={tr('Remove transfer item', 'حذف صنف التحويل')} className="btn-pill btn-pill-soft" style={{ padding: '3px 8px', color: '#fda4af' }} onClick={() => setTransferLines((prev) => prev.filter((x) => x.batchId !== l.batchId))}>
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
-              <select required value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} className="pill-input" aria-label={tr('From branch', 'من فرع')}>
-                <option value="">{tr('From branch *', 'من فرع *')}</option>
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-              <select required value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} className="pill-input" aria-label={tr('To branch', 'إلى فرع')}>
-                <option value="">{tr('To branch *', 'إلى فرع *')}</option>
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-              <input type="number" min="1" required value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} className="pill-input" />
-              <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} className="pill-input" />
-              <div>
-                <Button type="submit" disabled={submitting}>{submitting ? tr('Submitting...', 'جاري الإرسال...') : tr('Submit', 'إرسال')}</Button>
+
+              <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
+                <Button type="button" variant="secondary" onClick={handleAddTransferLine}>
+                  <Plus size={14} /> {tr('Add Another Item', 'إضافة صنف آخر')}
+                </Button>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? tr('Submitting...', 'جاري الإرسال...') : tr('Submit Transfer', 'إرسال التحويل')}
+                </Button>
               </div>
             </form>
           ) : (
-            <form onSubmit={handleCreatePurchase} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-              <select required value={purchaseForm.medicineId} onChange={(e) => setPurchaseForm({ ...purchaseForm, medicineId: e.target.value })} className="pill-input">
-                <option value="">{tr('Medicine *', 'الدواء *')}</option>
-                {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-              <select required value={purchaseForm.branchId} onChange={(e) => setPurchaseForm({ ...purchaseForm, branchId: e.target.value })} className="pill-input" aria-label={tr('Branch', 'الفرع')}>
-                <option value="">{tr('Branch *', 'الفرع *')}</option>
-                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-              </select>
-              <select required value={purchaseForm.supplierId} onChange={(e) => setPurchaseForm({ ...purchaseForm, supplierId: e.target.value })} className="pill-input" aria-label={tr('Supplier', 'المورد')}>
-                <option value="">{tr('Supplier *', 'المورد *')}</option>
-                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-              <input type="number" min="1" required value={purchaseForm.quantity} onChange={(e) => setPurchaseForm({ ...purchaseForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} className="pill-input" />
-              <input value={purchaseForm.notes} onChange={(e) => setPurchaseForm({ ...purchaseForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} className="pill-input" />
-              <div>
-                <Button type="submit" disabled={submitting}>{submitting ? tr('Submitting...', 'جاري الإرسال...') : tr('Submit', 'إرسال')}</Button>
+            <form onSubmit={handleCreatePurchase}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
+                <select required={purchaseLines.length === 0} value={purchaseForm.medicineId} onChange={(e) => setPurchaseForm({ ...purchaseForm, medicineId: e.target.value })} className="pill-input" aria-label={tr('Medicine', 'الدواء')}>
+                  <option value="">{tr('Medicine *', 'الدواء *')}</option>
+                  {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+                <select required value={purchaseForm.branchId} onChange={(e) => setPurchaseForm({ ...purchaseForm, branchId: e.target.value })} className="pill-input" aria-label={tr('Branch', 'الفرع')}>
+                  <option value="">{tr('Branch *', 'الفرع *')}</option>
+                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+                <select required value={purchaseForm.supplierId} onChange={(e) => setPurchaseForm({ ...purchaseForm, supplierId: e.target.value })} className="pill-input" aria-label={tr('Supplier', 'المورد')}>
+                  <option value="">{tr('Supplier *', 'المورد *')}</option>
+                  {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+                <input type="number" min="1" required={purchaseLines.length === 0} value={purchaseForm.quantity} onChange={(e) => setPurchaseForm({ ...purchaseForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} aria-label={tr('Quantity', 'الكمية')} className="pill-input" />
+                <input type="number" min="0" step="0.01" value={purchaseForm.unitCost} onChange={(e) => setPurchaseForm({ ...purchaseForm, unitCost: e.target.value })} placeholder={tr('Unit Cost (EGP)', 'سعر التكلفة')} aria-label={tr('Unit Cost', 'سعر التكلفة')} className="pill-input" />
+                <input value={purchaseForm.notes} onChange={(e) => setPurchaseForm({ ...purchaseForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} aria-label={tr('Notes', 'ملاحظات')} className="pill-input" />
+              </div>
+
+              {purchaseLines.length > 0 && (
+                <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '12px', background: 'var(--bg-muted)', border: '1px solid var(--border-soft)' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '8px', color: '#7dd3fc' }}>
+                    {tr(`Purchase Order Items (${purchaseLines.length})`, `أصناف أمر الشراء (${purchaseLines.length})`)}
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {purchaseLines.map((l) => (
+                      <div key={l.medicineId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12.5px' }}>
+                        <span><strong>{l.medicineName}</strong> · {l.quantity} × EGP {l.unitCost} = <strong>EGP {(l.quantity * l.unitCost).toLocaleString()}</strong></span>
+                        <button type="button" aria-label={tr('Remove purchase item', 'حذف صنف الشراء')} className="btn-pill btn-pill-soft" style={{ padding: '3px 8px', color: '#fda4af' }} onClick={() => setPurchaseLines((prev) => prev.filter((x) => x.medicineId !== l.medicineId))}>
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: '8px', marginTop: '12px', flexWrap: 'wrap' }}>
+                <Button type="button" variant="secondary" onClick={handleAddPurchaseLine}>
+                  <Plus size={14} /> {tr('Add Another Item', 'إضافة صنف آخر')}
+                </Button>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? tr('Submitting...', 'جاري الإرسال...') : tr('Submit Purchase Order', 'إرسال أمر الشراء')}
+                </Button>
               </div>
             </form>
           )}
@@ -529,9 +733,9 @@ export default function Operations() {
                             variant="success"
                             style={{ padding: '5px 12px', fontSize: '12px' }}
                             disabled={busyId === `recv-po-${p.id}`}
-                            onClick={() => handleConfirmPurchaseReceipt(p.id)}
+                            onClick={() => openReceivePurchaseModal(p)}
                           >
-                            <Check size={13} /> {tr('Confirm Delivery', 'تأكيد الاستلام')}
+                            <Check size={13} /> {tr('Receive Delivery', 'استلام التوريد')}
                           </Button>
                         </td>
                       </tr>
@@ -649,9 +853,171 @@ export default function Operations() {
                 <div><strong style={{ color: 'var(--text-primary)' }}>{tr('Requested By:', 'مقدم الطلب:')}</strong> {selected.requestedBy}</div>
                 <div><strong style={{ color: 'var(--text-primary)' }}>{tr('Created:', 'تاريخ الإنشاء:')}</strong> {formatDateTime(selected.createdAt)}</div>
                 <div><strong style={{ color: 'var(--text-primary)' }}>{tr('Notes:', 'ملاحظات:')}</strong> {selected.notes || tr('None', 'لا يوجد')}</div>
+                <div style={{ marginTop: '8px' }}>
+                  <Button
+                    variant="secondary"
+                    style={{ width: '100%', justifyContent: 'center', fontSize: '12.5px' }}
+                    onClick={() =>
+                      printOperationDocument({
+                        kind: tab === 'transfers' ? 'transfer' : 'purchase',
+                        id: selected.id,
+                        title: tab === 'transfers' ? tr('Transfer Waybill', 'إذن تحويل') : tr('Purchase Order', 'أمر شراء'),
+                        status: selected.status,
+                        metaRows:
+                          tab === 'transfers'
+                            ? [
+                                [tr('From Branch', 'من فرع'), selected.fromBranchName],
+                                [tr('To Branch', 'إلى فرع'), selected.toBranchName],
+                                [tr('Requested By', 'مقدم الطلب'), selected.requestedBy],
+                                [tr('Date', 'التاريخ'), formatDateTime(selected.createdAt)],
+                              ]
+                            : [
+                                [tr('Branch', 'الفرع'), selected.branchName],
+                                [tr('Supplier', 'المورد'), selected.supplier],
+                                [tr('Requested By', 'مقدم الطلب'), selected.requestedBy],
+                                [tr('Date', 'التاريخ'), formatDateTime(selected.createdAt)],
+                              ],
+                        items: [
+                          {
+                            name: selected.medicineName,
+                            batch: selected.batchNumber || (selected.estimatedCostEgp ? `EGP ${selected.estimatedCostEgp}` : '—'),
+                            quantity: selected.quantity,
+                          },
+                        ],
+                        notes: selected.notes,
+                        lang,
+                      })
+                    }
+                  >
+                    <Printer size={14} /> {tab === 'transfers' ? tr('Print Waybill', 'طباعة إذن التحويل') : tr('Print Purchase Order', 'طباعة أمر الشراء')}
+                  </Button>
+                </div>
               </div>
             </Card>
           )}
+        </div>
+      )}
+
+      {/* Partial / Full Purchase Receiving Modal */}
+      {receiveModalPo && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr(`Receive Purchase Order #${receiveModalPo.id}`, `استلام أمر الشراء #${receiveModalPo.id}`)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.72)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+            zIndex: 100,
+          }}
+          onClick={() => !busyId && setReceiveModalPo(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '720px',
+              maxHeight: '88dvh',
+              overflowY: 'auto',
+              borderRadius: '20px',
+              background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.97) 0%, rgba(10, 16, 30, 0.99) 100%)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.75)',
+              padding: '24px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#f8fafc' }}>
+                  {tr(`Receive Purchase Order #${receiveModalPo.id}`, `استلام أمر الشراء #${receiveModalPo.id}`)}
+                </h3>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  {receiveModalPo.branchName} · {receiveModalPo.supplier} — {tr('Enter full or partial received quantities and real batch details.', 'أدخل الكميات المستلمة كلياً أو جزئياً وبيانات التشغيلة الفعلية.')}
+                </div>
+              </div>
+              <button type="button" aria-label={tr('Close', 'إغلاق')} onClick={() => !busyId && setReceiveModalPo(null)} style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
+                <X size={18} />
+              </button>
+            </div>
+
+            {loadingReceiveModal ? (
+              <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-secondary)' }}>{tr('Loading purchase items...', 'جاري تحميل أصناف أمر الشراء...')}</div>
+            ) : (
+              <form onSubmit={handleSubmitPartialReceive} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {receiveLines.map((line, idx) => (
+                  <div key={line.purchase_item_id} style={{ padding: '12px', borderRadius: '14px', background: 'var(--bg-muted)', border: '1px solid var(--border-soft)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
+                      <strong style={{ fontSize: '14px', color: '#f8fafc' }}>{line.medicine_name}</strong>
+                      <span style={{ fontSize: '12px', color: '#7dd3fc' }}>
+                        {tr(`Ordered: ${line.ordered} · Received: ${line.already} · Remaining: ${line.remaining}`, `المطلوب: ${line.ordered} · المستلم: ${line.already} · المتبقي: ${line.remaining}`)}
+                      </span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '4px' }}>{tr('Receive Qty', 'كمية الاستلام')}</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max={line.remaining}
+                          value={line.received_quantity}
+                          onChange={(e) => {
+                            const val = Math.min(line.remaining, Math.max(0, Number(e.target.value || 0)));
+                            setReceiveLines((prev) => prev.map((x, i) => (i === idx ? { ...x, received_quantity: val } : x)));
+                          }}
+                          className="field-input"
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '4px' }}>{tr('Batch Number', 'رقم التشغيلة')}</label>
+                        <input
+                          type="text"
+                          required={Number(line.received_quantity) > 0}
+                          value={line.batch_number}
+                          onChange={(e) => setReceiveLines((prev) => prev.map((x, i) => (i === idx ? { ...x, batch_number: e.target.value } : x)))}
+                          className="field-input"
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '4px' }}>{tr('Expiry Date', 'تاريخ الصلاحية')}</label>
+                        <input
+                          type="date"
+                          required={Number(line.received_quantity) > 0}
+                          value={line.expiry_date}
+                          onChange={(e) => setReceiveLines((prev) => prev.map((x, i) => (i === idx ? { ...x, expiry_date: e.target.value } : x)))}
+                          className="field-input"
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '4px' }}>{tr('Selling Price (EGP)', 'سعر البيع')}</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          required={Number(line.received_quantity) > 0}
+                          value={line.selling_price}
+                          onChange={(e) => setReceiveLines((prev) => prev.map((x, i) => (i === idx ? { ...x, selling_price: e.target.value } : x)))}
+                          className="field-input"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                  <Button type="button" variant="secondary" disabled={Boolean(busyId)} onClick={() => setReceiveModalPo(null)}>
+                    {tr('Cancel', 'إلغاء')}
+                  </Button>
+                  <Button type="submit" variant="success" disabled={Boolean(busyId)}>
+                    <Check size={14} /> {busyId ? tr('Recording...', 'جاري التسجيل...') : tr('Confirm Stock Receipt', 'تأكيد استلام المخزون')}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
         </div>
       )}
     </div>
