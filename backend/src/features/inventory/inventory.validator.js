@@ -399,6 +399,142 @@ const validateUpsertOrderpoint = (req, res, next) => {
   return next();
 };
 
+const ALLOWED_LOCATION_TYPES = ["shelf", "fridge", "vault", "quarantine", "storage"];
+
+const validateGetLocationsQuery = (req, res, next) => {
+  const { branch_id, location_id, batch_id, limit } = req.query;
+  const filters = { limit: 100 };
+
+  for (const [raw, key, label] of [
+    [branch_id, "branchId", "branch_id"],
+    [location_id, "locationId", "location_id"],
+    [batch_id, "batchId", "batch_id"],
+  ]) {
+    if (raw !== undefined && raw !== "") {
+      const parsed = parsePositiveInt(raw);
+      if (!parsed) return next(new AppError(`Invalid ${label} query parameter.`, 400));
+      filters[key] = parsed;
+    }
+  }
+
+  if (limit !== undefined && limit !== "") {
+    const parsedLimit = parsePositiveInt(limit);
+    if (!parsedLimit || parsedLimit > 500) {
+      return next(new AppError("limit must be between 1 and 500.", 400));
+    }
+    filters.limit = parsedLimit;
+  }
+
+  req.validatedQuery = filters;
+  return next();
+};
+
+const validateCreateLocation = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(new AppError("Validation failed", 400, ["Request body must be a JSON object."]));
+  }
+  const errors = [];
+  const sanitized = {};
+
+  if (req.body.branch_id !== undefined && req.body.branch_id !== "") {
+    const bId = parsePositiveInt(req.body.branch_id);
+    if (!bId) errors.push("A valid branch_id is required.");
+    else sanitized.branch_id = bId;
+  }
+
+  if (typeof req.body.location_code !== "string" || !req.body.location_code.trim() || req.body.location_code.trim().length > 40) {
+    errors.push("location_code is required (up to 40 characters).");
+  } else {
+    sanitized.location_code = req.body.location_code.trim().toUpperCase();
+  }
+
+  if (typeof req.body.location_name !== "string" || req.body.location_name.trim().length < 2 || req.body.location_name.trim().length > 120) {
+    errors.push("location_name must be between 2 and 120 characters.");
+  } else {
+    sanitized.location_name = req.body.location_name.trim();
+  }
+
+  const locType = typeof req.body.location_type === "string" ? req.body.location_type.trim().toLowerCase() : "shelf";
+  if (!ALLOWED_LOCATION_TYPES.includes(locType)) {
+    errors.push(`location_type must be one of: ${ALLOWED_LOCATION_TYPES.join(", ")}.`);
+  } else {
+    sanitized.location_type = locType;
+  }
+
+  if (req.body.temperature_range !== undefined && req.body.temperature_range !== null && req.body.temperature_range !== "") {
+    if (typeof req.body.temperature_range !== "string" || req.body.temperature_range.trim().length > 40) {
+      errors.push("temperature_range must be a string up to 40 characters.");
+    } else {
+      sanitized.temperature_range = req.body.temperature_range.trim();
+    }
+  } else {
+    sanitized.temperature_range = null;
+  }
+
+  sanitized.is_sellable = locType === "quarantine" ? false : (req.body.is_sellable === undefined ? true : Boolean(req.body.is_sellable));
+  sanitized.is_default = Boolean(req.body.is_default);
+
+  if (errors.length > 0) {
+    return next(new AppError("Validation failed", 400, errors));
+  }
+  req.body = sanitized;
+  return next();
+};
+
+const validateMoveLocationStock = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(new AppError("Validation failed", 400, ["Request body must be a JSON object."]));
+  }
+  const errors = [];
+  const sanitized = {};
+
+  if (req.body.branch_id !== undefined && req.body.branch_id !== "") {
+    const bId = parsePositiveInt(req.body.branch_id);
+    if (!bId) errors.push("A valid branch_id is required.");
+    else sanitized.branch_id = bId;
+  }
+
+  const batchId = parsePositiveInt(req.body.batch_id);
+  if (!batchId) errors.push("A valid batch_id is required.");
+  else sanitized.batch_id = batchId;
+
+  if (req.body.from_location_id !== undefined && req.body.from_location_id !== null && req.body.from_location_id !== "") {
+    const fromId = parsePositiveInt(req.body.from_location_id);
+    if (!fromId) errors.push("from_location_id must be a positive integer.");
+    else sanitized.from_location_id = fromId;
+  } else {
+    sanitized.from_location_id = null;
+  }
+
+  const toId = parsePositiveInt(req.body.to_location_id);
+  if (!toId) errors.push("A valid to_location_id is required.");
+  else sanitized.to_location_id = toId;
+
+  if (sanitized.from_location_id && sanitized.to_location_id && sanitized.from_location_id === sanitized.to_location_id) {
+    errors.push("from_location_id and to_location_id must be different.");
+  }
+
+  const qty = parsePositiveInt(req.body.quantity);
+  if (!qty) errors.push("quantity must be a positive integer.");
+  else sanitized.quantity = qty;
+
+  if (req.body.notes !== undefined && req.body.notes !== null && req.body.notes !== "") {
+    if (typeof req.body.notes !== "string" || req.body.notes.trim().length > 255) {
+      errors.push("notes must be a string up to 255 characters.");
+    } else {
+      sanitized.notes = req.body.notes.trim();
+    }
+  } else {
+    sanitized.notes = null;
+  }
+
+  if (errors.length > 0) {
+    return next(new AppError("Validation failed", 400, errors));
+  }
+  req.body = sanitized;
+  return next();
+};
+
 module.exports = {
   validateGetInventoryQuery,
   validateGetMovementsQuery,
@@ -409,4 +545,7 @@ module.exports = {
   validateCreateCycleCount,
   validateGetOrderpointsQuery,
   validateUpsertOrderpoint,
+  validateGetLocationsQuery,
+  validateCreateLocation,
+  validateMoveLocationStock,
 };

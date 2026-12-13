@@ -95,6 +95,54 @@ const deleteOrderpoint = async (req, res) => {
   });
 };
 
+const getBranchLocations = async (req, res) => {
+  const locations = await inventoryService.getBranchLocations(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Branch locations retrieved successfully.",
+    count: locations.length,
+    data: locations,
+  });
+};
+
+const createBranchLocation = async (req, res) => {
+  const location = await inventoryService.createBranchLocation(req.body, req.user);
+  return res.status(201).json({
+    success: true,
+    message: "Branch location created successfully.",
+    data: location,
+  });
+};
+
+const getLocationStock = async (req, res) => {
+  const stock = await inventoryService.getLocationStock(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Location stock retrieved successfully.",
+    count: stock.length,
+    data: stock,
+  });
+};
+
+const getLocationMoves = async (req, res) => {
+  const moves = await inventoryService.getLocationMoves(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Location moves retrieved successfully.",
+    count: moves.length,
+    data: moves,
+  });
+};
+
+const moveLocationStock = async (req, res) => {
+  const move = await inventoryService.moveLocationStock(req.body, req.user);
+  return res.status(201).json({
+    success: true,
+    message: "Stock moved between locations successfully.",
+    data: move,
+  });
+};
+
 module.exports = {
   getInventory,
   getMovements,
@@ -106,4 +154,9 @@ module.exports = {
   getOrderpoints,
   upsertOrderpoint,
   deleteOrderpoint,
+  getBranchLocations,
+  createBranchLocation,
+  getLocationStock,
+  getLocationMoves,
+  moveLocationStock,
 };

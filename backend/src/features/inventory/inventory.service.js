@@ -481,6 +481,198 @@ const deleteOrderpoint = async (orderpointId, user) => {
   return { deleted: true, orderpoint_id: Number(orderpointId) };
 };
 
+const getBranchLocations = async (filters, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
+  const rows = await inventoryRepository.findBranchLocations({ branchId: scopedBranchId });
+  return rows.map((r) => ({
+    ...r,
+    is_sellable: Boolean(r.is_sellable),
+    is_default: Boolean(r.is_default),
+    is_active: Boolean(r.is_active),
+    total_units: Number(r.total_units || 0),
+    batch_count: Number(r.batch_count || 0),
+  }));
+};
+
+const createBranchLocation = async (payload, user) => {
+  const targetBranchId = resolveScopedBranchId(user, payload.branch_id ?? null, {
+    requireBranch: true,
+  });
+
+  const branch = await userRepository.findBranchById(targetBranchId);
+  if (!branch || !branch.is_active) {
+    throw new AppError("Branch not found or inactive.", 400);
+  }
+
+  const locationId = await withTransaction(pool, async (conn) => {
+    if (payload.is_default) {
+      await inventoryRepository.clearDefaultLocationTx(conn, targetBranchId);
+    }
+    const id = await inventoryRepository.createBranchLocationTx(conn, {
+      ...payload,
+      branch_id: targetBranchId,
+    });
+    await auditLogger.logAudit(
+      {
+        userId: user.userId,
+        action: "BRANCH_LOCATION_CREATED",
+        entityType: "branch_location",
+        entityId: id,
+        details: { branch_id: targetBranchId, ...payload },
+      },
+      conn,
+    );
+    return id;
+  });
+
+  const created = await inventoryRepository.findBranchLocationById(locationId);
+  return {
+    ...created,
+    is_sellable: Boolean(created.is_sellable),
+    is_default: Boolean(created.is_default),
+    is_active: Boolean(created.is_active),
+  };
+};
+
+const getLocationStock = async (filters, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
+  const rows = await inventoryRepository.findLocationStock({
+    ...filters,
+    branchId: scopedBranchId,
+  });
+  return rows.map((r) => ({
+    ...r,
+    quantity: Number(r.quantity),
+    is_sellable: Boolean(r.is_sellable),
+  }));
+};
+
+const getLocationMoves = async (filters, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
+  const rows = await inventoryRepository.findLocationMoves({
+    ...filters,
+    branchId: scopedBranchId,
+  });
+  return rows.map((r) => ({ ...r, quantity: Number(r.quantity) }));
+};
+
+const moveLocationStock = async (
+  { branch_id, batch_id, from_location_id, to_location_id, quantity, notes },
+  user,
+) => {
+  const targetBranchId = resolveScopedBranchId(user, branch_id ?? null, {
+    requireBranch: true,
+  });
+
+  const toLoc = await inventoryRepository.findBranchLocationById(to_location_id);
+  if (!toLoc || !toLoc.is_active) {
+    throw new AppError("Destination location not found or inactive.", 404);
+  }
+  if (Number(toLoc.branch_id) !== Number(targetBranchId)) {
+    throw new AppError("Destination location does not belong to the target branch.", 403);
+  }
+
+  let fromLoc = null;
+  if (from_location_id) {
+    fromLoc = await inventoryRepository.findBranchLocationById(from_location_id);
+    if (!fromLoc || !fromLoc.is_active) {
+      throw new AppError("Source location not found or inactive.", 404);
+    }
+    if (Number(fromLoc.branch_id) !== Number(targetBranchId)) {
+      throw new AppError("Source location does not belong to the target branch.", 403);
+    }
+  }
+
+  return withTransaction(pool, async (conn) => {
+    const invRow = await inventoryRepository.lockInventoryRow(conn, targetBranchId, batch_id);
+    const branchTotalQty = invRow ? Number(invRow.quantity) : 0;
+    if (branchTotalQty <= 0) {
+      throw new AppError("No stock available in this branch for the selected batch.", 400);
+    }
+
+    if (from_location_id) {
+      const fromStock = await inventoryRepository.lockLocationStockRow(
+        conn,
+        from_location_id,
+        batch_id,
+      );
+      const fromQty = fromStock ? Number(fromStock.quantity) : 0;
+      if (quantity > fromQty) {
+        throw new AppError(
+          `Insufficient stock in source location "${fromLoc.location_name}". Available: ${fromQty}, requested: ${quantity}.`,
+          400,
+        );
+      }
+      await inventoryRepository.upsertLocationStockDeltaTx(
+        conn,
+        targetBranchId,
+        from_location_id,
+        batch_id,
+        -quantity,
+      );
+    } else {
+      const allocatedSum = await inventoryRepository.getAllocatedSumForBatchTx(
+        conn,
+        targetBranchId,
+        batch_id,
+      );
+      const unallocatedQty = branchTotalQty - allocatedSum;
+      if (quantity > unallocatedQty) {
+        throw new AppError(
+          `Cannot allocate ${quantity} unit(s); only ${Math.max(0, unallocatedQty)} unallocated unit(s) remain in branch inventory.`,
+          400,
+        );
+      }
+    }
+
+    await inventoryRepository.upsertLocationStockDeltaTx(
+      conn,
+      targetBranchId,
+      to_location_id,
+      batch_id,
+      quantity,
+    );
+
+    const moveId = await inventoryRepository.insertLocationTransferTx(conn, {
+      branch_id: targetBranchId,
+      batch_id,
+      from_location_id,
+      to_location_id,
+      quantity,
+      notes,
+      performed_by: user.userId,
+    });
+
+    await auditLogger.logAudit(
+      {
+        userId: user.userId,
+        action: "LOCATION_STOCK_MOVED",
+        entityType: "location_transfer",
+        entityId: moveId,
+        details: {
+          branch_id: targetBranchId,
+          batch_id,
+          from_location_id,
+          to_location_id,
+          quantity,
+          notes,
+        },
+      },
+      conn,
+    );
+
+    return {
+      move_id: moveId,
+      branch_id: targetBranchId,
+      batch_id,
+      from_location_id,
+      to_location_id,
+      quantity,
+      notes,
+    };
+  });
+};
+
 module.exports = {
   getInventory,
   getMovements,
@@ -492,4 +684,9 @@ module.exports = {
   getOrderpoints,
   upsertOrderpoint,
   deleteOrderpoint,
+  getBranchLocations,
+  createBranchLocation,
+  getLocationStock,
+  getLocationMoves,
+  moveLocationStock,
 };

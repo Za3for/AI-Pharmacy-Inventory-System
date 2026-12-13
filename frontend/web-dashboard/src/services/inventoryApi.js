@@ -134,3 +134,41 @@ export const deleteMedicineUom = async (uomId) => {
     method: 'DELETE',
   });
 };
+
+export const getBranchLocations = async (params = {}) => {
+  const q = params.branchId ? `?branch_id=${params.branchId}` : '';
+  const data = await apiRequest(`/inventory/locations${q}`);
+  const rows = Array.isArray(data) ? data : data?.data || data?.items || [];
+  return { items: rows };
+};
+
+export const createBranchLocation = async (payload) => {
+  return apiRequest('/inventory/locations', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const getLocationStock = async (params = {}) => {
+  const queryParams = {};
+  if (params.branchId) queryParams.branch_id = params.branchId;
+  if (params.locationId) queryParams.location_id = params.locationId;
+  const query = new URLSearchParams(queryParams).toString();
+  const data = await apiRequest(`/inventory/locations/stock${query ? `?${query}` : ''}`);
+  const rows = Array.isArray(data) ? data : data?.data || data?.items || [];
+  return { items: rows };
+};
+
+export const getLocationMoves = async (params = {}) => {
+  const q = params.branchId ? `?branch_id=${params.branchId}` : '';
+  const data = await apiRequest(`/inventory/locations/moves${q}`);
+  const rows = Array.isArray(data) ? data : data?.data || data?.items || [];
+  return { items: rows };
+};
+
+export const moveLocationStock = async (payload) => {
+  return apiRequest('/inventory/locations/move', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};

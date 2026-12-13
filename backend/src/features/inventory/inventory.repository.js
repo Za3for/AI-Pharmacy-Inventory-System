@@ -506,6 +506,216 @@ const deleteOrderpoint = async (orderpointId) => {
   return result.affectedRows;
 };
 
+const findBranchLocations = async ({ branchId = null } = {}) => {
+  const conditions = [];
+  const params = [];
+  if (branchId) {
+    conditions.push(`bl.branch_id = ?`);
+    params.push(branchId);
+  }
+  let sql = `
+    SELECT
+      bl.location_id,
+      bl.branch_id,
+      br.branch_name,
+      bl.location_code,
+      bl.location_name,
+      bl.location_type,
+      bl.temperature_range,
+      bl.is_sellable,
+      bl.is_default,
+      bl.is_active,
+      bl.created_at,
+      COALESCE(SUM(ils.quantity), 0) AS total_units,
+      COUNT(DISTINCT CASE WHEN ils.quantity > 0 THEN ils.batch_id END) AS batch_count
+    FROM branch_locations bl
+    INNER JOIN branches br ON br.branch_id = bl.branch_id
+    LEFT JOIN inventory_location_stock ils ON ils.location_id = bl.location_id
+  `;
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+  sql += ` GROUP BY bl.location_id ORDER BY bl.branch_id ASC, bl.is_default DESC, bl.location_id ASC`;
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const findBranchLocationById = async (locationId) => {
+  const [rows] = await pool.execute(
+    `SELECT * FROM branch_locations WHERE location_id = ? LIMIT 1`,
+    [locationId],
+  );
+  return rows[0] || null;
+};
+
+const clearDefaultLocationTx = async (conn, branchId) => {
+  await conn.execute(
+    `UPDATE branch_locations SET is_default = FALSE WHERE branch_id = ?`,
+    [branchId],
+  );
+};
+
+const createBranchLocationTx = async (
+  conn,
+  { branch_id, location_code, location_name, location_type, temperature_range, is_sellable, is_default },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO branch_locations
+       (branch_id, location_code, location_name, location_type, temperature_range, is_sellable, is_default, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
+    [
+      branch_id,
+      location_code,
+      location_name,
+      location_type,
+      temperature_range ?? null,
+      is_sellable ? 1 : 0,
+      is_default ? 1 : 0,
+    ],
+  );
+  return result.insertId;
+};
+
+const findLocationStock = async ({ branchId = null, locationId = null, batchId = null } = {}) => {
+  const conditions = [`ils.quantity > 0`];
+  const params = [];
+  if (branchId) {
+    conditions.push(`ils.branch_id = ?`);
+    params.push(branchId);
+  }
+  if (locationId) {
+    conditions.push(`ils.location_id = ?`);
+    params.push(locationId);
+  }
+  if (batchId) {
+    conditions.push(`ils.batch_id = ?`);
+    params.push(batchId);
+  }
+  const sql = `
+    SELECT
+      ils.loc_stock_id,
+      ils.branch_id,
+      br.branch_name,
+      ils.location_id,
+      bl.location_code,
+      bl.location_name,
+      bl.location_type,
+      bl.is_sellable,
+      ils.batch_id,
+      b.batch_number,
+      b.expiry_date,
+      m.medicine_id,
+      m.medicine_name,
+      ils.quantity,
+      ils.updated_at
+    FROM inventory_location_stock ils
+    INNER JOIN branches br ON br.branch_id = ils.branch_id
+    INNER JOIN branch_locations bl ON bl.location_id = ils.location_id
+    INNER JOIN batches b ON b.batch_id = ils.batch_id
+    INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+    WHERE ${conditions.join(" AND ")}
+    ORDER BY ils.branch_id ASC, bl.location_name ASC, b.expiry_date ASC
+  `;
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const findLocationMoves = async ({ branchId = null, limit = 100 } = {}) => {
+  const conditions = [];
+  const params = [];
+  if (branchId) {
+    conditions.push(`lt.branch_id = ?`);
+    params.push(branchId);
+  }
+  let sql = `
+    SELECT
+      lt.move_id,
+      lt.branch_id,
+      br.branch_name,
+      lt.batch_id,
+      b.batch_number,
+      m.medicine_id,
+      m.medicine_name,
+      lt.from_location_id,
+      fl.location_name AS from_location_name,
+      lt.to_location_id,
+      tl.location_name AS to_location_name,
+      tl.location_type AS to_location_type,
+      lt.quantity,
+      lt.notes,
+      lt.performed_by,
+      u.full_name AS performed_by_name,
+      lt.created_at
+    FROM location_transfers lt
+    INNER JOIN branches br ON br.branch_id = lt.branch_id
+    INNER JOIN batches b ON b.batch_id = lt.batch_id
+    INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+    LEFT JOIN branch_locations fl ON fl.location_id = lt.from_location_id
+    INNER JOIN branch_locations tl ON tl.location_id = lt.to_location_id
+    LEFT JOIN users u ON u.user_id = lt.performed_by
+  `;
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+  sql += ` ORDER BY lt.move_id DESC LIMIT ?`;
+  params.push(Number(limit));
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const lockLocationStockRow = async (conn, locationId, batchId) => {
+  const [rows] = await conn.execute(
+    `SELECT loc_stock_id, branch_id, location_id, batch_id, quantity
+     FROM inventory_location_stock
+     WHERE location_id = ? AND batch_id = ?
+     FOR UPDATE`,
+    [locationId, batchId],
+  );
+  return rows[0] || null;
+};
+
+const getAllocatedSumForBatchTx = async (conn, branchId, batchId) => {
+  const [rows] = await conn.execute(
+    `SELECT COALESCE(SUM(quantity), 0) AS total_allocated
+     FROM inventory_location_stock
+     WHERE branch_id = ? AND batch_id = ?
+     FOR UPDATE`,
+    [branchId, batchId],
+  );
+  return Number(rows?.[0]?.total_allocated || 0);
+};
+
+const upsertLocationStockDeltaTx = async (conn, branchId, locationId, batchId, delta) => {
+  if (Number(delta) < 0) {
+    await conn.execute(
+      `UPDATE inventory_location_stock
+       SET quantity = quantity + ?
+       WHERE location_id = ? AND batch_id = ?`,
+      [delta, locationId, batchId],
+    );
+    return;
+  }
+  await conn.execute(
+    `INSERT INTO inventory_location_stock (branch_id, location_id, batch_id, quantity)
+     VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE quantity = quantity + ?`,
+    [branchId, locationId, batchId, delta, delta],
+  );
+};
+
+const insertLocationTransferTx = async (
+  conn,
+  { branch_id, batch_id, from_location_id, to_location_id, quantity, notes, performed_by },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO location_transfers
+       (branch_id, batch_id, from_location_id, to_location_id, quantity, notes, performed_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [branch_id, batch_id, from_location_id ?? null, to_location_id, quantity, notes ?? null, performed_by],
+  );
+  return result.insertId;
+};
+
 module.exports = {
   findInventory,
   findMovements,
@@ -522,4 +732,14 @@ module.exports = {
   findOrderpointById,
   upsertOrderpoint,
   deleteOrderpoint,
+  findBranchLocations,
+  findBranchLocationById,
+  clearDefaultLocationTx,
+  createBranchLocationTx,
+  findLocationStock,
+  findLocationMoves,
+  lockLocationStockRow,
+  getAllocatedSumForBatchTx,
+  upsertLocationStockDeltaTx,
+  insertLocationTransferTx,
 };

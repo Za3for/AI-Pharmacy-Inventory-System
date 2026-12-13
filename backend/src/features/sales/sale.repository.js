@@ -66,7 +66,18 @@ const lockBatchInventoryForSale = async (conn, branchId, batchId) => {
        i.batch_id,
        i.quantity,
        i.reserved_quantity,
-       (i.quantity - i.reserved_quantity) AS available_quantity,
+       COALESCE((
+         SELECT SUM(ils.quantity)
+         FROM inventory_location_stock ils
+         INNER JOIN branch_locations bl ON bl.location_id = ils.location_id
+         WHERE ils.branch_id = i.branch_id AND ils.batch_id = i.batch_id AND bl.is_sellable = 0
+       ), 0) AS quarantined_quantity,
+       GREATEST(0, i.quantity - i.reserved_quantity - COALESCE((
+         SELECT SUM(ils.quantity)
+         FROM inventory_location_stock ils
+         INNER JOIN branch_locations bl ON bl.location_id = ils.location_id
+         WHERE ils.branch_id = i.branch_id AND ils.batch_id = i.batch_id AND bl.is_sellable = 0
+       ), 0)) AS available_quantity,
        b.medicine_id,
        b.batch_number,
        b.expiry_date,
@@ -105,7 +116,12 @@ const lockFefoBatchesForMedicine = async (conn, branchId, medicineId) => {
        i.batch_id,
        i.quantity,
        i.reserved_quantity,
-       (i.quantity - i.reserved_quantity) AS available_quantity,
+       GREATEST(0, i.quantity - i.reserved_quantity - COALESCE((
+         SELECT SUM(ils.quantity)
+         FROM inventory_location_stock ils
+         INNER JOIN branch_locations bl ON bl.location_id = ils.location_id
+         WHERE ils.branch_id = i.branch_id AND ils.batch_id = i.batch_id AND bl.is_sellable = 0
+       ), 0)) AS available_quantity,
        b.medicine_id,
        b.batch_number,
        b.expiry_date,
@@ -130,7 +146,12 @@ const lockFefoBatchesForMedicine = async (conn, branchId, medicineId) => {
              ELSE NULL END
          ) > CURDATE()
        )
-       AND (i.quantity - i.reserved_quantity) > 0
+       AND GREATEST(0, i.quantity - i.reserved_quantity - COALESCE((
+         SELECT SUM(ils.quantity)
+         FROM inventory_location_stock ils
+         INNER JOIN branch_locations bl ON bl.location_id = ils.location_id
+         WHERE ils.branch_id = i.branch_id AND ils.batch_id = i.batch_id AND bl.is_sellable = 0
+       ), 0)) > 0
      ORDER BY b.expiry_date ASC, b.batch_id ASC
      FOR UPDATE`,
     [branchId, medicineId],

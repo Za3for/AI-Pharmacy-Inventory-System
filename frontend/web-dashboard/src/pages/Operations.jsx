@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Check, ClipboardCheck, ClipboardList, Flame, Plus, Printer, RefreshCw, RotateCcw, ShoppingCart, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ClipboardCheck, ClipboardList, Flame, MapPin, Plus, Printer, RefreshCw, RotateCcw, ShoppingCart, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import M5OperationsPanel from '../components/M5OperationsPanel';
 import M7OrderpointsPanel from '../components/M7OrderpointsPanel';
+import M8LocationsPanel from '../components/M8LocationsPanel';
 import { getInventory } from '../services/inventoryApi';
 import {
   completeTransfer,
@@ -76,7 +77,7 @@ export default function Operations() {
   const { lang, tr } = usePreferences();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const VALID_TABS = ['transfers', 'purchases', 'receiving', 'scrap', 'cycle-counts', 'supplier-returns', 'orderpoints'];
+  const VALID_TABS = ['transfers', 'purchases', 'receiving', 'scrap', 'cycle-counts', 'supplier-returns', 'orderpoints', 'locations'];
   const [tab, setTab] = useState(VALID_TABS.includes(tabParam) ? tabParam : 'transfers');
   const [transfers, setTransfers] = useState([]);
   const [purchases, setPurchases] = useState([]);
@@ -519,6 +520,9 @@ export default function Operations() {
         <Button variant={tab === 'orderpoints' ? 'primary' : 'secondary'} onClick={() => switchTab('orderpoints')}>
           <SlidersHorizontal size={15} /> {tr('Reordering Rules', 'قواعد إعادة الطلب')}
         </Button>
+        <Button variant={tab === 'locations' ? 'primary' : 'secondary'} onClick={() => switchTab('locations')}>
+          <MapPin size={15} /> {tr('Sub-Locations', 'المواقع الداخلية')}
+        </Button>
       </div>
 
       {showForm && (tab === 'transfers' || tab === 'purchases') && (
@@ -764,6 +768,8 @@ export default function Operations() {
             </AsyncState>
           </Card>
         </div>
+      ) : tab === 'locations' ? (
+        <M8LocationsPanel branches={branches} fullInventory={fullInventory} />
       ) : tab === 'orderpoints' ? (
         <M7OrderpointsPanel branches={branches} medicines={medicines} />
       ) : ['scrap', 'cycle-counts', 'supplier-returns'].includes(tab) ? (

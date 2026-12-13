@@ -10,6 +10,9 @@ const {
   validateCreateCycleCount,
   validateGetOrderpointsQuery,
   validateUpsertOrderpoint,
+  validateGetLocationsQuery,
+  validateCreateLocation,
+  validateMoveLocationStock,
 } = require("./inventory.validator");
 const authenticateToken = require("../../shared/middleware/auth.middleware");
 const {
@@ -95,6 +98,45 @@ router.delete(
   authorizeRoles("admin", "manager"),
   validateIdParam("id"),
   inventoryController.deleteOrderpoint,
+);
+
+// M8: Internal Branch Sub-Locations
+router.get(
+  "/locations",
+  authenticateReadOnlyOrAgent,
+  validateGetLocationsQuery,
+  inventoryController.getBranchLocations,
+);
+
+router.post(
+  "/locations",
+  authenticateToken,
+  authorizeRoles("admin", "manager"),
+  validateCreateLocation,
+  inventoryController.createBranchLocation,
+);
+
+router.get(
+  "/locations/stock",
+  authenticateReadOnlyOrAgent,
+  validateGetLocationsQuery,
+  inventoryController.getLocationStock,
+);
+
+router.get(
+  "/locations/moves",
+  authenticateToken,
+  authorizeRoles("admin", "manager", "inventory_staff", "pharmacist"),
+  validateGetLocationsQuery,
+  inventoryController.getLocationMoves,
+);
+
+router.post(
+  "/locations/move",
+  authenticateToken,
+  authorizeRoles("admin", "manager", "inventory_staff"),
+  validateMoveLocationStock,
+  inventoryController.moveLocationStock,
 );
 
 module.exports = router;
