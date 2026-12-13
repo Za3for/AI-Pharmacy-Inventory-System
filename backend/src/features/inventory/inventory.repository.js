@@ -15,22 +15,45 @@ const findInventory = async ({
       i.batch_id,
       b.batch_number,
       b.expiry_date,
+      b.removal_date,
       b.purchase_price,
       b.selling_price,
       m.medicine_id,
       m.medicine_name,
       m.generic_name,
+      m.barcode,
       m.unit,
       m.minimum_stock,
+      m.removal_days_before_expiry,
+      COALESCE(op.min_quantity, m.minimum_stock) AS effective_min_stock,
+      op.max_quantity AS orderpoint_max_quantity,
+      COALESCE(op.order_multiple, 1) AS order_multiple,
+      COALESCE(op.lead_time_days, 3) AS lead_time_days,
       i.quantity,
       i.reserved_quantity,
       (i.quantity - i.reserved_quantity) AS available_quantity,
       (b.expiry_date <= CURDATE()) AS is_expired,
+      COALESCE(
+        b.removal_date,
+        CASE WHEN m.removal_days_before_expiry > 0
+          THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+          ELSE NULL END
+      ) AS effective_removal_date,
+      (
+        COALESCE(
+          b.removal_date,
+          CASE WHEN m.removal_days_before_expiry > 0
+            THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+            ELSE NULL END
+        ) <= CURDATE()
+      ) AS is_past_removal_date,
       i.updated_at
     FROM inventory i
     INNER JOIN branches br ON i.branch_id = br.branch_id
     INNER JOIN batches b ON i.batch_id = b.batch_id
     INNER JOIN medicines m ON b.medicine_id = m.medicine_id
+    LEFT JOIN branch_orderpoints op
+      ON op.branch_id = i.branch_id AND op.medicine_id = m.medicine_id AND op.is_active = 1
   `;
 
   const conditions = [];
@@ -52,7 +75,7 @@ const findInventory = async ({
     params.push(expiringWithinDays);
   }
   if (lowStockOnly) {
-    conditions.push(`(i.quantity - i.reserved_quantity) <= m.minimum_stock`);
+    conditions.push(`(i.quantity - i.reserved_quantity) <= COALESCE(op.min_quantity, m.minimum_stock)`);
   }
 
   if (conditions.length > 0) {
@@ -378,6 +401,111 @@ const insertCycleCountItem = async (
   return result.insertId;
 };
 
+const findOrderpoints = async ({ branchId = null, medicineId = null } = {}) => {
+  const conditions = [];
+  const params = [];
+
+  if (branchId) {
+    conditions.push(`op.branch_id = ?`);
+    params.push(branchId);
+  }
+  if (medicineId) {
+    conditions.push(`op.medicine_id = ?`);
+    params.push(medicineId);
+  }
+
+  let sql = `
+    SELECT
+      op.orderpoint_id,
+      op.branch_id,
+      br.branch_name,
+      op.medicine_id,
+      m.medicine_name,
+      m.unit,
+      m.minimum_stock AS global_minimum_stock,
+      op.min_quantity,
+      op.max_quantity,
+      op.order_multiple,
+      op.lead_time_days,
+      op.is_active,
+      op.updated_by,
+      u.full_name AS updated_by_name,
+      op.updated_at
+    FROM branch_orderpoints op
+    INNER JOIN branches br ON br.branch_id = op.branch_id
+    INNER JOIN medicines m ON m.medicine_id = op.medicine_id
+    LEFT JOIN users u ON u.user_id = op.updated_by
+  `;
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+  sql += ` ORDER BY br.branch_name ASC, m.medicine_name ASC`;
+
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const findOrderpointById = async (orderpointId) => {
+  const [rows] = await pool.execute(
+    `SELECT * FROM branch_orderpoints WHERE orderpoint_id = ? LIMIT 1`,
+    [orderpointId],
+  );
+  return rows[0] || null;
+};
+
+const upsertOrderpoint = async ({
+  branch_id,
+  medicine_id,
+  min_quantity,
+  max_quantity,
+  order_multiple,
+  lead_time_days,
+  is_active,
+  updated_by,
+}) => {
+  await pool.execute(
+    `INSERT INTO branch_orderpoints
+       (branch_id, medicine_id, min_quantity, max_quantity, order_multiple, lead_time_days, is_active, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       min_quantity = VALUES(min_quantity),
+       max_quantity = VALUES(max_quantity),
+       order_multiple = VALUES(order_multiple),
+       lead_time_days = VALUES(lead_time_days),
+       is_active = VALUES(is_active),
+       updated_by = VALUES(updated_by)`,
+    [
+      branch_id,
+      medicine_id,
+      min_quantity,
+      max_quantity,
+      order_multiple,
+      lead_time_days,
+      is_active ? 1 : 0,
+      updated_by,
+    ],
+  );
+  const [rows] = await pool.execute(
+    `SELECT
+       op.*, br.branch_name, m.medicine_name, m.unit
+     FROM branch_orderpoints op
+     INNER JOIN branches br ON br.branch_id = op.branch_id
+     INNER JOIN medicines m ON m.medicine_id = op.medicine_id
+     WHERE op.branch_id = ? AND op.medicine_id = ?
+     LIMIT 1`,
+    [branch_id, medicine_id],
+  );
+  return rows[0] || null;
+};
+
+const deleteOrderpoint = async (orderpointId) => {
+  const [result] = await pool.execute(
+    `DELETE FROM branch_orderpoints WHERE orderpoint_id = ?`,
+    [orderpointId],
+  );
+  return result.affectedRows;
+};
+
 module.exports = {
   findInventory,
   findMovements,
@@ -390,4 +518,8 @@ module.exports = {
   findCycleCounts,
   insertCycleCount,
   insertCycleCountItem,
+  findOrderpoints,
+  findOrderpointById,
+  upsertOrderpoint,
+  deleteOrderpoint,
 };

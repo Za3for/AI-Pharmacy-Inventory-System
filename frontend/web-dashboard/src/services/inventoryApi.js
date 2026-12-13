@@ -31,6 +31,12 @@ export const getInventory = async (params = {}) => {
       purchasePrice: Number(row.purchase_price || 0),
       sellingPrice: Number(row.selling_price || 0),
       isExpired: Boolean(row.is_expired),
+      effectiveMinStock: Number(row.effective_min_stock ?? row.minimum_stock ?? 0),
+      orderpointMaxQuantity: row.orderpoint_max_quantity != null ? Number(row.orderpoint_max_quantity) : null,
+      orderMultiple: Number(row.order_multiple || 1),
+      leadTimeDays: Number(row.lead_time_days ?? 3),
+      effectiveRemovalDate: row.effective_removal_date ? String(row.effective_removal_date).slice(0, 10) : null,
+      isPastRemovalDate: Boolean(row.is_past_removal_date),
       avgDailyDemand: Number(row.avg_daily_demand || 0),
     })),
   };
@@ -83,5 +89,48 @@ export const createSupplierReturn = async (payload) => {
   return apiRequest('/purchases/returns', {
     method: 'POST',
     body: JSON.stringify(payload),
+  });
+};
+
+export const getOrderpoints = async (params = {}) => {
+  const queryParams = {};
+  if (params.branchId) queryParams.branch_id = params.branchId;
+  if (params.medicineId) queryParams.medicine_id = params.medicineId;
+  const query = new URLSearchParams(queryParams).toString();
+  const data = await apiRequest(`/inventory/orderpoints${query ? `?${query}` : ''}`);
+  const rows = Array.isArray(data) ? data : data?.data || data?.items || [];
+  return { items: rows };
+};
+
+export const upsertOrderpoint = async (payload) => {
+  return apiRequest('/inventory/orderpoints', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const deleteOrderpoint = async (orderpointId) => {
+  return apiRequest(`/inventory/orderpoints/${orderpointId}`, {
+    method: 'DELETE',
+  });
+};
+
+export const getMedicineUoms = async (medicineId = null) => {
+  const path = medicineId ? `/products/medicines/${medicineId}/uoms` : '/products/uoms';
+  const data = await apiRequest(path);
+  const rows = Array.isArray(data) ? data : data?.data || data?.items || [];
+  return { items: rows };
+};
+
+export const createMedicineUom = async (medicineId, payload) => {
+  return apiRequest(`/products/medicines/${medicineId}/uoms`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const deleteMedicineUom = async (uomId) => {
+  return apiRequest(`/products/uoms/${uomId}`, {
+    method: 'DELETE',
   });
 };

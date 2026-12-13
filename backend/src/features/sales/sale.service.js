@@ -79,6 +79,16 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
           );
         }
 
+        if (batchInv.is_past_removal_date) {
+          const remDate = batchInv.effective_removal_date
+            ? String(batchInv.effective_removal_date).slice(0, 10)
+            : "";
+          throw new AppError(
+            `Batch ${batchInv.batch_number} has reached its shelf removal date${remDate ? ` (${remDate})` : ""} and cannot be sold.`,
+            400,
+          );
+        }
+
         if (Number(batchInv.available_quantity) < item.quantity) {
           throw new AppError(
             `Insufficient available stock in batch ${batchInv.batch_number}.`,

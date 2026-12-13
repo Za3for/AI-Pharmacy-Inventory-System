@@ -78,6 +78,7 @@ const findAllMedicines = async ({ search = null, categoryId = null, isActive = n
       m.manufacturer,
       m.unit,
       m.minimum_stock,
+      m.removal_days_before_expiry,
       m.is_active,
       m.created_at
     FROM medicines m
@@ -122,6 +123,7 @@ const findMedicineById = async (medicineId) => {
        m.manufacturer,
        m.unit,
        m.minimum_stock,
+       m.removal_days_before_expiry,
        m.is_active,
        m.created_at
      FROM medicines m
@@ -144,8 +146,8 @@ const findMedicineByBarcode = async (barcode) => {
 const createMedicine = async (data) => {
   const [result] = await pool.execute(
     `INSERT INTO medicines
-       (category_id, medicine_name, generic_name, barcode, manufacturer, unit, minimum_stock, is_active)
-     VALUES (?, ?, ?, ?, ?, ?, ?, TRUE)`,
+       (category_id, medicine_name, generic_name, barcode, manufacturer, unit, minimum_stock, removal_days_before_expiry, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
     [
       data.category_id ?? null,
       data.medicine_name,
@@ -154,6 +156,7 @@ const createMedicine = async (data) => {
       data.manufacturer ?? null,
       data.unit || "piece",
       data.minimum_stock ?? 0,
+      data.removal_days_before_expiry ?? 0,
     ],
   );
   return result.insertId;
@@ -168,6 +171,7 @@ const updateMedicine = async (medicineId, fields) => {
     "manufacturer",
     "unit",
     "minimum_stock",
+    "removal_days_before_expiry",
     "is_active",
   ];
   const setClauses = [];
@@ -274,12 +278,13 @@ const findBatchByMedicineAndNumber = async (medicineId, batchNumber) => {
 const createBatch = async (data) => {
   const [result] = await pool.execute(
     `INSERT INTO batches
-       (medicine_id, batch_number, expiry_date, purchase_price, selling_price)
-     VALUES (?, ?, ?, ?, ?)`,
+       (medicine_id, batch_number, expiry_date, removal_date, purchase_price, selling_price)
+     VALUES (?, ?, ?, ?, ?, ?)`,
     [
       data.medicine_id,
       data.batch_number,
       data.expiry_date,
+      data.removal_date ?? null,
       data.purchase_price ?? 0,
       data.selling_price ?? 0,
     ],
@@ -288,7 +293,7 @@ const createBatch = async (data) => {
 };
 
 const updateBatch = async (batchId, fields) => {
-  const allowed = ["expiry_date", "purchase_price", "selling_price"];
+  const allowed = ["expiry_date", "removal_date", "purchase_price", "selling_price"];
   const setClauses = [];
   const params = [];
 
@@ -308,6 +313,93 @@ const updateBatch = async (batchId, fields) => {
   return result.affectedRows;
 };
 
+const findUoms = async ({ medicineId = null, barcode = null } = {}) => {
+  const conditions = [];
+  const params = [];
+  if (medicineId) {
+    conditions.push(`u.medicine_id = ?`);
+    params.push(medicineId);
+  }
+  if (barcode) {
+    conditions.push(`u.barcode = ?`);
+    params.push(barcode);
+  }
+  let sql = `
+    SELECT
+      u.uom_id,
+      u.medicine_id,
+      m.medicine_name,
+      m.unit AS base_unit,
+      u.uom_name,
+      u.conversion_factor,
+      u.barcode,
+      u.is_purchase_default,
+      u.is_sale_default,
+      u.is_active,
+      u.created_at
+    FROM medicine_uoms u
+    INNER JOIN medicines m ON m.medicine_id = u.medicine_id
+  `;
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+  sql += ` ORDER BY u.medicine_id ASC, u.conversion_factor ASC`;
+  const [rows] = await pool.execute(sql, params);
+  return rows;
+};
+
+const findUomById = async (uomId) => {
+  const [rows] = await pool.execute(
+    `SELECT * FROM medicine_uoms WHERE uom_id = ? LIMIT 1`,
+    [uomId],
+  );
+  return rows[0] || null;
+};
+
+const findUomByBarcode = async (barcode) => {
+  const [rows] = await pool.execute(
+    `SELECT uom_id, medicine_id, uom_name, conversion_factor, barcode
+     FROM medicine_uoms
+     WHERE barcode = ?
+     LIMIT 1`,
+    [barcode],
+  );
+  return rows[0] || null;
+};
+
+const clearUomDefaultTx = async (conn, medicineId, columnName) => {
+  if (!["is_purchase_default", "is_sale_default"].includes(columnName)) return;
+  await conn.execute(
+    `UPDATE medicine_uoms SET ${columnName} = FALSE WHERE medicine_id = ?`,
+    [medicineId],
+  );
+};
+
+const createUomTx = async (
+  conn,
+  { medicine_id, uom_name, conversion_factor, barcode, is_purchase_default, is_sale_default },
+) => {
+  const [result] = await conn.execute(
+    `INSERT INTO medicine_uoms
+       (medicine_id, uom_name, conversion_factor, barcode, is_purchase_default, is_sale_default, is_active)
+     VALUES (?, ?, ?, ?, ?, ?, TRUE)`,
+    [
+      medicine_id,
+      uom_name,
+      conversion_factor,
+      barcode ?? null,
+      is_purchase_default ? 1 : 0,
+      is_sale_default ? 1 : 0,
+    ],
+  );
+  return result.insertId;
+};
+
+const deleteUom = async (uomId) => {
+  const [result] = await pool.execute(`DELETE FROM medicine_uoms WHERE uom_id = ?`, [uomId]);
+  return result.affectedRows;
+};
+
 module.exports = {
   findAllCategories,
   findCategoryById,
@@ -324,4 +416,10 @@ module.exports = {
   findBatchByMedicineAndNumber,
   createBatch,
   updateBatch,
+  findUoms,
+  findUomById,
+  findUomByBarcode,
+  clearUomDefaultTx,
+  createUomTx,
+  deleteUom,
 };

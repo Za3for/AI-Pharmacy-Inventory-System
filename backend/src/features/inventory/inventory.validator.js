@@ -321,6 +321,84 @@ const validateCreateCycleCount = (req, res, next) => {
   return next();
 };
 
+const validateGetOrderpointsQuery = (req, res, next) => {
+  const { branch_id, medicine_id } = req.query;
+  const filters = {};
+
+  if (branch_id !== undefined && branch_id !== "") {
+    const parsed = parsePositiveInt(branch_id);
+    if (!parsed) return next(new AppError("Invalid branch_id query parameter.", 400));
+    filters.branchId = parsed;
+  }
+
+  if (medicine_id !== undefined && medicine_id !== "") {
+    const parsed = parsePositiveInt(medicine_id);
+    if (!parsed) return next(new AppError("Invalid medicine_id query parameter.", 400));
+    filters.medicineId = parsed;
+  }
+
+  req.validatedQuery = filters;
+  return next();
+};
+
+const validateUpsertOrderpoint = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(new AppError("Validation failed", 400, ["Request body must be a JSON object."]));
+  }
+
+  const errors = [];
+  const sanitized = {};
+
+  if (req.body.branch_id !== undefined && req.body.branch_id !== "") {
+    const branchId = parsePositiveInt(req.body.branch_id);
+    if (!branchId) errors.push("A valid branch_id is required.");
+    else sanitized.branch_id = branchId;
+  }
+
+  const medicineId = parsePositiveInt(req.body.medicine_id);
+  if (!medicineId) errors.push("A valid medicine_id is required.");
+  else sanitized.medicine_id = medicineId;
+
+  const minQty = Number(req.body.min_quantity);
+  if (!Number.isSafeInteger(minQty) || minQty < 0) {
+    errors.push("min_quantity must be a non-negative integer.");
+  } else {
+    sanitized.min_quantity = minQty;
+  }
+
+  const maxQty = req.body.max_quantity !== undefined ? Number(req.body.max_quantity) : 0;
+  if (!Number.isSafeInteger(maxQty) || maxQty < 0) {
+    errors.push("max_quantity must be a non-negative integer.");
+  } else if (maxQty > 0 && Number.isSafeInteger(minQty) && maxQty < minQty) {
+    errors.push("max_quantity must be 0 or greater than or equal to min_quantity.");
+  } else {
+    sanitized.max_quantity = maxQty;
+  }
+
+  const multiple = req.body.order_multiple !== undefined ? Number(req.body.order_multiple) : 1;
+  if (!Number.isSafeInteger(multiple) || multiple < 1) {
+    errors.push("order_multiple must be an integer >= 1.");
+  } else {
+    sanitized.order_multiple = multiple;
+  }
+
+  const leadDays = req.body.lead_time_days !== undefined ? Number(req.body.lead_time_days) : 3;
+  if (!Number.isSafeInteger(leadDays) || leadDays < 0 || leadDays > 365) {
+    errors.push("lead_time_days must be an integer between 0 and 365.");
+  } else {
+    sanitized.lead_time_days = leadDays;
+  }
+
+  sanitized.is_active = req.body.is_active === undefined ? true : Boolean(req.body.is_active);
+
+  if (errors.length > 0) {
+    return next(new AppError("Validation failed", 400, errors));
+  }
+
+  req.body = sanitized;
+  return next();
+};
+
 module.exports = {
   validateGetInventoryQuery,
   validateGetMovementsQuery,
@@ -329,4 +407,6 @@ module.exports = {
   validateCreateScrap,
   validateGetCycleCountsQuery,
   validateCreateCycleCount,
+  validateGetOrderpointsQuery,
+  validateUpsertOrderpoint,
 };

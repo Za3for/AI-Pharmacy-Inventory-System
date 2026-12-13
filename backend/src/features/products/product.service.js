@@ -1,11 +1,22 @@
+const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
+const { withTransaction } = require("../../shared/utils/branch-scope");
 const productRepository = require("./product.repository");
 
 const formatMedicine = (med) => ({
   ...med,
   is_active: Boolean(med.is_active),
   minimum_stock: Number(med.minimum_stock),
+  removal_days_before_expiry: Number(med.removal_days_before_expiry || 0),
+});
+
+const formatUom = (u) => ({
+  ...u,
+  conversion_factor: Number(u.conversion_factor),
+  is_purchase_default: Boolean(u.is_purchase_default),
+  is_sale_default: Boolean(u.is_sale_default),
+  is_active: Boolean(u.is_active),
 });
 
 const formatBatch = (batch) => ({
@@ -85,6 +96,10 @@ const createMedicine = async (data, actorUserId) => {
   if (data.barcode) {
     const dupBarcode = await productRepository.findMedicineByBarcode(data.barcode);
     if (dupBarcode) throw new AppError("Barcode already exists", 409);
+    if (typeof productRepository.findUomByBarcode === "function") {
+      const dupUom = await productRepository.findUomByBarcode(data.barcode);
+      if (dupUom) throw new AppError("Barcode is already assigned to a medicine UoM", 409);
+    }
   }
 
   const medicineId = await productRepository.createMedicine(data);
@@ -111,6 +126,10 @@ const updateMedicine = async (medicineId, updates, actorUserId) => {
   if (updates.barcode && updates.barcode !== existing.barcode) {
     const dup = await productRepository.findMedicineByBarcode(updates.barcode);
     if (dup) throw new AppError("Barcode already exists", 409);
+    if (typeof productRepository.findUomByBarcode === "function") {
+      const dupUom = await productRepository.findUomByBarcode(updates.barcode);
+      if (dupUom) throw new AppError("Barcode is already assigned to a medicine UoM", 409);
+    }
   }
 
   await productRepository.updateMedicine(medicineId, updates);
@@ -200,6 +219,70 @@ const updateBatch = async (batchId, updates, actorUserId) => {
   return formatBatch(await productRepository.findBatchById(batchId));
 };
 
+// --- Medicine UoMs ---
+
+const getUoms = async (filters = {}) => {
+  const rows = await productRepository.findUoms(filters);
+  return rows.map(formatUom);
+};
+
+const createMedicineUom = async (medicineId, data, actorUserId) => {
+  const med = await productRepository.findMedicineById(medicineId);
+  if (!med) throw new AppError("Medicine not found", 404);
+
+  if (data.barcode) {
+    const dupMed = await productRepository.findMedicineByBarcode(data.barcode);
+    if (dupMed) {
+      throw new AppError("Barcode is already assigned to a medicine", 409);
+    }
+    const dupUom = await productRepository.findUomByBarcode(data.barcode);
+    if (dupUom) {
+      throw new AppError("Barcode is already assigned to another UoM", 409);
+    }
+  }
+
+  const uomId = await withTransaction(pool, async (conn) => {
+    if (data.is_purchase_default) {
+      await productRepository.clearUomDefaultTx(conn, medicineId, "is_purchase_default");
+    }
+    if (data.is_sale_default) {
+      await productRepository.clearUomDefaultTx(conn, medicineId, "is_sale_default");
+    }
+    const insertedId = await productRepository.createUomTx(conn, {
+      medicine_id: medicineId,
+      ...data,
+    });
+    await auditLogger.logAudit(
+      {
+        userId: actorUserId,
+        action: "MEDICINE_UOM_CREATED",
+        entityType: "medicine_uom",
+        entityId: insertedId,
+        details: { medicine_id: medicineId, ...data },
+      },
+      conn,
+    );
+    return insertedId;
+  });
+
+  return formatUom(await productRepository.findUomById(uomId));
+};
+
+const deleteMedicineUom = async (uomId, actorUserId) => {
+  const existing = await productRepository.findUomById(uomId);
+  if (!existing) throw new AppError("UoM not found", 404);
+
+  await productRepository.deleteUom(uomId);
+  await auditLogger.logAudit({
+    userId: actorUserId,
+    action: "MEDICINE_UOM_DELETED",
+    entityType: "medicine_uom",
+    entityId: uomId,
+    details: { medicine_id: existing.medicine_id, uom_name: existing.uom_name },
+  });
+  return { deleted: true, uom_id: Number(uomId) };
+};
+
 module.exports = {
   getCategories,
   createCategory,
@@ -213,4 +296,7 @@ module.exports = {
   getBatchById,
   createBatch,
   updateBatch,
+  getUoms,
+  createMedicineUom,
+  deleteMedicineUom,
 };

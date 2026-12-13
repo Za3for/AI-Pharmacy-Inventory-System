@@ -153,6 +153,7 @@ describe("Pharmacy Operations Integration Tests (Products, Suppliers, Inventory,
     mock.method(productRepository, "findMedicineByBarcode", async (barcode) =>
       medicines.find((m) => m.barcode === barcode) || null,
     );
+    mock.method(productRepository, "findUomByBarcode", async () => null);
     mock.method(productRepository, "createMedicine", async (data) => {
       const id = medicines.length + 1;
       medicines.push({ medicine_id: id, is_active: 1, minimum_stock: 5, ...data });

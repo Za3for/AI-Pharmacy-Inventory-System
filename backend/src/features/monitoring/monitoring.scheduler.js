@@ -582,14 +582,19 @@ async function getAlertById(alertId, user = null) {
   const medId = Number(alert.medicine_id);
   const branchId = Number(alert.branch_id);
 
-  // 1. Live medicine metadata + batches in the alert's branch
+  // 1. Live medicine metadata + per-branch orderpoint override + batches in the alert's branch
   const [medRows] = await pool.execute(
-    `SELECT medicine_id, medicine_name, generic_name, unit, minimum_stock
-     FROM medicines WHERE medicine_id = ? LIMIT 1`,
-    [medId],
+    `SELECT m.medicine_id, m.medicine_name, m.generic_name, m.unit, m.minimum_stock,
+            op.min_quantity AS op_min_quantity, op.max_quantity AS op_max_quantity, op.order_multiple AS op_order_multiple
+     FROM medicines m
+     LEFT JOIN branch_orderpoints op
+       ON op.branch_id = ? AND op.medicine_id = m.medicine_id AND op.is_active = 1
+     WHERE m.medicine_id = ? LIMIT 1`,
+    [branchId, medId],
   );
   const med = medRows[0] || {};
-  const safetyStock = med.minimum_stock != null && Number(med.minimum_stock) > 0 ? Number(med.minimum_stock) : null;
+  const effectiveMin = med.op_min_quantity != null ? Number(med.op_min_quantity) : Number(med.minimum_stock || 0);
+  const safetyStock = effectiveMin > 0 ? effectiveMin : null;
 
   const [batchRows] = await pool.execute(
     `SELECT b.batch_id, b.batch_number, b.expiry_date, i.quantity, i.reserved_quantity

@@ -37,8 +37,12 @@ _SIGN = {
     "purchase": 1,
     "transfer_in": 1,
     "return": 1,
+    "adjustment_in": 1,
     "transfer_out": -1,
     "sale": -1,
+    "scrap": -1,
+    "supplier_return": -1,
+    "adjustment_out": -1,
     "expired": -1,
     "damage": -1,
     "write_off": -1,
@@ -129,24 +133,44 @@ class SqlInventoryRepository:
             where.append("i.branch_id = %s"); params.append(self._int_or_none(branch_id))
         if medicine_id is not None:
             where.append("b.medicine_id = %s"); params.append(self._int_or_none(medicine_id))
-        rows = self._query(
-            "SELECT i.inventory_id, i.branch_id, b.batch_id, b.medicine_id, b.batch_number, b.expiry_date, "
-            "i.quantity, i.reserved_quantity, b.created_at "
-            "FROM inventory i JOIN batches b ON b.batch_id = i.batch_id "
-            f"WHERE {' AND '.join(where)} ORDER BY i.branch_id, b.medicine_id, b.expiry_date, i.inventory_id",
-            params,
-        )
+        try:
+            rows = self._query(
+                "SELECT i.inventory_id, i.branch_id, b.batch_id, b.medicine_id, b.batch_number, b.expiry_date, "
+                "b.removal_date, m.removal_days_before_expiry, i.quantity, i.reserved_quantity, b.created_at "
+                "FROM inventory i JOIN batches b ON b.batch_id = i.batch_id "
+                "JOIN medicines m ON m.medicine_id = b.medicine_id "
+                f"WHERE {' AND '.join(where)} ORDER BY i.branch_id, b.medicine_id, b.expiry_date, i.inventory_id",
+                params,
+            )
+        except Exception:
+            rows = self._query(
+                "SELECT i.inventory_id, i.branch_id, b.batch_id, b.medicine_id, b.batch_number, b.expiry_date, "
+                "i.quantity, i.reserved_quantity, b.created_at "
+                "FROM inventory i JOIN batches b ON b.batch_id = i.batch_id "
+                f"WHERE {' AND '.join(where)} ORDER BY i.branch_id, b.medicine_id, b.expiry_date, i.inventory_id",
+                params,
+            )
         today = self._status_date or date.today()
         out: list[InventoryBatch] = []
         for r in rows:
             expiry = _as_date(r["expiry_date"])
+            rem_date_raw = r.get("removal_date")
+            rem_days = int(r.get("removal_days_before_expiry") or 0)
+            eff_removal = _as_date(rem_date_raw) if rem_date_raw is not None else (
+                expiry - timedelta(days=rem_days) if rem_days > 0 else None
+            )
             qty = max(0.0, float(r["quantity"] or 0.0))
             reserved = min(max(0.0, float(r["reserved_quantity"] or 0.0)), qty)
+            if expiry <= today:
+                batch_status = "EXPIRED"
+            elif eff_removal is not None and eff_removal <= today:
+                batch_status = "QUARANTINED"
+            else:
+                batch_status = "AVAILABLE"
             out.append(InventoryBatch(
                 batch_id=str(r["inventory_id"]), branch_id=str(r["branch_id"]), medicine_id=str(r["medicine_id"]),
                 batch_number=str(r["batch_number"]), quantity=qty, reserved_quantity=reserved, expiry_date=expiry,
-                # Interim: no status column in the schema. Expiry is re-checked against as_of by every algorithm.
-                status="AVAILABLE" if expiry > today else "EXPIRED",
+                status=batch_status,
                 received_at=_as_datetime(r["created_at"]) if r["created_at"] is not None else None,
             ))
         return out

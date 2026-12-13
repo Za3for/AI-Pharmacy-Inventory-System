@@ -127,6 +127,44 @@ const updateBatch = async (req, res) => {
   });
 };
 
+const getUoms = async (req, res) => {
+  const medicineId = req.params.id
+    ? Number(req.params.id)
+    : req.query.medicine_id
+      ? Number(req.query.medicine_id)
+      : null;
+  const barcode = req.query.barcode ? String(req.query.barcode).trim() : null;
+  const uoms = await productService.getUoms({ medicineId, barcode });
+  return res.status(200).json({
+    success: true,
+    message: "Units of measure retrieved successfully.",
+    count: uoms.length,
+    data: uoms,
+  });
+};
+
+const createMedicineUom = async (req, res) => {
+  const uom = await productService.createMedicineUom(
+    Number(req.params.id),
+    req.body,
+    req.user.userId,
+  );
+  return res.status(201).json({
+    success: true,
+    message: "Unit of measure created successfully.",
+    data: uom,
+  });
+};
+
+const deleteMedicineUom = async (req, res) => {
+  const result = await productService.deleteMedicineUom(Number(req.params.id), req.user.userId);
+  return res.status(200).json({
+    success: true,
+    message: "Unit of measure deleted successfully.",
+    data: result,
+  });
+};
+
 module.exports = {
   getCategories,
   createCategory,
@@ -140,4 +178,7 @@ module.exports = {
   getBatchById,
   createBatch,
   updateBatch,
+  getUoms,
+  createMedicineUom,
+  deleteMedicineUom,
 };

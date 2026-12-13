@@ -142,6 +142,7 @@ export const getMedicines = async (params = {}) => {
       categoryId: m.category_id,
       unit: m.unit || 'Box',
       minThreshold: Number(m.minimum_stock || 0),
+      removalDaysBeforeExpiry: Number(m.removal_days_before_expiry || 0),
       barcode: m.barcode || '',
       manufacturer: m.manufacturer || '',
       unitPrice: medPrice > 0 ? medPrice : (stockInfo?.unitPrice || 0),
@@ -214,6 +215,9 @@ export const updateMedicine = async (id, payload) => {
       ...(matchedCat ? { category_id: matchedCat.category_id } : {}),
       unit: String(payload.unit || 'Box').trim() || 'Box',
       minimum_stock: Number.isFinite(parsedMin) && parsedMin >= 0 ? Math.trunc(parsedMin) : 10,
+      ...(payload.removalDaysBeforeExpiry !== undefined
+        ? { removal_days_before_expiry: Math.max(0, Math.min(365, Math.trunc(Number(payload.removalDaysBeforeExpiry) || 0))) }
+        : {}),
       ...(payload.barcode !== undefined ? { barcode: String(payload.barcode || '').trim() || null } : {}),
       ...(payload.manufacturer !== undefined ? { manufacturer: String(payload.manufacturer || '').trim() || null } : {}),
     }),

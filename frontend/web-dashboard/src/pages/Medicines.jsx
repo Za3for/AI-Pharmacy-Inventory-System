@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pencil, Plus, X } from 'lucide-react';
+import { Layers, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { createMedicine, getMedicines, updateMedicine } from '../services/pharmacyApi';
+import { createMedicineUom, deleteMedicineUom, getMedicineUoms } from '../services/inventoryApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, ModalPortal, PageHeader } from '../components/ui';
@@ -21,8 +22,14 @@ export default function Medicines() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ name: '', genericName: '', category: '', unit: 'Box', minThreshold: 15 });
   const [editTarget, setEditTarget] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', genericName: '', category: '', unit: 'Box', minThreshold: 15, barcode: '' });
+  const [editForm, setEditForm] = useState({ name: '', genericName: '', category: '', unit: 'Box', minThreshold: 15, removalDaysBeforeExpiry: 0, barcode: '' });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [uomTarget, setUomTarget] = useState(null);
+  const [uoms, setUoms] = useState([]);
+  const [uomLoading, setUomLoading] = useState(false);
+  const [uomError, setUomError] = useState('');
+  const [uomForm, setUomForm] = useState({ uom_name: 'Carton', conversion_factor: 12, barcode: '', is_purchase_default: true, is_sale_default: false });
+  const [savingUom, setSavingUom] = useState(false);
 
   const user = getUser();
   const isAdmin = canManageAdmin(user);
@@ -52,13 +59,65 @@ export default function Medicines() {
   }, [page, search, category]);
 
   useEffect(() => {
-    if (!editTarget) return undefined;
+    if (!editTarget && !uomTarget) return undefined;
     const onKeyDown = (e) => {
-      if (e.key === 'Escape' && !savingEdit) setEditTarget(null);
+      if (e.key === 'Escape' && !savingEdit && !savingUom) {
+        setEditTarget(null);
+        setUomTarget(null);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [editTarget, savingEdit]);
+  }, [editTarget, savingEdit, uomTarget, savingUom]);
+
+  const openUomModal = async (med) => {
+    setUomError('');
+    setUomTarget(med);
+    setUomLoading(true);
+    try {
+      const res = await getMedicineUoms(med.id);
+      setUoms(res.items || []);
+    } catch (err) {
+      setUomError(err.message || 'Failed to load units of measure.');
+    } finally {
+      setUomLoading(false);
+    }
+  };
+
+  const handleAddUom = async (e) => {
+    e.preventDefault();
+    if (!uomTarget || savingUom) return;
+    setSavingUom(true);
+    setUomError('');
+    try {
+      await createMedicineUom(uomTarget.id, {
+        uom_name: uomForm.uom_name.trim(),
+        conversion_factor: Number(uomForm.conversion_factor),
+        barcode: uomForm.barcode.trim() || null,
+        is_purchase_default: uomForm.is_purchase_default,
+        is_sale_default: uomForm.is_sale_default,
+      });
+      setUomForm({ uom_name: '', conversion_factor: 1, barcode: '', is_purchase_default: false, is_sale_default: false });
+      const res = await getMedicineUoms(uomTarget.id);
+      setUoms(res.items || []);
+    } catch (err) {
+      setUomError(err.message || 'Failed to add UoM.');
+    } finally {
+      setSavingUom(false);
+    }
+  };
+
+  const handleDeleteUom = async (uomId) => {
+    if (!uomTarget) return;
+    setUomError('');
+    try {
+      await deleteMedicineUom(uomId);
+      const res = await getMedicineUoms(uomTarget.id);
+      setUoms(res.items || []);
+    } catch (err) {
+      setUomError(err.message || 'Failed to delete UoM.');
+    }
+  };
 
   const openEditMedicine = (med) => {
     setError('');
@@ -69,6 +128,7 @@ export default function Medicines() {
       category: med.category || categories[0] || '',
       unit: med.unit || 'Box',
       minThreshold: med.minThreshold ?? 10,
+      removalDaysBeforeExpiry: med.removalDaysBeforeExpiry ?? 0,
       barcode: med.barcode || '',
     });
   };
@@ -226,14 +286,24 @@ export default function Medicines() {
                     </td>
                     {canEditCatalog && (
                       <td>
-                        <Button
-                          variant="secondary"
-                          style={{ padding: '5px 10px', fontSize: '12px' }}
-                          onClick={() => openEditMedicine(m)}
-                          aria-label={tr(`Edit ${m.name}`, `تعديل ${m.name}`)}
-                        >
-                          <Pencil size={13} /> {tr('Edit', 'تعديل')}
-                        </Button>
+                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                          <Button
+                            variant="secondary"
+                            style={{ padding: '5px 10px', fontSize: '12px' }}
+                            onClick={() => openEditMedicine(m)}
+                            aria-label={tr(`Edit ${m.name}`, `تعديل ${m.name}`)}
+                          >
+                            <Pencil size={13} /> {tr('Edit', 'تعديل')}
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            style={{ padding: '5px 10px', fontSize: '12px' }}
+                            onClick={() => openUomModal(m)}
+                            aria-label={tr(`Units for ${m.name}`, `وحدات القياس لـ ${m.name}`)}
+                          >
+                            <Layers size={13} /> {tr('UoM', 'الوحدات')}
+                          </Button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -362,6 +432,20 @@ export default function Medicines() {
                   <input id="edit-med-bc" value={editForm.barcode} onChange={(e) => setEditForm({ ...editForm, barcode: e.target.value })} className="field-input" />
                 </div>
               </div>
+              <div>
+                <label htmlFor="edit-med-rem" style={{ display: 'block', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  {tr('Shelf Removal Days Before Expiry (0 = disabled)', 'أيام السحب من الرف قبل الانتهاء (0 = معطّل)')}
+                </label>
+                <input
+                  id="edit-med-rem"
+                  type="number"
+                  min="0"
+                  max="365"
+                  value={editForm.removalDaysBeforeExpiry}
+                  onChange={(e) => setEditForm({ ...editForm, removalDaysBeforeExpiry: e.target.value })}
+                  className="field-input"
+                />
+              </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
                 <Button type="button" variant="secondary" disabled={savingEdit} onClick={() => setEditTarget(null)}>
                   {tr('Cancel', 'إلغاء')}
@@ -373,6 +457,170 @@ export default function Medicines() {
             </form>
           </div>
         </div>
+        </ModalPortal>
+      )}
+
+      {uomTarget && (
+        <ModalPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={tr('Units of Measure', 'وحدات القياس')}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(2, 6, 23, 0.72)',
+              backdropFilter: 'blur(8px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '20px',
+              zIndex: 1200,
+            }}
+            onClick={() => !savingUom && setUomTarget(null)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '580px',
+                maxHeight: '88vh',
+                overflowY: 'auto',
+                borderRadius: '20px',
+                background: 'var(--surface-1)',
+                border: '1px solid var(--border-strong)',
+                boxShadow: '0 24px 60px rgba(0, 0, 0, 0.65)',
+                padding: '22px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>
+                    <Layers size={16} style={{ verticalAlign: 'middle', marginInlineEnd: '6px' }} />
+                    {tr('Units of Measure (UoM)', 'وحدات القياس والتحويل')} — {uomTarget.name}
+                  </h3>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    {tr('Base stock unit:', 'الوحدة الأساسية في المخزون:')} <strong>{uomTarget.unit}</strong>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label={tr('Close', 'إغلاق')}
+                  onClick={() => !savingUom && setUomTarget(null)}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {uomError && (
+                <div style={{ marginBottom: '10px', padding: '8px 12px', borderRadius: '10px', background: 'rgba(244,63,94,0.14)', color: '#fda4af', fontSize: '12.5px' }}>
+                  {uomError}
+                </div>
+              )}
+
+              {uomLoading ? (
+                <div style={{ padding: '14px', fontSize: '13px', color: 'var(--text-muted)' }}>{tr('Loading UoMs...', 'جاري التحميل...')}</div>
+              ) : uoms.length === 0 ? (
+                <div style={{ padding: '12px', fontSize: '12.5px', color: 'var(--text-muted)', background: 'var(--bg-muted)', borderRadius: '10px', marginBottom: '12px' }}>
+                  {tr('No pack/conversion units configured yet.', 'لا توجد وحدات قياس إضافية لهذا الدواء بعد.')}
+                </div>
+              ) : (
+                <div className="table-scroll" style={{ marginBottom: '14px' }}>
+                  <table className="clean-table">
+                    <thead>
+                      <tr>
+                        <th>{tr('Unit Name', 'اسم الوحدة')}</th>
+                        <th>{tr('Conversion', 'التحويل')}</th>
+                        <th>{tr('Pack Barcode', 'باركود العبوة')}</th>
+                        <th>{tr('Defaults', 'الافتراضي')}</th>
+                        <th />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {uoms.map((u) => (
+                        <tr key={u.uom_id}>
+                          <td style={{ fontWeight: 700 }}>{u.uom_name}</td>
+                          <td>1 = {u.conversion_factor} {uomTarget.unit}</td>
+                          <td style={{ fontFamily: 'monospace', fontSize: '12px' }}>{u.barcode || '—'}</td>
+                          <td style={{ fontSize: '11.5px' }}>
+                            {[u.is_purchase_default ? tr('Purchase', 'شراء') : null, u.is_sale_default ? tr('Sale', 'بيع') : null]
+                              .filter(Boolean)
+                              .join(' · ') || '—'}
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteUom(u.uom_id)}
+                              style={{ background: 'none', border: 'none', color: '#fb7185', cursor: 'pointer' }}
+                              aria-label={tr('Delete UoM', 'حذف الوحدة')}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <form onSubmit={handleAddUom} style={{ display: 'flex', flexDirection: 'column', gap: '10px', borderTop: '1px solid var(--border-soft)', paddingTop: '12px' }}>
+                <div style={{ fontSize: '12.5px', fontWeight: 700 }}>{tr('Add Conversion Unit', 'إضافة وحدة تحويل جديدة')}</div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <input
+                    className="field-input"
+                    required
+                    placeholder={tr('Unit name (e.g. Carton)', 'اسم الوحدة (مثال: كرتونة)')}
+                    value={uomForm.uom_name}
+                    onChange={(e) => setUomForm((p) => ({ ...p, uom_name: e.target.value }))}
+                  />
+                  <input
+                    className="field-input"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    placeholder={tr(`Base units per pack (${uomTarget.unit})`, `عدد الوحدات (${uomTarget.unit})`)}
+                    value={uomForm.conversion_factor}
+                    onChange={(e) => setUomForm((p) => ({ ...p, conversion_factor: e.target.value }))}
+                  />
+                </div>
+                <input
+                  className="field-input"
+                  placeholder={tr('Optional pack/carton EAN-13 barcode', 'باركود الكرتونة/العبوة (اختياري)')}
+                  value={uomForm.barcode}
+                  onChange={(e) => setUomForm((p) => ({ ...p, barcode: e.target.value }))}
+                />
+                <div style={{ display: 'flex', gap: '14px', fontSize: '12.5px', flexWrap: 'wrap' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={uomForm.is_purchase_default}
+                      onChange={(e) => setUomForm((p) => ({ ...p, is_purchase_default: e.target.checked }))}
+                    />
+                    {tr('Purchase Default', 'افتراضي للشراء')}
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={uomForm.is_sale_default}
+                      onChange={(e) => setUomForm((p) => ({ ...p, is_sale_default: e.target.checked }))}
+                    />
+                    {tr('Sale Default', 'افتراضي للبيع')}
+                  </label>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <Button type="button" variant="secondary" onClick={() => setUomTarget(null)}>
+                    {tr('Close', 'إغلاق')}
+                  </Button>
+                  <Button type="submit" disabled={savingUom}>
+                    <Plus size={14} /> {savingUom ? tr('Adding...', 'جاري الإضافة...') : tr('Add UoM', 'إضافة الوحدة')}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          </div>
         </ModalPortal>
       )}
     </div>

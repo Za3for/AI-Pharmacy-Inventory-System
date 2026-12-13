@@ -70,10 +70,26 @@ const lockBatchInventoryForSale = async (conn, branchId, batchId) => {
        b.medicine_id,
        b.batch_number,
        b.expiry_date,
+       b.removal_date,
        b.selling_price,
-       (b.expiry_date <= CURDATE()) AS is_expired
+       (b.expiry_date <= CURDATE()) AS is_expired,
+       COALESCE(
+         b.removal_date,
+         CASE WHEN m.removal_days_before_expiry > 0
+           THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+           ELSE NULL END
+       ) AS effective_removal_date,
+       (
+         COALESCE(
+           b.removal_date,
+           CASE WHEN m.removal_days_before_expiry > 0
+             THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+             ELSE NULL END
+         ) <= CURDATE()
+       ) AS is_past_removal_date
      FROM inventory i
      INNER JOIN batches b ON i.batch_id = b.batch_id
+     INNER JOIN medicines m ON m.medicine_id = b.medicine_id
      WHERE i.branch_id = ? AND i.batch_id = ?
      FOR UPDATE`,
     [branchId, batchId],
@@ -96,9 +112,24 @@ const lockFefoBatchesForMedicine = async (conn, branchId, medicineId) => {
        b.selling_price
      FROM inventory i
      INNER JOIN batches b ON i.batch_id = b.batch_id
+     INNER JOIN medicines m ON m.medicine_id = b.medicine_id
      WHERE i.branch_id = ?
        AND b.medicine_id = ?
        AND b.expiry_date > CURDATE()
+       AND (
+         COALESCE(
+           b.removal_date,
+           CASE WHEN m.removal_days_before_expiry > 0
+             THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+             ELSE NULL END
+         ) IS NULL
+         OR COALESCE(
+           b.removal_date,
+           CASE WHEN m.removal_days_before_expiry > 0
+             THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+             ELSE NULL END
+         ) > CURDATE()
+       )
        AND (i.quantity - i.reserved_quantity) > 0
      ORDER BY b.expiry_date ASC, b.batch_id ASC
      FOR UPDATE`,

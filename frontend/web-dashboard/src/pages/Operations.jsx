@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Check, ClipboardCheck, ClipboardList, Flame, Plus, Printer, RefreshCw, RotateCcw, ShoppingCart, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ClipboardCheck, ClipboardList, Flame, Plus, Printer, RefreshCw, RotateCcw, ShoppingCart, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import M5OperationsPanel from '../components/M5OperationsPanel';
+import M7OrderpointsPanel from '../components/M7OrderpointsPanel';
 import { getInventory } from '../services/inventoryApi';
 import {
   completeTransfer,
@@ -75,7 +76,7 @@ export default function Operations() {
   const { lang, tr } = usePreferences();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const VALID_TABS = ['transfers', 'purchases', 'receiving', 'scrap', 'cycle-counts', 'supplier-returns'];
+  const VALID_TABS = ['transfers', 'purchases', 'receiving', 'scrap', 'cycle-counts', 'supplier-returns', 'orderpoints'];
   const [tab, setTab] = useState(VALID_TABS.includes(tabParam) ? tabParam : 'transfers');
   const [transfers, setTransfers] = useState([]);
   const [purchases, setPurchases] = useState([]);
@@ -515,6 +516,9 @@ export default function Operations() {
         <Button variant={tab === 'supplier-returns' ? 'primary' : 'secondary'} onClick={() => switchTab('supplier-returns')}>
           <RotateCcw size={15} /> {tr('Supplier Returns', 'مرتجع الموردين')}
         </Button>
+        <Button variant={tab === 'orderpoints' ? 'primary' : 'secondary'} onClick={() => switchTab('orderpoints')}>
+          <SlidersHorizontal size={15} /> {tr('Reordering Rules', 'قواعد إعادة الطلب')}
+        </Button>
       </div>
 
       {showForm && (tab === 'transfers' || tab === 'purchases') && (
@@ -760,6 +764,8 @@ export default function Operations() {
             </AsyncState>
           </Card>
         </div>
+      ) : tab === 'orderpoints' ? (
+        <M7OrderpointsPanel branches={branches} medicines={medicines} />
       ) : ['scrap', 'cycle-counts', 'supplier-returns'].includes(tab) ? (
         <M5OperationsPanel
           key={tab}

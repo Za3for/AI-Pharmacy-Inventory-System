@@ -10,6 +10,7 @@ const {
   validateGetBatchesQuery,
   validateCreateBatch,
   validateUpdateBatch,
+  validateCreateUom,
 } = require("./product.validator");
 const authenticateToken = require("../../shared/middleware/auth.middleware");
 const {
@@ -106,6 +107,34 @@ router.patch(
   validateIdParam("id"),
   validateUpdateBatch,
   productController.updateBatch,
+);
+
+// Units of Measure (UoM)
+router.get(
+  "/uoms",
+  authenticateReadOnlyOrAgent,
+  productController.getUoms,
+);
+router.get(
+  "/medicines/:id/uoms",
+  authenticateReadOnlyOrAgent,
+  validateIdParam("id"),
+  productController.getUoms,
+);
+router.post(
+  "/medicines/:id/uoms",
+  authenticateToken,
+  authorizeRoles("admin", "manager", "inventory_staff"),
+  validateIdParam("id"),
+  validateCreateUom,
+  productController.createMedicineUom,
+);
+router.delete(
+  "/uoms/:id",
+  authenticateToken,
+  authorizeRoles("admin", "manager"),
+  validateIdParam("id"),
+  productController.deleteMedicineUom,
 );
 
 module.exports = router;

@@ -67,6 +67,34 @@ const createCycleCount = async (req, res) => {
   });
 };
 
+const getOrderpoints = async (req, res) => {
+  const rules = await inventoryService.getOrderpoints(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Orderpoint rules retrieved successfully.",
+    count: rules.length,
+    data: rules,
+  });
+};
+
+const upsertOrderpoint = async (req, res) => {
+  const rule = await inventoryService.upsertOrderpoint(req.body, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Orderpoint rule saved successfully.",
+    data: rule,
+  });
+};
+
+const deleteOrderpoint = async (req, res) => {
+  const result = await inventoryService.deleteOrderpoint(req.params.id, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Orderpoint rule deleted successfully.",
+    data: result,
+  });
+};
+
 module.exports = {
   getInventory,
   getMovements,
@@ -75,4 +103,7 @@ module.exports = {
   createScrap,
   getCycleCounts,
   createCycleCount,
+  getOrderpoints,
+  upsertOrderpoint,
+  deleteOrderpoint,
 };

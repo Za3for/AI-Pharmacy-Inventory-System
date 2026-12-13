@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Barcode, Minus, Plus, Printer, RefreshCw, RotateCcw, Search, ShoppingCart, Trash2, Usb } from 'lucide-react';
-import { getInventory } from '../services/inventoryApi';
+import { getInventory, getMedicineUoms } from '../services/inventoryApi';
 import {
   createSale,
   getMedicines,
@@ -32,6 +32,7 @@ export default function Sales() {
   const user = getUser();
   const [barcodeInput, setBarcodeInput] = useState('');
   const [barcodeMap, setBarcodeMap] = useState({});
+  const [uomBarcodeMap, setUomBarcodeMap] = useState({});
   const [scannerHwStatus, setScannerHwStatus] = useState('unpaired'); // 'unpaired' | 'connected' | 'disconnected'
   const [scannerDeviceName, setScannerDeviceName] = useState('');
   const [lastScanTime, setLastScanTime] = useState(null);
@@ -48,12 +49,13 @@ export default function Sales() {
     setError('');
     setLoading(true);
     try {
-      const [anRes, histRes, retRes, invRes, medRes] = await Promise.all([
+      const [anRes, histRes, retRes, invRes, medRes, uomRes] = await Promise.all([
         getSalesAnalytics().catch(() => null),
         getSalesHistory(100).catch(() => ({ items: [] })),
         getReturnsHistory(100).catch(() => ({ items: [] })),
         getInventory().catch(() => ({ items: [] })),
         getMedicines({ limit: 500 }).catch(() => ({ items: [] })),
+        getMedicineUoms().catch(() => ({ items: [] })),
       ]);
       const todayIso = new Date().toISOString().slice(0, 10);
       setAnalytics(anRes);
@@ -64,9 +66,23 @@ export default function Sales() {
         if (m.barcode) bcMap[String(m.barcode).trim().toLowerCase()] = Number(m.id);
       }
       setBarcodeMap(bcMap);
+      const uMap = {};
+      for (const u of uomRes.items || []) {
+        if (u.barcode) {
+          uMap[String(u.barcode).trim().toLowerCase()] = {
+            medicineId: Number(u.medicine_id),
+            uomName: u.uom_name,
+            factor: Math.max(1, Math.round(Number(u.conversion_factor || 1))),
+          };
+        }
+      }
+      setUomBarcodeMap(uMap);
       setInventory(
         (invRes.items || []).filter(
-          (i) => i.availableQuantity > 0 && (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
+          (i) =>
+            i.availableQuantity > 0 &&
+            !i.isPastRemovalDate &&
+            (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
         ),
       );
     } catch (err) {
@@ -181,6 +197,22 @@ export default function Sales() {
 
     for (const candidate of candidates) {
       const raw = candidate.toLowerCase();
+      const matchedUom = uomBarcodeMap[raw];
+      if (matchedUom) {
+        const invRow = inventory.find((i) => Number(i.medicineId) === Number(matchedUom.medicineId));
+        if (invRow) {
+          addLineToCart({ medId: matchedUom.medicineId, qty: matchedUom.factor });
+          setBarcodeInput('');
+          setLastScanTime(new Date());
+          setNotice(
+            tr(
+              `Scanned ${matchedUom.uomName} (×${matchedUom.factor}) of "${invRow.medicineName}" to cart.`,
+              `تمت قراءة ${matchedUom.uomName} (×${matchedUom.factor}) من "${invRow.medicineName}" للسلة.`,
+            ),
+          );
+          return;
+        }
+      }
       const matchedMedId = barcodeMap[raw];
       if (matchedMedId) {
         const invRow = inventory.find((i) => Number(i.medicineId) === Number(matchedMedId));

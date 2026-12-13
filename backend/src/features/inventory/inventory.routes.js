@@ -8,12 +8,15 @@ const {
   validateCreateScrap,
   validateGetCycleCountsQuery,
   validateCreateCycleCount,
+  validateGetOrderpointsQuery,
+  validateUpsertOrderpoint,
 } = require("./inventory.validator");
 const authenticateToken = require("../../shared/middleware/auth.middleware");
 const {
   authenticateReadOnlyOrAgent,
 } = require("../../shared/middleware/auth.middleware");
 const authorizeRoles = require("../../shared/middleware/authorize.middleware");
+const validateIdParam = require("../../shared/middleware/validate-id.middleware");
 
 const router = express.Router();
 
@@ -69,6 +72,29 @@ router.post(
   authorizeRoles("admin", "manager", "inventory_staff"),
   validateCreateCycleCount,
   inventoryController.createCycleCount,
+);
+
+router.get(
+  "/orderpoints",
+  authenticateReadOnlyOrAgent,
+  validateGetOrderpointsQuery,
+  inventoryController.getOrderpoints,
+);
+
+router.put(
+  "/orderpoints",
+  authenticateToken,
+  authorizeRoles("admin", "manager"),
+  validateUpsertOrderpoint,
+  inventoryController.upsertOrderpoint,
+);
+
+router.delete(
+  "/orderpoints/:id",
+  authenticateToken,
+  authorizeRoles("admin", "manager"),
+  validateIdParam("id"),
+  inventoryController.deleteOrderpoint,
 );
 
 module.exports = router;

@@ -160,6 +160,15 @@ const validateMedicinePayload = (isUpdate) => (req, res, next) => {
     }
   }
 
+  if (Object.prototype.hasOwnProperty.call(req.body, "removal_days_before_expiry")) {
+    const remDays = parseNonNegativeInt(req.body.removal_days_before_expiry);
+    if (remDays === null || remDays > 365) {
+      errors.push("removal_days_before_expiry must be an integer between 0 and 365.");
+    } else {
+      sanitized.removal_days_before_expiry = remDays;
+    }
+  }
+
   if (isUpdate && Object.keys(sanitized).length === 0 && errors.length === 0) {
     errors.push("At least one updatable medicine field is required.");
   }
@@ -249,6 +258,17 @@ const validateCreateBatch = (req, res, next) => {
     errors.push("selling_price must be a non-negative number.");
   }
 
+  let removalDate = null;
+  if (req.body.removal_date !== undefined && req.body.removal_date !== null && req.body.removal_date !== "") {
+    if (!isValidDateString(req.body.removal_date)) {
+      errors.push("removal_date must be a valid YYYY-MM-DD date.");
+    } else if (expiryDate && req.body.removal_date.trim() > expiryDate) {
+      errors.push("removal_date cannot be after expiry_date.");
+    } else {
+      removalDate = req.body.removal_date.trim();
+    }
+  }
+
   if (errors.length > 0) {
     return next(new AppError("Validation failed", 400, errors));
   }
@@ -257,6 +277,7 @@ const validateCreateBatch = (req, res, next) => {
     medicine_id: medicineId,
     batch_number: batchNumber,
     expiry_date: expiryDate,
+    removal_date: removalDate,
     purchase_price: purchasePrice,
     selling_price: sellingPrice,
   };
@@ -299,6 +320,47 @@ const validateUpdateBatch = (req, res, next) => {
   return next();
 };
 
+const validateCreateUom = (req, res, next) => {
+  if (!isPlainObject(req.body)) {
+    return next(new AppError("Validation failed", 400, ["Request body must be a JSON object."]));
+  }
+  const errors = [];
+  const sanitized = {};
+
+  if (typeof req.body.uom_name !== "string" || !req.body.uom_name.trim() || req.body.uom_name.trim().length > 50) {
+    errors.push("uom_name must be a non-empty string up to 50 characters.");
+  } else {
+    sanitized.uom_name = req.body.uom_name.trim();
+  }
+
+  const factor = Number(req.body.conversion_factor);
+  if (!Number.isFinite(factor) || factor <= 0 || factor > 100000) {
+    errors.push("conversion_factor must be a positive number.");
+  } else {
+    sanitized.conversion_factor = Number(factor.toFixed(4));
+  }
+
+  if (req.body.barcode !== undefined && req.body.barcode !== null && req.body.barcode !== "") {
+    if (typeof req.body.barcode !== "string" || req.body.barcode.trim().length > 100) {
+      errors.push("barcode must be a string up to 100 characters.");
+    } else {
+      sanitized.barcode = req.body.barcode.trim();
+    }
+  } else {
+    sanitized.barcode = null;
+  }
+
+  sanitized.is_purchase_default = Boolean(req.body.is_purchase_default);
+  sanitized.is_sale_default = Boolean(req.body.is_sale_default);
+
+  if (errors.length > 0) {
+    return next(new AppError("Validation failed", 400, errors));
+  }
+
+  req.body = sanitized;
+  return next();
+};
+
 module.exports = {
   isValidDateString,
   parseNonNegativeNumber,
@@ -311,4 +373,5 @@ module.exports = {
   validateGetBatchesQuery,
   validateCreateBatch,
   validateUpdateBatch,
+  validateCreateUom,
 };

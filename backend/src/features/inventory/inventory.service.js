@@ -15,9 +15,18 @@ const formatInventoryItem = (row) => ({
   reserved_quantity: Number(row.reserved_quantity),
   available_quantity: Number(row.available_quantity),
   minimum_stock: Number(row.minimum_stock),
+  effective_min_stock: Number(row.effective_min_stock ?? row.minimum_stock),
+  orderpoint_max_quantity:
+    row.orderpoint_max_quantity !== null && row.orderpoint_max_quantity !== undefined
+      ? Number(row.orderpoint_max_quantity)
+      : null,
+  order_multiple: Number(row.order_multiple || 1),
+  lead_time_days: Number(row.lead_time_days ?? 3),
+  removal_days_before_expiry: Number(row.removal_days_before_expiry || 0),
   purchase_price: Number(row.purchase_price),
   selling_price: Number(row.selling_price),
   is_expired: Boolean(row.is_expired),
+  is_past_removal_date: Boolean(row.is_past_removal_date),
 });
 
 const getInventory = async (filters, user) => {
@@ -390,6 +399,88 @@ const createCycleCount = async ({ branch_id, items, notes }, user) => {
   });
 };
 
+const getOrderpoints = async (filters, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
+  const rows = await inventoryRepository.findOrderpoints({
+    ...filters,
+    branchId: scopedBranchId,
+  });
+  return rows.map((r) => ({
+    ...r,
+    min_quantity: Number(r.min_quantity),
+    max_quantity: Number(r.max_quantity),
+    order_multiple: Number(r.order_multiple),
+    lead_time_days: Number(r.lead_time_days),
+    global_minimum_stock: Number(r.global_minimum_stock || 0),
+    is_active: Boolean(r.is_active),
+  }));
+};
+
+const upsertOrderpoint = async (payload, user) => {
+  const targetBranchId = resolveScopedBranchId(user, payload.branch_id ?? null, {
+    requireBranch: true,
+  });
+
+  const branch = await userRepository.findBranchById(targetBranchId);
+  if (!branch || !branch.is_active) {
+    throw new AppError("Branch not found or inactive.", 400);
+  }
+
+  const med = await productRepository.findMedicineById(payload.medicine_id);
+  if (!med) {
+    throw new AppError("Medicine not found.", 404);
+  }
+
+  const saved = await inventoryRepository.upsertOrderpoint({
+    ...payload,
+    branch_id: targetBranchId,
+    updated_by: user.userId,
+  });
+
+  await auditLogger.logAudit({
+    userId: user.userId,
+    action: "ORDERPOINT_UPSERTED",
+    entityType: "branch_orderpoint",
+    entityId: saved?.orderpoint_id ?? null,
+    details: {
+      branch_id: targetBranchId,
+      medicine_id: payload.medicine_id,
+      min_quantity: payload.min_quantity,
+      max_quantity: payload.max_quantity,
+      order_multiple: payload.order_multiple,
+      lead_time_days: payload.lead_time_days,
+    },
+  });
+
+  return {
+    ...saved,
+    min_quantity: Number(saved.min_quantity),
+    max_quantity: Number(saved.max_quantity),
+    order_multiple: Number(saved.order_multiple),
+    lead_time_days: Number(saved.lead_time_days),
+    is_active: Boolean(saved.is_active),
+  };
+};
+
+const deleteOrderpoint = async (orderpointId, user) => {
+  const existing = await inventoryRepository.findOrderpointById(orderpointId);
+  if (!existing) {
+    throw new AppError("Orderpoint rule not found.", 404);
+  }
+  // Enforce branch scope (prevents cross-branch IDOR delete)
+  resolveScopedBranchId(user, Number(existing.branch_id), { requireBranch: true });
+
+  await inventoryRepository.deleteOrderpoint(orderpointId);
+  await auditLogger.logAudit({
+    userId: user.userId,
+    action: "ORDERPOINT_DELETED",
+    entityType: "branch_orderpoint",
+    entityId: orderpointId,
+    details: { branch_id: existing.branch_id, medicine_id: existing.medicine_id },
+  });
+  return { deleted: true, orderpoint_id: Number(orderpointId) };
+};
+
 module.exports = {
   getInventory,
   getMovements,
@@ -398,4 +489,7 @@ module.exports = {
   createScrap,
   getCycleCounts,
   createCycleCount,
+  getOrderpoints,
+  upsertOrderpoint,
+  deleteOrderpoint,
 };
