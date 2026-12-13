@@ -13,6 +13,7 @@ const Branches = lazy(() => import('./pages/Branches'));
 const Medicines = lazy(() => import('./pages/Medicines'));
 const Alerts = lazy(() => import('./pages/Alerts'));
 const Operations = lazy(() => import('./pages/Operations'));
+const Suppliers = lazy(() => import('./pages/Suppliers'));
 const Recommendations = lazy(() => import('./pages/Recommendations'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Sales = lazy(() => import('./pages/Sales'));
@@ -77,6 +78,14 @@ export default function App() {
                 element={
                   <RoleGuard allowedRoles={OPS_ROLES}>
                     <Operations />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/suppliers"
+                element={
+                  <RoleGuard allowedRoles={OPS_ROLES}>
+                    <Suppliers />
                   </RoleGuard>
                 }
               />

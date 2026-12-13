@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import { getUser, ROLE_LABELS } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
-import { Button, Card } from './ui';
+import { Card } from './ui';
 
 export default function RoleGuard({ allowedRoles = [], children }) {
   const { tr } = usePreferences();
@@ -47,10 +47,8 @@ export default function RoleGuard({ allowedRoles = [], children }) {
               `دورك الحالي (${ROLE_LABELS[role] || role || 'غير معروف'}) لا يملك صلاحية الوصول إلى هذه الصفحة. يتم فرض هذه الصلاحية من الخادم.`,
             )}
           </p>
-          <Link to="/" style={{ textDecoration: 'none' }}>
-            <Button>
-              <ArrowLeft size={15} /> {tr('Back to Dashboard', 'العودة للوحة التحكم')}
-            </Button>
+          <Link to="/" className="btn-pill btn-pill-dark">
+            <ArrowLeft size={15} /> {tr('Back to Dashboard', 'العودة للوحة التحكم')}
           </Link>
         </Card>
       </div>

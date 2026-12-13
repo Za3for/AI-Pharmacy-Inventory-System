@@ -238,7 +238,7 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
       await monitoringRepo.upsertAlertsBatch(alertsToUpsert);
     }
 
-    // Deduplicate & sync new validated recommendations to ai_recommendations
+    // Deduplicate & sync new validated recommendations to ai_recommendations (skip if pending rec or in-flight transfer/PO exists)
     for (const r of recs) {
       if (r.validation_status !== "VALIDATED") continue;
       const [existingPending] = await pool.execute(
@@ -246,28 +246,53 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
          WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending' LIMIT 1`,
         [r.destination_branch_id, r.medicine_id],
       );
-      if (existingPending.length === 0) {
-        const recQty =
-          r.recommendation_type === "TRANSFER"
-            ? r.proposed_transfer_qty
-            : r.recommended_purchase_qty;
-        await pool.execute(
-          `INSERT INTO ai_recommendations
-           (recommendation_type, target_branch_id, source_branch_id, medicine_id, recommended_quantity, estimated_daily_demand, current_stock_snapshot, confidence_score, reason, validation_notes, agent_name, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 0.92, ?, ?, 'Automatic AI Monitoring', 'pending')`,
-          [
-            r.recommendation_type.toLowerCase(),
-            r.destination_branch_id,
-            r.source_branch_id || null,
-            r.medicine_id,
-            recQty || 1,
-            r.avg_daily_demand || 0,
-            r.inventory_snapshot_qty || 0,
-            r.calculation_explanation,
-            "Validated automatically by Validation Agent (read-only)",
-          ],
-        );
-      }
+      if (existingPending.length > 0) continue;
+
+      const [inFlightTransfer] = await pool.execute(
+        `SELECT t.transfer_id
+         FROM transfers t
+         JOIN transfer_items ti ON ti.transfer_id = t.transfer_id
+         JOIN batches b ON b.batch_id = ti.batch_id
+         WHERE t.destination_branch_id = ?
+           AND b.medicine_id = ?
+           AND t.status IN ('pending', 'approved', 'in_transit')
+         LIMIT 1`,
+        [r.destination_branch_id, r.medicine_id],
+      );
+      if (inFlightTransfer.length > 0) continue;
+
+      const [inFlightPurchase] = await pool.execute(
+        `SELECT p.purchase_id
+         FROM purchases p
+         JOIN purchase_items pi ON pi.purchase_id = p.purchase_id
+         WHERE p.branch_id = ?
+           AND pi.medicine_id = ?
+           AND p.status IN ('pending', 'approved', 'ordered')
+         LIMIT 1`,
+        [r.destination_branch_id, r.medicine_id],
+      );
+      if (inFlightPurchase.length > 0) continue;
+
+      const recQty =
+        r.recommendation_type === "TRANSFER"
+          ? r.proposed_transfer_qty
+          : r.recommended_purchase_qty;
+      await pool.execute(
+        `INSERT INTO ai_recommendations
+         (recommendation_type, target_branch_id, source_branch_id, medicine_id, recommended_quantity, estimated_daily_demand, current_stock_snapshot, confidence_score, reason, validation_notes, agent_name, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0.92, ?, ?, 'Automatic AI Monitoring', 'pending')`,
+        [
+          r.recommendation_type.toLowerCase(),
+          r.destination_branch_id,
+          r.source_branch_id || null,
+          r.medicine_id,
+          recQty || 1,
+          r.avg_daily_demand || 0,
+          r.inventory_snapshot_qty || 0,
+          r.calculation_explanation,
+          "Validated automatically by Validation Agent (read-only)",
+        ],
+      );
     }
 
     const nextRun = new Date(

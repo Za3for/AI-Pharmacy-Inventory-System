@@ -290,6 +290,91 @@ const getAuditLogs = async ({ action = null, entityType = null, limit = 100 } = 
   return rows;
 };
 
+const getInventoryValuationReport = async (branchId = null) => {
+  const branchConditionInv = branchId ? `AND i.branch_id = ?` : ``;
+  const branchParams = branchId ? [branchId] : [];
+
+  const [branchRows] = await pool.execute(
+    `SELECT
+       br.branch_id,
+       br.branch_name,
+       COALESCE(SUM(i.quantity), 0) AS total_units,
+       COALESCE(SUM(i.quantity * b.purchase_price), 0) AS cost_value,
+       COALESCE(SUM(i.quantity * b.selling_price), 0) AS retail_value,
+       COALESCE(SUM(CASE WHEN i.quantity > 0 AND b.expiry_date <= CURDATE() THEN i.quantity * b.purchase_price ELSE 0 END), 0) AS expired_cost_value,
+       COALESCE(SUM(CASE WHEN i.quantity > 0 AND b.expiry_date > CURDATE() AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN i.quantity * b.purchase_price ELSE 0 END), 0) AS near_expiry_cost_value
+     FROM branches br
+     LEFT JOIN inventory i ON i.branch_id = br.branch_id
+     LEFT JOIN batches b ON i.batch_id = b.batch_id
+     WHERE br.is_active = TRUE ${branchId ? "AND br.branch_id = ?" : ""}
+     GROUP BY br.branch_id, br.branch_name
+     ORDER BY retail_value DESC, br.branch_name ASC`,
+    branchParams,
+  );
+
+  const [[realized30d]] = await pool.execute(
+    `SELECT
+       COALESCE(SUM(CASE WHEN sm.movement_type = 'sale' THEN sm.quantity * b.selling_price ELSE -sm.quantity * b.selling_price END), 0) AS net_revenue_30d,
+       COALESCE(SUM(CASE WHEN sm.movement_type = 'sale' THEN sm.quantity * b.purchase_price ELSE -sm.quantity * b.purchase_price END), 0) AS net_cogs_30d
+     FROM stock_movements sm
+     INNER JOIN batches b ON sm.batch_id = b.batch_id
+     WHERE sm.movement_type IN ('sale', 'return')
+       AND sm.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+       ${branchConditionInv.replace("i.branch_id", "sm.branch_id")}`,
+    branchParams,
+  );
+
+  const byBranch = branchRows.map((r) => {
+    const cost = Number(r.cost_value || 0);
+    const retail = Number(r.retail_value || 0);
+    const profit = Math.max(0, retail - cost);
+    const marginPct = retail > 0 ? Number(((profit / retail) * 100).toFixed(1)) : 0;
+    const expiredCost = Number(r.expired_cost_value || 0);
+    const nearExpiryCost = Number(r.near_expiry_cost_value || 0);
+    return {
+      branch_id: r.branch_id,
+      branch_name: r.branch_name,
+      total_units: Number(r.total_units || 0),
+      cost_value: Number(cost.toFixed(2)),
+      retail_value: Number(retail.toFixed(2)),
+      potential_profit: Number(profit.toFixed(2)),
+      margin_pct: marginPct,
+      expired_cost_value: Number(expiredCost.toFixed(2)),
+      near_expiry_cost_value: Number(nearExpiryCost.toFixed(2)),
+      at_risk_cost_value: Number((expiredCost + nearExpiryCost).toFixed(2)),
+    };
+  });
+
+  const totalCost = byBranch.reduce((s, b) => s + b.cost_value, 0);
+  const totalRetail = byBranch.reduce((s, b) => s + b.retail_value, 0);
+  const potentialProfit = Math.max(0, totalRetail - totalCost);
+  const expiredCostValue = byBranch.reduce((s, b) => s + b.expired_cost_value, 0);
+  const nearExpiryCostValue = byBranch.reduce((s, b) => s + b.near_expiry_cost_value, 0);
+
+  const netRevenue30d = Math.max(0, Number(realized30d?.net_revenue_30d || 0));
+  const netCogs30d = Math.max(0, Number(realized30d?.net_cogs_30d || 0));
+  const grossProfit30d = netRevenue30d - netCogs30d;
+  const grossMarginPct30d =
+    netRevenue30d > 0 ? Number(((grossProfit30d / netRevenue30d) * 100).toFixed(1)) : 0;
+
+  return {
+    summary: {
+      total_cost_value: Number(totalCost.toFixed(2)),
+      total_retail_value: Number(totalRetail.toFixed(2)),
+      potential_profit: Number(potentialProfit.toFixed(2)),
+      expected_margin_pct: totalRetail > 0 ? Number(((potentialProfit / totalRetail) * 100).toFixed(1)) : 0,
+      expired_cost_value: Number(expiredCostValue.toFixed(2)),
+      near_expiry_cost_value: Number(nearExpiryCostValue.toFixed(2)),
+      at_risk_cost_value: Number((expiredCostValue + nearExpiryCostValue).toFixed(2)),
+      net_revenue_30d: Number(netRevenue30d.toFixed(2)),
+      net_cogs_30d: Number(netCogs30d.toFixed(2)),
+      gross_profit_30d: Number(grossProfit30d.toFixed(2)),
+      gross_margin_pct_30d: grossMarginPct30d,
+    },
+    by_branch: byBranch,
+  };
+};
+
 module.exports = {
   getDashboardStats,
   getLowStockReport,
@@ -297,4 +382,5 @@ module.exports = {
   getExpiringBatchesReport,
   getSalesSummaryReport,
   getAuditLogs,
+  getInventoryValuationReport,
 };

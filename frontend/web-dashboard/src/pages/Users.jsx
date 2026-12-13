@@ -354,9 +354,10 @@ export default function Users() {
                     type="text"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
+                    aria-label={tr('Search users', 'بحث عن المستخدمين')}
                     placeholder={tr('Search name, email, role, branch...', 'بحث بالاسم، البريد، الدور، أو الفرع...')}
                     className="field-input"
-                    style={{ width: '220px' }}
+                    style={{ width: '210px' }}
                   />
                 </>
               )}

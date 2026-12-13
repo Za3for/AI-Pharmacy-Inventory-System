@@ -18,6 +18,7 @@ import {
   Settings,
   ShoppingCart,
   TrendingUp,
+  Truck,
   UserCircle,
   Users,
   X,
@@ -64,6 +65,7 @@ export default function Sidebar({ isOpen, onClose }) {
           items: [
             { to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp },
             { to: '/operations', label: t('transfersOrders'), icon: ArrowLeftRight },
+            { to: '/suppliers', label: tr('Suppliers', 'الموردون'), icon: Truck },
             { to: '/recommendations', label: t('recommendations'), icon: Bot },
             { to: '/alerts', label: t('alerts'), icon: AlertTriangle },
           ],
@@ -94,6 +96,7 @@ export default function Sidebar({ isOpen, onClose }) {
               { to: '/medicines', label: t('medicines'), icon: Pill },
               { to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp },
               { to: '/operations', label: t('transfersOrders'), icon: ArrowLeftRight },
+              { to: '/suppliers', label: tr('Suppliers', 'الموردون'), icon: Truck },
             ],
           },
           {
@@ -227,9 +230,9 @@ export default function Sidebar({ isOpen, onClose }) {
       style={{
         width: expanded ? '264px' : '76px',
         padding: '24px 12px',
-        transition: 'width 0.48s cubic-bezier(0.22, 1, 0.36, 1)',
+        transition: 'width 0.48s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s ease',
         overflowX: 'hidden',
-        willChange: 'width',
+        willChange: 'width, transform',
       }}
     >
       <div className="sidebar-brand" style={{ justifyContent: 'space-between', paddingInline: '10px' }}>

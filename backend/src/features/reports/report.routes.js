@@ -51,6 +51,13 @@ router.get(
 );
 
 router.get(
+  "/valuation",
+  authenticateReadOnlyOrAgent,
+  validateBranchOnlyQuery,
+  reportController.getInventoryValuation,
+);
+
+router.get(
   "/audit-logs",
   authenticateToken,
   authorizeRoles("admin"),

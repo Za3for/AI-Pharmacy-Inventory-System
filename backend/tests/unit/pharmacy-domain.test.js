@@ -233,4 +233,28 @@ describe("Pharmacy Domain Unit Tests (Products, Suppliers, Inventory, Purchases,
     );
     assert.equal(capturedBranchId, 2);
   });
+
+  it("reportService.getInventoryValuation enforces branch scoping and blocks cross-branch IDOR", async () => {
+    let capturedBranchId = null;
+    mock.method(reportRepository, "getInventoryValuationReport", async (branchId) => {
+      capturedBranchId = branchId;
+      return { summary: { total_cost_value: 1000, total_retail_value: 1400 }, by_branch: [] };
+    });
+
+    await assert.rejects(
+      () =>
+        reportService.getInventoryValuation(
+          { branchId: 99 },
+          { userId: 4, roleName: "manager", branchId: 3 },
+        ),
+      (err) => err.statusCode === 403,
+    );
+
+    const result = await reportService.getInventoryValuation(
+      { branchId: null },
+      { userId: 4, roleName: "manager", branchId: 3 },
+    );
+    assert.equal(capturedBranchId, 3);
+    assert.equal(result.summary.total_cost_value, 1000);
+  });
 });

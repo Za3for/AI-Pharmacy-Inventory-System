@@ -69,7 +69,7 @@ async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actor
       traceId,
       2,
       "Completed",
-      `Read ${parsed.branches_analyzed} branch(es) & ${parsed.medicines_analyzed} medicines via ${parsed.db_user}.`,
+      `Read ${parsed.branches_analyzed ?? 0} branch(es) & ${parsed.medicines_analyzed ?? 0} medicines via ${parsed.db_user || "ai_agents_ro"}.`,
       t2,
       nowAfterAi,
     );
@@ -118,7 +118,7 @@ async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actor
       validations: parsed.validations,
     });
 
-    // Sync validated recommendations into ai_recommendations (if not already pending for that branch+medicine)
+    // Sync validated recommendations into ai_recommendations (skip if pending rec OR active in-flight transfer/PO already exists)
     for (const r of parsed.recommendations) {
       if (r.validation_status !== "VALIDATED") continue;
       const [existingPending] = await pool.execute(
@@ -126,28 +126,53 @@ async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actor
          WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending' LIMIT 1`,
         [r.destination_branch_id, r.medicine_id],
       );
-      if (existingPending.length === 0) {
-        const recQty =
-          r.recommendation_type === "TRANSFER"
-            ? r.proposed_transfer_qty
-            : r.recommended_purchase_qty;
-        await pool.execute(
-          `INSERT INTO ai_recommendations
-           (recommendation_type, target_branch_id, source_branch_id, medicine_id, recommended_quantity, estimated_daily_demand, current_stock_snapshot, confidence_score, reason, validation_notes, agent_name, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 0.90, ?, ?, 'AI Audit Pipeline (Agents 1-3)', 'pending')`,
-          [
-            r.recommendation_type.toLowerCase(),
-            r.destination_branch_id,
-            r.source_branch_id || null,
-            r.medicine_id,
-            recQty || 1,
-            r.avg_daily_demand || 0,
-            r.inventory_snapshot_qty || 0,
-            r.calculation_explanation,
-            `Validated by Audit ${auditId} (${r.recommendation_id})`,
-          ],
-        );
-      }
+      if (existingPending.length > 0) continue;
+
+      const [inFlightTransfer] = await pool.execute(
+        `SELECT t.transfer_id
+         FROM transfers t
+         JOIN transfer_items ti ON ti.transfer_id = t.transfer_id
+         JOIN batches b ON b.batch_id = ti.batch_id
+         WHERE t.destination_branch_id = ?
+           AND b.medicine_id = ?
+           AND t.status IN ('pending', 'approved', 'in_transit')
+         LIMIT 1`,
+        [r.destination_branch_id, r.medicine_id],
+      );
+      if (inFlightTransfer.length > 0) continue;
+
+      const [inFlightPurchase] = await pool.execute(
+        `SELECT p.purchase_id
+         FROM purchases p
+         JOIN purchase_items pi ON pi.purchase_id = p.purchase_id
+         WHERE p.branch_id = ?
+           AND pi.medicine_id = ?
+           AND p.status IN ('pending', 'approved', 'ordered')
+         LIMIT 1`,
+        [r.destination_branch_id, r.medicine_id],
+      );
+      if (inFlightPurchase.length > 0) continue;
+
+      const recQty =
+        r.recommendation_type === "TRANSFER"
+          ? r.proposed_transfer_qty
+          : r.recommended_purchase_qty;
+      await pool.execute(
+        `INSERT INTO ai_recommendations
+         (recommendation_type, target_branch_id, source_branch_id, medicine_id, recommended_quantity, estimated_daily_demand, current_stock_snapshot, confidence_score, reason, validation_notes, agent_name, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0.90, ?, ?, 'AI Audit Pipeline (Agents 1-3)', 'pending')`,
+        [
+          r.recommendation_type.toLowerCase(),
+          r.destination_branch_id,
+          r.source_branch_id || null,
+          r.medicine_id,
+          recQty || 1,
+          r.avg_daily_demand || 0,
+          r.inventory_snapshot_qty || 0,
+          r.calculation_explanation,
+          `Validated by Audit ${auditId} (${r.recommendation_id})`,
+        ],
+      );
     }
 
     await markStep(auditId, traceId, 6, "Completed", "Audit report, findings & recommendations saved.", t6, new Date());

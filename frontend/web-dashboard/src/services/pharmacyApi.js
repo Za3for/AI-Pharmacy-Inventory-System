@@ -69,6 +69,17 @@ export const createBranch = async (payload) => {
   });
 };
 
+export const updateBranch = async (id, payload) =>
+  apiRequest(`/branches/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      branch_name: String(payload.name || '').trim(),
+      branch_code: String(payload.code || '').trim().toUpperCase(),
+      address: String(payload.address || '').trim(),
+      phone: String(payload.phone || '').trim(),
+    }),
+  });
+
 export const updateBranchStatus = async (id, isActive) =>
   apiRequest(`/branches/${id}/status`, {
     method: 'PATCH',
@@ -131,6 +142,8 @@ export const getMedicines = async (params = {}) => {
       categoryId: m.category_id,
       unit: m.unit || 'Box',
       minThreshold: Number(m.minimum_stock || 0),
+      barcode: m.barcode || '',
+      manufacturer: m.manufacturer || '',
       unitPrice: medPrice > 0 ? medPrice : (stockInfo?.unitPrice || 0),
       totalStock: stockInfo?.totalStock ?? 0,
       branchCount: stockInfo?.branches?.size ?? 0,
@@ -177,6 +190,27 @@ export const createMedicine = async (payload) => {
       category_id: matchedCat?.category_id ?? null,
       unit: String(payload.unit || 'Box').trim() || 'Box',
       minimum_stock: Number.isFinite(parsedMin) && parsedMin >= 0 ? Math.trunc(parsedMin) : 10,
+    }),
+  });
+};
+
+export const updateMedicine = async (id, payload) => {
+  const cats = normalizeArray(await apiRequest('/products/categories').catch(() => []));
+  const matchedCat = payload.category
+    ? cats.find((c) => c.category_name?.toLowerCase() === String(payload.category).trim().toLowerCase())
+    : null;
+  const parsedMin = Number(payload.minThreshold);
+
+  return apiRequest(`/products/medicines/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      medicine_name: String(payload.name || '').trim(),
+      generic_name: String(payload.genericName || '').trim() || null,
+      ...(matchedCat ? { category_id: matchedCat.category_id } : {}),
+      unit: String(payload.unit || 'Box').trim() || 'Box',
+      minimum_stock: Number.isFinite(parsedMin) && parsedMin >= 0 ? Math.trunc(parsedMin) : 10,
+      ...(payload.barcode !== undefined ? { barcode: String(payload.barcode || '').trim() || null } : {}),
+      ...(payload.manufacturer !== undefined ? { manufacturer: String(payload.manufacturer || '').trim() || null } : {}),
     }),
   });
 };
@@ -317,19 +351,82 @@ export const getPurchases = async () => {
   };
 };
 
+export const getSuppliers = async () => {
+  const data = await apiRequest('/suppliers');
+  if (USE_MOCK) return data;
+  return {
+    items: normalizeArray(data).map((s) => ({
+      id: s.supplier_id,
+      name: s.supplier_name,
+      contactPerson: s.contact_person || '',
+      phone: s.phone || '',
+      email: s.email || '',
+      address: s.address || '',
+      status: s.is_active === false || s.is_active === 0 ? 'inactive' : 'active',
+      createdAt: s.created_at,
+    })),
+  };
+};
+
+export const createSupplier = async (payload) =>
+  apiRequest('/suppliers', {
+    method: 'POST',
+    body: JSON.stringify({
+      supplier_name: String(payload.name || '').trim(),
+      contact_person: String(payload.contactPerson || '').trim() || null,
+      phone: String(payload.phone || '').trim() || null,
+      email: String(payload.email || '').trim() || null,
+      address: String(payload.address || '').trim() || null,
+    }),
+  });
+
+export const updateSupplier = async (id, payload) =>
+  apiRequest(`/suppliers/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      supplier_name: String(payload.name || '').trim(),
+      contact_person: String(payload.contactPerson || '').trim() || null,
+      phone: String(payload.phone || '').trim() || null,
+      email: String(payload.email || '').trim() || null,
+      address: String(payload.address || '').trim() || null,
+    }),
+  });
+
+export const updateSupplierStatus = async (id, isActive) =>
+  apiRequest(`/suppliers/${id}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_active: Boolean(isActive) }),
+  });
+
 export const createPurchase = async (payload) => {
   if (USE_MOCK) return apiRequest('/purchases', { method: 'POST', body: JSON.stringify(payload) });
 
-  const suppliers = normalizeArray(await apiRequest('/suppliers').catch(() => []));
-  const matchedSup = suppliers.find((s) => s.supplier_name === payload.supplier) || suppliers[0];
+  let supplierId = Number(payload.supplierId || 0);
+  if (!supplierId) {
+    const suppliers = normalizeArray(await apiRequest('/suppliers').catch(() => []));
+    const wanted = String(payload.supplier || '').trim().toLowerCase();
+    const matchedSup = wanted
+      ? suppliers.find((s) => String(s.supplier_name || '').trim().toLowerCase() === wanted)
+      : null;
+    if (!matchedSup) {
+      throw new Error('Please select a valid supplier from the list.');
+    }
+    supplierId = Number(matchedSup.supplier_id);
+  }
 
   return apiRequest('/purchases', {
     method: 'POST',
     body: JSON.stringify({
       branch_id: Number(payload.branchId),
-      supplier_id: matchedSup?.supplier_id || 1,
+      supplier_id: supplierId,
       notes: payload.notes || '',
-      items: [{ medicine_id: Number(payload.medicineId), quantity: Number(payload.quantity), unit_cost: 50 }],
+      items: [
+        {
+          medicine_id: Number(payload.medicineId),
+          quantity: Number(payload.quantity),
+          unit_cost: Number(payload.unitCost || 50),
+        },
+      ],
     }),
   });
 };
@@ -638,13 +735,14 @@ export const getSalesAnalytics = async () => {
   }
 
   const canViewBranches = canManageAdmin(getUser()) || ['manager', 'branch_manager'].includes(getUser()?.role);
-  const [rawSales, summaryRows, rawBranches] = await Promise.all([
+  const [rawSales, rawReturns, summaryRows, rawBranches] = await Promise.all([
     apiRequest('/sales?type=sale&limit=500'),
+    apiRequest('/sales?type=return&limit=500').catch(() => []),
     apiRequest('/reports/sales-summary?days=365'),
     canViewBranches ? apiRequest('/branches').catch(() => []) : Promise.resolve([]),
   ]);
 
-  const sales = normalizeArray(rawSales).map((s) => ({
+  const mapMovement = (s) => ({
     id: s.movement_id,
     medicineId: s.medicine_id,
     medicineName: s.medicine_name,
@@ -654,7 +752,10 @@ export const getSalesAnalytics = async () => {
     unitPrice: Number(s.selling_price || 0),
     totalPrice: Number(s.line_total ?? Number(s.quantity || 0) * Number(s.selling_price || 0)),
     createdAt: new Date(s.created_at),
-  }));
+  });
+
+  const sales = normalizeArray(rawSales).map(mapMovement);
+  const returns = normalizeArray(rawReturns).map(mapMovement);
 
   const branches = normalizeArray(rawBranches);
   const now = new Date();
@@ -665,14 +766,21 @@ export const getSalesAnalytics = async () => {
 
     const currentSales = sales.filter((s) => s.createdAt >= startCurrent);
     const priorSales = sales.filter((s) => s.createdAt >= startPrior && s.createdAt < startCurrent);
+    const currentReturns = returns.filter((r) => r.createdAt >= startCurrent);
+    const priorReturns = returns.filter((r) => r.createdAt >= startPrior && r.createdAt < startCurrent);
 
     const sumRev = (arr) => arr.reduce((acc, s) => acc + s.totalPrice, 0);
     const sumUnits = (arr) => arr.reduce((acc, s) => acc + s.quantity, 0);
 
-    const currentRev = sumRev(currentSales);
-    const priorRev = sumRev(priorSales);
-    const currentUnits = sumUnits(currentSales);
-    const priorUnits = sumUnits(priorSales);
+    const grossRev = sumRev(currentSales);
+    const returnsRev = sumRev(currentReturns);
+    const currentRev = Math.max(0, grossRev - returnsRev);
+    const priorRev = Math.max(0, sumRev(priorSales) - sumRev(priorReturns));
+
+    const grossUnits = sumUnits(currentSales);
+    const returnedUnits = sumUnits(currentReturns);
+    const currentUnits = Math.max(0, grossUnits - returnedUnits);
+    const priorUnits = Math.max(0, sumUnits(priorSales) - sumUnits(priorReturns));
 
     const calcTrend = (cur, prev) => {
       if (prev <= 0) {
@@ -685,23 +793,27 @@ export const getSalesAnalytics = async () => {
     const revTrend = calcTrend(currentRev, priorRev);
     const unitsTrend = calcTrend(currentUnits, priorUnits);
 
-    // Revenue series by bucket
+    // Revenue series by bucket (net of returns)
     const bucketMap = new Map();
+    const bucketKey = (d) =>
+      days <= 31 ? d.toISOString().slice(5, 10) : d.toISOString().slice(0, 7);
     for (const s of currentSales) {
-      const key =
-        days <= 7
-          ? s.createdAt.toISOString().slice(5, 10)
-          : days <= 31
-            ? s.createdAt.toISOString().slice(5, 10)
-            : s.createdAt.toISOString().slice(0, 7);
+      const key = bucketKey(s.createdAt);
       const entry = bucketMap.get(key) || { label: key, value: 0, units: 0 };
       entry.value += s.totalPrice;
       entry.units += s.quantity;
       bucketMap.set(key, entry);
     }
+    for (const r of currentReturns) {
+      const key = bucketKey(r.createdAt);
+      const entry = bucketMap.get(key) || { label: key, value: 0, units: 0 };
+      entry.value = Math.max(0, entry.value - r.totalPrice);
+      entry.units = Math.max(0, entry.units - r.quantity);
+      bucketMap.set(key, entry);
+    }
     const series = Array.from(bucketMap.values()).sort((a, b) => a.label.localeCompare(b.label));
 
-    // Top 10 medicines sorted descending by units sold, then revenue
+    // Top 10 medicines sorted descending by net units sold, then net revenue
     const medMap = new Map();
     for (const s of currentSales) {
       const existing = medMap.get(s.medicineId) || {
@@ -713,6 +825,13 @@ export const getSalesAnalytics = async () => {
       existing.units += s.quantity;
       existing.revenue += s.totalPrice;
       medMap.set(s.medicineId, existing);
+    }
+    for (const r of currentReturns) {
+      const existing = medMap.get(r.medicineId);
+      if (existing) {
+        existing.units = Math.max(0, existing.units - r.quantity);
+        existing.revenue = Math.max(0, existing.revenue - r.totalPrice);
+      }
     }
     // Fallback to summaryRows if currentSales is sparse for longer windows
     if (medMap.size === 0 && days >= 30) {
@@ -754,8 +873,18 @@ export const getSalesAnalytics = async () => {
       entry.units += s.quantity;
       branchCurMap.set(s.branchId, entry);
     }
+    for (const r of currentReturns) {
+      const entry = branchCurMap.get(r.branchId);
+      if (entry) {
+        entry.revenue = Math.max(0, entry.revenue - r.totalPrice);
+        entry.units = Math.max(0, entry.units - r.quantity);
+      }
+    }
     for (const s of priorSales) {
       branchPrevMap.set(s.branchId, (branchPrevMap.get(s.branchId) || 0) + s.totalPrice);
+    }
+    for (const r of priorReturns) {
+      branchPrevMap.set(r.branchId, Math.max(0, (branchPrevMap.get(r.branchId) || 0) - r.totalPrice));
     }
 
     const top3Branches = Array.from(branchCurMap.values())
@@ -769,13 +898,18 @@ export const getSalesAnalytics = async () => {
 
     return {
       revenue: currentRev,
+      grossRevenue: grossRev,
+      returnsRevenue: returnsRev,
       priorRevenue: priorRev,
       revTrend,
       avgOrder: currentSales.length > 0 ? Math.round(currentRev / currentSales.length) : 0,
       units: currentUnits,
+      grossUnits,
+      returnedUnits,
       priorUnits,
       unitsTrend,
       ordersCount: currentSales.length,
+      returnsCount: currentReturns.length,
       series,
       top10Medicines,
       top3Branches,
@@ -816,6 +950,13 @@ export const getSalesAnalytics = async () => {
     if (s.createdAt >= mStart) entry.monthly += s.totalPrice;
     if (s.createdAt >= yStart) entry.yearly += s.totalPrice;
   }
+  for (const r of returns) {
+    const entry = branchYearMap.get(r.branchId);
+    if (!entry) continue;
+    if (r.createdAt >= wStart) entry.weekly = Math.max(0, entry.weekly - r.totalPrice);
+    if (r.createdAt >= mStart) entry.monthly = Math.max(0, entry.monthly - r.totalPrice);
+    if (r.createdAt >= yStart) entry.yearly = Math.max(0, entry.yearly - r.totalPrice);
+  }
   const branchSummary3 = Array.from(branchYearMap.values())
     .sort((a, b) => b.yearly - a.yearly)
     .slice(0, 3)
@@ -831,6 +972,12 @@ export const getSalesAnalytics = async () => {
         const m = s.createdAt.getUTCMonth();
         months[m].rev += s.totalPrice;
         months[m].orders += 1;
+      }
+    }
+    for (const r of returns) {
+      if (r.createdAt.getUTCFullYear() === targetYear) {
+        const m = r.createdAt.getUTCMonth();
+        months[m].rev = Math.max(0, months[m].rev - r.totalPrice);
       }
     }
     const total = months.reduce((a, b) => a + b.rev, 0);
@@ -870,6 +1017,11 @@ export const markAllNotificationsRead = async () => {
   const res = await apiRequest('/notifications/read-all', { method: 'PATCH' });
   emitNotificationsUpdated();
   return res;
+};
+
+export const getInventoryValuation = async () => {
+  const data = await apiRequest('/reports/valuation');
+  return data?.data || data || null;
 };
 
 export const getSalesHistory = async (limit = 100, type = 'sale') => {
