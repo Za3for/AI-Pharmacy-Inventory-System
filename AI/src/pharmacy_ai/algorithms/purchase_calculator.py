@@ -101,9 +101,17 @@ def calculate_purchase_recommendation(
     if supplier_moq is not None and supplier_moq > net_need:
         flags.append("MOQ_INCREASED_QUANTITY")
     rounding = config.rounding_and_pack_policy
-    purchase_quantity = _round_up_pack(quantity_before_pack, pack_size, rounding.pack_size_rounding_mode.value)
+    order_multiple = 1
+    op_fn = getattr(repo, "get_branch_orderpoints", None)
+    if callable(op_fn):
+        ops = op_fn(branch_id=target.branch_id, medicine_id=target.medicine_id)
+        if ops and ops[0].order_multiple > 1:
+            order_multiple = int(ops[0].order_multiple)
+            flags.append("M7_ORDER_MULTIPLE_APPLIED")
+    effective_pack = max(pack_size, order_multiple)
+    purchase_quantity = _round_up_pack(quantity_before_pack, effective_pack, rounding.pack_size_rounding_mode.value)
     if purchase_quantity < net_need:
-        purchase_quantity = _round_up_pack(net_need, pack_size, "round_up_to_pack")
+        purchase_quantity = _round_up_pack(net_need, effective_pack, "round_up_to_pack")
     if purchase_quantity <= 0.0:
         return None
 

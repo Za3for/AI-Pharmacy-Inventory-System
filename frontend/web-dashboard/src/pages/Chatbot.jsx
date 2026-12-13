@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, User } from 'lucide-react';
-import { askChatbot, getBranches } from '../services/pharmacyApi';
+import { Bot, CheckCircle2, ShieldAlert, User, XCircle } from 'lucide-react';
+import { askChatbot, executeChatbotAction, getBranches } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { PageHeader } from '../components/ui';
@@ -55,19 +55,39 @@ export default function Chatbot() {
   const isAdminScoped = canManageAdmin(user);
   const bottomRef = useRef(null);
 
+  const historyStorageKey = `pharmacy_chatbot_history_${user?.userId || 'guest'}`;
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState('');
-  const [messages, setMessages] = useState(() => [
-    {
-      id: 1,
-      sender: 'bot',
-      isGreeting: true,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      text: '',
-    },
-  ]);
+  const [messages, setMessages] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(historyStorageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return [
+      {
+        id: 1,
+        sender: 'bot',
+        isGreeting: true,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        text: '',
+      },
+    ];
+  });
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(historyStorageKey, JSON.stringify(messages.slice(-20)));
+    } catch {
+      // ignore storage errors
+    }
+  }, [messages, historyStorageKey]);
 
   useEffect(() => {
     if (!isAdminScoped) return;
@@ -86,19 +106,26 @@ export default function Chatbot() {
     const question = text.trim();
     if (!question || sending) return;
 
+    const history = messages
+      .filter((m) => !m.isGreeting && !m.isError && typeof m.text === 'string' && m.text.trim())
+      .slice(-10)
+      .map((m) => ({ sender: m.sender, text: m.text }));
+
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setMessages((prev) => [...prev, { id: Date.now(), sender: 'user', text: question, time: nowTime }]);
     setInput('');
     setSending(true);
 
     try {
-      const res = await askChatbot(question, isAdminScoped ? selectedBranchId : null);
+      const res = await askChatbot(question, isAdminScoped ? selectedBranchId : null, history);
       setMessages((prev) => [
         ...prev,
         {
           id: Date.now() + 1,
           sender: 'bot',
           text: res.reply,
+          actionCard: res.action_card || null,
+          actionStatus: res.action_card ? 'pending' : null,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },
       ]);
@@ -114,6 +141,32 @@ export default function Chatbot() {
       ]);
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleActionDecision = async (messageId, actionCard, decision) => {
+    if (!actionCard) return;
+    if (decision === 'cancel') {
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, actionStatus: 'cancelled' } : m)),
+      );
+      return;
+    }
+
+    setMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, actionStatus: 'executing', actionError: null } : m)),
+    );
+    try {
+      await executeChatbotAction(actionCard.action_type, actionCard.payload);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, actionStatus: 'confirmed' } : m)),
+      );
+    } catch (err) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId ? { ...m, actionStatus: 'pending', actionError: err.message } : m,
+        ),
+      );
     }
   };
 
@@ -236,15 +289,96 @@ export default function Chatbot() {
                   {isUser ? (
                     m.text
                   ) : (
-                    <FormattedMessage
-                      text={
-                        m.isGreeting
-                          ? lang === 'ar'
-                            ? 'أهلاً بك! اسألني بالعربي أو الإنجليزي عن المخزون، النواقص، التشغيلات القريبة من الانتهاء، أو جودة البيانات.'
-                            : 'Hi! Ask me in English or Arabic about branch stock, low-stock items, expiring batches, or data quality.'
-                          : m.text
-                      }
-                    />
+                    <>
+                      <FormattedMessage
+                        text={
+                          m.isGreeting
+                            ? lang === 'ar'
+                              ? 'أهلاً بك! اسألني بالعربي أو الإنجليزي عن المخزون، النواقص، التشغيلات القريبة من الانتهاء، أو جودة البيانات.'
+                              : 'Hi! Ask me in English or Arabic about branch stock, low-stock items, expiring batches, or data quality.'
+                            : m.text
+                        }
+                      />
+                      {m.actionCard && (
+                        <div
+                          style={{
+                            marginTop: '10px',
+                            padding: '12px',
+                            borderRadius: '12px',
+                            backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                            border: '1px solid rgba(167, 139, 250, 0.35)',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, color: '#e2e8f0', marginBottom: '6px' }}>
+                            <ShieldAlert size={15} color="#fbbf24" />
+                            <span>{lang === 'ar' ? m.actionCard.title_ar || m.actionCard.title : m.actionCard.title}</span>
+                          </div>
+                          <div style={{ fontSize: '12px', color: '#cbd5e1', display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '10px' }}>
+                            {Object.entries(m.actionCard.details || {}).map(([k, v]) => (
+                              <div key={k}>
+                                <span style={{ color: '#94a3b8' }}>{k}: </span>
+                                <strong>{String(v)}</strong>
+                              </div>
+                            ))}
+                          </div>
+                          {m.actionError && (
+                            <div style={{ fontSize: '12px', color: '#f87171', marginBottom: '8px' }}>
+                              {m.actionError}
+                            </div>
+                          )}
+                          {m.actionStatus === 'confirmed' ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#34d399', fontWeight: 600, fontSize: '12.5px' }}>
+                              <CheckCircle2 size={15} />
+                              {lang === 'ar' ? 'تم التنفيذ وتسجيل العملية بنجاح' : 'Executed & logged to Audit Log'}
+                            </div>
+                          ) : m.actionStatus === 'cancelled' ? (
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#94a3b8', fontWeight: 600, fontSize: '12.5px' }}>
+                              <XCircle size={15} />
+                              {lang === 'ar' ? 'تم إلغاء الإجراء' : 'Action cancelled'}
+                            </div>
+                          ) : (
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <button
+                                type="button"
+                                disabled={m.actionStatus === 'executing'}
+                                onClick={() => handleActionDecision(m.id, m.actionCard, 'confirm')}
+                                style={{
+                                  padding: '6px 14px',
+                                  borderRadius: '8px',
+                                  border: 'none',
+                                  backgroundColor: '#10b981',
+                                  color: '#fff',
+                                  fontWeight: 600,
+                                  fontSize: '12.5px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {m.actionStatus === 'executing'
+                                  ? (lang === 'ar' ? 'جاري التنفيذ...' : 'Executing...')
+                                  : (lang === 'ar' ? 'تأكيد (Confirm)' : 'Confirm')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={m.actionStatus === 'executing'}
+                                onClick={() => handleActionDecision(m.id, m.actionCard, 'cancel')}
+                                style={{
+                                  padding: '6px 14px',
+                                  borderRadius: '8px',
+                                  border: '1px solid rgba(148, 163, 184, 0.35)',
+                                  backgroundColor: 'transparent',
+                                  color: '#cbd5e1',
+                                  fontWeight: 600,
+                                  fontSize: '12.5px',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {lang === 'ar' ? 'إلغاء (Cancel)' : 'Cancel'}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
                   )}
                   <div
                     style={{

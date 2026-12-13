@@ -7,10 +7,16 @@ import pytest
 
 from pharmacy_ai.chatbot import (
     BatchAvailability,
+    compare_branches,
     get_batch_status,
     get_branch_alerts,
+    get_critical_shortages_and_expiry,
+    get_daily_executive_summary,
     get_data_quality_summary,
     get_inventory_status,
+    get_operations_and_quarantine_status,
+    get_sales_and_profit_summary,
+    get_stock_valuation,
 )
 from pharmacy_ai.config import load_policy_config
 from pharmacy_ai.data_access import CsvDataRepository
@@ -74,3 +80,29 @@ def test_tools_do_not_require_write_methods():
 
     result = get_batch_status(ReadOnlySpy([b("S", 1)]), load_policy_config(), "S", "M", AS_OF)
     assert result.batches
+
+
+def test_m1_to_m8_expanded_tools_work_on_synthetic_repository(tmp_path: Path):
+    data_dir, _ = generate_synthetic_dataset(tmp_path / "data", tmp_path / "eval", as_of=AS_OF, seed=42)
+    repo = CsvDataRepository(data_dir)
+    config = load_policy_config()
+
+    sales = get_sales_and_profit_summary(repo, AS_OF, branch_id="BR-1", days=7)
+    assert sales.days == 7
+    assert sales.units_sold >= 0
+
+    valuation = get_stock_valuation(repo, AS_OF, branch_id="BR-1")
+    assert valuation.total_units > 0
+
+    risks = get_critical_shortages_and_expiry(repo, config, AS_OF, branch_id="BR-1")
+    assert risks.near_expiry_days == 30
+
+    comparison = compare_branches(repo, config, AS_OF, "BR-1", "BR-2", days=7)
+    assert comparison.branch_a.branch_id == "BR-1"
+    assert comparison.branch_b.branch_id == "BR-2"
+
+    ops = get_operations_and_quarantine_status(repo, AS_OF, branch_id="BR-1")
+    assert ops.pending_transfers_count >= 0
+
+    summary = get_daily_executive_summary(repo, config, AS_OF, branch_id="BR-1")
+    assert summary.valuation.total_units == valuation.total_units

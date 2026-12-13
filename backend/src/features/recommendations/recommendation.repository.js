@@ -158,7 +158,19 @@ const markExecuted = async (
   );
 };
 
-const markReviewedStatus = async (conn, recommendationId, { status, reviewedBy }) => {
+const markReviewedStatus = async (conn, recommendationId, { status, reviewedBy, validationNotesAppend = null }) => {
+  if (validationNotesAppend) {
+    await conn.execute(
+      `UPDATE ai_recommendations
+       SET status = ?,
+           reviewed_by = ?,
+           reviewed_at = NOW(),
+           validation_notes = TRIM(CONCAT(COALESCE(validation_notes, ''), ' ', ?))
+       WHERE recommendation_id = ?`,
+      [status, reviewedBy, validationNotesAppend, recommendationId],
+    );
+    return;
+  }
   await conn.execute(
     `UPDATE ai_recommendations
      SET status = ?,

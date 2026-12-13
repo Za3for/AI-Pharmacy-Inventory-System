@@ -27,6 +27,21 @@ class Medicine(BaseModel):
     code: str | None = None
     base_unit: str = "unit"
     pack_size: int = Field(default=1, ge=1)
+    criticality: int = Field(default=1, ge=1, le=3)
+    is_active: bool = True
+
+
+class BranchOrderpoint(BaseModel):
+    """Per-branch M7 reordering rule (min, max, order_multiple, lead_time_days)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    branch_id: str = Field(min_length=1)
+    medicine_id: str = Field(min_length=1)
+    min_quantity: int = Field(default=0, ge=0)
+    max_quantity: int = Field(default=0, ge=0)
+    order_multiple: int = Field(default=1, ge=1)
+    lead_time_days: int = Field(default=3, ge=0)
     is_active: bool = True
 
 

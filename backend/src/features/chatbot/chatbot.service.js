@@ -1,8 +1,14 @@
 const env = require("../../config/env");
+const AppError = require("../../shared/errors/app-error");
+const auditLogger = require("../../shared/utils/audit-logger");
 const { resolveScopedBranchId } = require("../../shared/utils/branch-scope");
 const reportRepository = require("../reports/report.repository");
 const transferRepository = require("../transfers/transfer.repository");
 const purchaseRepository = require("../purchases/purchase.repository");
+const supplierRepository = require("../suppliers/supplier.repository");
+const productRepository = require("../products/product.repository");
+const purchaseService = require("../purchases/purchase.service");
+const recommendationService = require("../recommendations/recommendation.service");
 
 const detectIntent = (question) => {
   const q = question.toLowerCase();
@@ -104,8 +110,9 @@ const runReadOnlyAssistant = async (question, scopedBranchId) => {
 /**
  * Answers employee questions in read-only mode, strictly scoped to authorized branch data.
  */
-const askChatbot = async ({ question, branch_id }, user) => {
+const askChatbot = async ({ question, branch_id, history = [] }, user) => {
   const scopedBranchId = resolveScopedBranchId(user, branch_id ?? null);
+  const recentHistory = Array.isArray(history) ? history.slice(-10) : [];
 
   if (env.aiChatbotUrl) {
     try {
@@ -117,6 +124,7 @@ const askChatbot = async ({ question, branch_id }, user) => {
         },
         body: JSON.stringify({
           question,
+          history: recentHistory,
           context: {
             userId: user.userId,
             roleName: user.roleName,
@@ -129,11 +137,12 @@ const askChatbot = async ({ question, branch_id }, user) => {
       if (response.ok) {
         const external = await response.json();
         return {
-          source: "agent_3",
-          read_only: true,
+          source: external?.source || "agent_3",
+          read_only: !external?.action_card,
           branch_id: scopedBranchId,
           intent: detectIntent(question),
           answer: external?.answer || "",
+          action_card: external?.action_card ?? null,
           data: external?.data ?? null,
         };
       }
@@ -151,6 +160,64 @@ const askChatbot = async ({ question, branch_id }, user) => {
   };
 };
 
+const executeChatbotAction = async ({ action_type, payload }, user) => {
+  if (action_type === "decide_recommendation") {
+    const recId = Number(payload.recommendation_id);
+    const result =
+      payload.decision === "reject"
+        ? await recommendationService.rejectRecommendation(recId, user)
+        : await recommendationService.approveRecommendation(recId, user);
+
+    await auditLogger.logAudit({
+      userId: user.userId,
+      action: "CHATBOT_ACTION_EXECUTED",
+      entityType: "ai_recommendation",
+      entityId: recId,
+      details: { action_type, decision: payload.decision },
+    });
+    return { action_type, result };
+  }
+
+  if (action_type === "create_purchase_order") {
+    const branchId = resolveScopedBranchId(user, Number(payload.branch_id), { requireBranch: true });
+    const medicineId = Number(payload.medicine_id);
+    const quantity = Number(payload.quantity);
+
+    const suppliers = await supplierRepository.findAll();
+    const activeSupplier = suppliers.find((s) => s.is_active) || suppliers[0];
+    if (!activeSupplier) {
+      throw new AppError("No active supplier found to create purchase order.", 400);
+    }
+
+    const med = await productRepository.findMedicineById(medicineId);
+    if (!med || !med.is_active) {
+      throw new AppError("Medicine not found or inactive.", 400);
+    }
+
+    const purchase = await purchaseService.createPurchase(
+      {
+        branch_id: branchId,
+        supplier_id: activeSupplier.supplier_id,
+        items: [{ medicine_id: medicineId, quantity, unit_cost: 0 }],
+        notes: String(payload.notes || "Created via AI Copilot confirmation").slice(0, 500),
+      },
+      user,
+    );
+
+    await auditLogger.logAudit({
+      userId: user.userId,
+      action: "CHATBOT_ACTION_EXECUTED",
+      entityType: "purchase",
+      entityId: purchase.purchase_id,
+      details: { action_type, branch_id: branchId, medicine_id: medicineId, quantity },
+    });
+    return { action_type, result: purchase };
+  }
+
+  throw new AppError("Unsupported chatbot action type.", 400);
+};
+
 module.exports = {
   askChatbot,
+  executeChatbotAction,
 };

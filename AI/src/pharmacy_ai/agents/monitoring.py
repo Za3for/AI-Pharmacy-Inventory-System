@@ -24,24 +24,42 @@ def _alert(result: DemandAverageResult, alert_type: AlertType, severity: AlertSe
     return AlertContract(alert_id=f"ALT-{result.branch_id}-{result.medicine_id}-{alert_type.value}{suffix}", branch_id=result.branch_id, medicine_id=result.medicine_id, batch_id=batch_id, alert_type=alert_type, severity=severity, current_quantity=max(0.0, current), threshold_value=max(0.0, threshold), metrics=metrics or {}, snapshot_at=result.snapshot_at, algorithm_version=result.algorithm_version, requires_manual_review=manual, calculation_trace=trace, reason=reason)
 
 
-def generate_monitoring_alerts(demand_results: list[DemandAverageResult], surplus_deficit_results: list[SurplusDeficitResult], batches: list[InventoryBatch], config: PolicyConfig, as_of: date) -> list[AlertContract]:
+def generate_monitoring_alerts(
+    demand_results: list[DemandAverageResult],
+    surplus_deficit_results: list[SurplusDeficitResult],
+    batches: list[InventoryBatch],
+    config: PolicyConfig,
+    as_of: date,
+    criticality_by_medicine: dict[str, int] | None = None,
+) -> list[AlertContract]:
     """Generate stable Agent 1 alerts without mutating inputs."""
     n3_by_key = {(r.branch_id, r.medicine_id): r for r in surplus_deficit_results}
     batches_by_key: dict[tuple[str, str], list[InventoryBatch]] = {}
     for batch in batches:
         batches_by_key.setdefault((batch.branch_id, batch.medicine_id), []).append(batch)
+    crit_map = criticality_by_medicine or {}
     alerts: list[AlertContract] = []
     near_days = config.expiry_and_transfer.near_expiry_alert_days.value
     for demand in sorted(demand_results, key=lambda r: (r.branch_id, r.medicine_id)):
+        criticality = int(crit_map.get(demand.medicine_id, 1))
+        med_near_days = max(near_days, 45) if criticality >= 3 else near_days
         n3 = n3_by_key.get((demand.branch_id, demand.medicine_id))
         if n3 is not None and n3.deficit is not None and n3.deficit > 0:
-            severity = AlertSeverity.HIGH if n3.effective_available_stock <= 0 else AlertSeverity.WARNING
-            trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"N3 deficit={n3.deficit:.4f}.", f"Effective stock={n3.effective_available_stock:.4f}; target stock={n3.target_stock:.4f}."], ["N3 is the source of deficit and effective stock."], deficit=n3.deficit, effective_available_stock=n3.effective_available_stock)
-            alerts.append(_alert(demand, AlertType.SHORTAGE, severity, n3.effective_available_stock, n3.target_stock or 0.0, "Effective stock is below target stock.", trace, metrics={"deficit": n3.deficit, "target_stock": n3.target_stock}))
+            if criticality >= 3:
+                severity = AlertSeverity.CRITICAL
+            else:
+                severity = AlertSeverity.HIGH if n3.effective_available_stock <= 0 else AlertSeverity.WARNING
+            trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"N3 deficit={n3.deficit:.4f}.", f"Effective stock={n3.effective_available_stock:.4f}; target stock={n3.target_stock:.4f}.", f"Medicine criticality={criticality}."], ["N3 is the source of deficit and effective stock."], deficit=n3.deficit, effective_available_stock=n3.effective_available_stock, criticality=criticality)
+            alerts.append(_alert(demand, AlertType.SHORTAGE, severity, n3.effective_available_stock, n3.target_stock or 0.0, "Effective stock is below target stock.", trace, metrics={"deficit": n3.deficit, "target_stock": n3.target_stock, "criticality": criticality}))
         stockout = demand.available_stock <= 0 or (n3 is not None and n3.base_available_stock <= 0)
         if stockout:
             trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"N2 available_stock={demand.available_stock:.4f}.", f"N2 stockout_days={demand.stockout_days}."], ["Incoming transfers and purchase orders do not change current on-hand stockout status."], stockout_days=demand.stockout_days)
             alerts.append(_alert(demand, AlertType.STOCKOUT, AlertSeverity.HIGH, demand.available_stock, 0.0, "No currently usable on-hand stock is available at the snapshot.", trace, metrics={"stockout_days": demand.stockout_days, "average_daily_demand": demand.average_daily_demand}, manual=demand.average_daily_demand is None))
+        if getattr(demand, "has_consumption_spike", False):
+            ratio = float(demand.spike_ratio or 0.0)
+            r3d = float(demand.recent_3d_add or 0.0)
+            trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"Recent 3-day ADD={r3d:.2f} vs baseline ADD={demand.average_daily_demand or 0.0:.2f} ({ratio:.2f}x)."], ["Outgoing transfers from this branch are frozen during unusual consumption spikes."], recent_3d_add=r3d, spike_ratio=ratio)
+            alerts.append(_alert(demand, AlertType.UNUSUAL_CONSUMPTION, AlertSeverity.WARNING, r3d, float(demand.average_daily_demand or 0.0) * 2.0, f"Unusual consumption spike ({ratio:.1f}x normal); outgoing transfers temporarily frozen.", trace, metrics={"recent_3d_add": r3d, "spike_ratio": ratio}))
         if n3 is not None and n3.surplus is not None and n3.surplus > 0:
             trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"N3 surplus={n3.surplus:.4f}.", f"Effective stock={n3.effective_available_stock:.4f}; retention stock={n3.retention_stock:.4f}."], ["N3 excludes non-transferable, expired, and reserved stock from source capacity."], surplus=n3.surplus)
             alerts.append(_alert(demand, AlertType.SURPLUS, AlertSeverity.INFO, n3.effective_available_stock, n3.retention_stock or 0.0, "Stock is above retention stock and may be transferable.", trace, metrics={"surplus": n3.surplus, "retention_stock": n3.retention_stock}))
@@ -58,8 +76,8 @@ def generate_monitoring_alerts(demand_results: list[DemandAverageResult], surplu
                 status_desc = "expires today" if days_left == 0 else f"expired {abs(days_left)} day(s) before snapshot"
                 trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"Batch {batch.batch_id} {status_desc}."], ["Expired stock is excluded from N2/N3 usable and transferable stock."], batch_id=batch.batch_id, expiry_date=batch.expiry_date.isoformat())
                 alerts.append(_alert(demand, AlertType.EXPIRED_STOCK, AlertSeverity.CRITICAL, batch.quantity, 0.0, "Batch is expired and must not be treated as transferable stock.", trace, batch_id=batch.batch_id, metrics={"expiry_date": batch.expiry_date.isoformat(), "days_until_expiry": days_left}, manual=True))
-            elif days_left <= near_days:
-                trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"Batch {batch.batch_id} has {days_left} day(s) remaining."], [f"Near-expiry threshold is {near_days} days ({config.expiry_and_transfer.near_expiry_alert_days.status})."], batch_id=batch.batch_id, expiry_date=batch.expiry_date.isoformat())
-                alerts.append(_alert(demand, AlertType.NEAR_EXPIRY, AlertSeverity.WARNING, batch.unreserved_quantity, float(near_days), "Batch expires within the configured near-expiry alert window.", trace, batch_id=batch.batch_id, metrics={"expiry_date": batch.expiry_date.isoformat(), "days_until_expiry": days_left}))
+            elif days_left <= med_near_days:
+                trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"Batch {batch.batch_id} has {days_left} day(s) remaining."], [f"Near-expiry threshold is {med_near_days} days (criticality={criticality})."], batch_id=batch.batch_id, expiry_date=batch.expiry_date.isoformat())
+                alerts.append(_alert(demand, AlertType.NEAR_EXPIRY, AlertSeverity.WARNING, batch.unreserved_quantity, float(med_near_days), "Batch expires within the configured near-expiry alert window.", trace, batch_id=batch.batch_id, metrics={"expiry_date": batch.expiry_date.isoformat(), "days_until_expiry": days_left, "criticality": criticality}))
     unique = {alert.alert_id: alert for alert in alerts}
     return sorted(unique.values(), key=lambda a: (a.branch_id, a.medicine_id, a.alert_type.value, a.batch_id or ""))

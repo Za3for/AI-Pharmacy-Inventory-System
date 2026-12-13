@@ -65,6 +65,28 @@ def build_recommendation_payloads(pipeline: InventoryPipelineResult) -> list[dic
     return payloads
 
 
+def consolidate_transfer_payloads(payloads: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Tag transfer payloads sharing the same (source_branch_id, target_branch_id) as a consolidated shipment."""
+    groups: dict[tuple[int, int], list[dict[str, Any]]] = defaultdict(list)
+    for p in payloads:
+        if p.get("recommendation_type") == "transfer" and p.get("source_branch_id") is not None:
+            groups[(int(p["source_branch_id"]), int(p["target_branch_id"]))].append(p)
+
+    consolidated: list[dict[str, Any]] = []
+    for p in payloads:
+        if p.get("recommendation_type") == "transfer" and p.get("source_branch_id") is not None:
+            key = (int(p["source_branch_id"]), int(p["target_branch_id"]))
+            grp = groups[key]
+            if len(grp) > 1:
+                total_units = sum(int(item.get("recommended_quantity") or 0) for item in grp)
+                tag = f"[CONSOLIDATED_SHIPMENT {key[0]}->{key[1]}: {len(grp)} items, {total_units} total units]"
+                notes = _text(f"{tag} {p.get('validation_notes') or ''}", 1000)
+                consolidated.append({**p, "validation_notes": notes})
+                continue
+        consolidated.append(p)
+    return consolidated
+
+
 class BackendClient:
     """Tiny stdlib HTTP client for the backend, authenticated with the read-only AI agent key."""
 
@@ -111,17 +133,49 @@ def _key(row: dict[str, Any]) -> tuple[str, int, int, int | None]:
             None if row.get("source_branch_id") is None else int(row["source_branch_id"]))
 
 
+def _feedback_confidence_score(
+    payload: dict[str, Any],
+    rejected_rows: list[dict[str, Any]],
+) -> tuple[float, str | None]:
+    """Adjust recommendation confidence_score (0-100) using past manager rejection reasons."""
+    notes = str(payload.get("validation_notes") or "")
+    base = 75.0 if "MANUAL_REVIEW_REQUIRED" in notes else 92.0
+    key = (int(payload["target_branch_id"]), int(payload["medicine_id"]))
+    penalty = 0.0
+    reasons_seen: list[str] = []
+    for r in rejected_rows:
+        if r.get("target_branch_id") is None or r.get("medicine_id") is None:
+            continue
+        if (int(r["target_branch_id"]), int(r["medicine_id"])) != key:
+            continue
+        v_notes = str(r.get("validation_notes") or "")
+        if "موسم انتهى" in v_notes or "دكتور قفل عيادته" in v_notes or "Season ended" in v_notes or "closed clinic" in v_notes:
+            penalty += 20.0
+            reasons_seen.append("demand_shift")
+        elif "كمية زيادة" in v_notes or "Excess quantity" in v_notes:
+            penalty += 10.0
+            reasons_seen.append("excess_qty")
+        else:
+            penalty += 15.0
+            reasons_seen.append("rejected")
+    score = round(max(25.0, min(99.0, base - penalty)), 2)
+    note = f"[Feedback-adjusted confidence: {score:.0f}% ({', '.join(dict.fromkeys(reasons_seen))})]" if reasons_seen else None
+    return score, note
+
+
 def publish_recommendations(pipelines: Iterable[InventoryPipelineResult], client: BackendClient | None, *, dry_run: bool = False) -> PublishReport:
     """Send payloads, skipping any (type, target, medicine, source) that already has a PENDING recommendation."""
     report = PublishReport(dry_run=dry_run)
     for pipeline in pipelines:
         report.payloads.extend(build_recommendation_payloads(pipeline))
+    report.payloads = consolidate_transfer_payloads(report.payloads)
     if dry_run or client is None:
         report.dry_run = True
         return report
     try:
         existing = {_key(row) for row in client.request("GET", "/api/recommendations?status=pending").get("data", [])
                     if row.get("target_branch_id") is not None}
+        rejected_rows = client.request("GET", "/api/recommendations?status=rejected").get("data", [])
     except RuntimeError as error:
         report.failed.append(str(error))
         return report
@@ -129,8 +183,14 @@ def publish_recommendations(pipelines: Iterable[InventoryPipelineResult], client
         if _key(payload) in existing:
             report.skipped_duplicates += 1
             continue
+        score, fb_note = _feedback_confidence_score(payload, rejected_rows)
+        enriched = {
+            **payload,
+            "confidence_score": score,
+            **({"validation_notes": _text(f"{fb_note} {payload.get('validation_notes') or ''}", 1000)} if fb_note else {}),
+        }
         try:
-            client.request("POST", "/api/recommendations", payload)
+            client.request("POST", "/api/recommendations", enriched)
             existing.add(_key(payload))
             report.created += 1
         except RuntimeError as error:  # keep going; report what failed

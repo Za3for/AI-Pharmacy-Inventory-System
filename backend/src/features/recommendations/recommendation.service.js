@@ -309,7 +309,12 @@ const approveRecommendation = async (recommendationId, options, user) => {
   };
 };
 
-const rejectRecommendation = async (recommendationId, user) => {
+const rejectRecommendation = async (recommendationId, user, rejectionReason = null) => {
+  const cleanReason =
+    typeof rejectionReason === "string" && rejectionReason.trim()
+      ? rejectionReason.trim().slice(0, 200)
+      : null;
+
   await withTransaction(pool, async (conn) => {
     const rec = await recommendationRepository.lockForUpdate(conn, recommendationId);
     if (!rec) throw new AppError("Recommendation not found", 404);
@@ -323,6 +328,7 @@ const rejectRecommendation = async (recommendationId, user) => {
     await recommendationRepository.markReviewedStatus(conn, recommendationId, {
       status: "rejected",
       reviewedBy: user.userId,
+      ...(cleanReason && { validationNotesAppend: `[REJECT_REASON: ${cleanReason}]` }),
     });
 
     await auditLogger.logAudit(
@@ -331,6 +337,7 @@ const rejectRecommendation = async (recommendationId, user) => {
         action: "RECOMMENDATION_REJECTED",
         entityType: "ai_recommendation",
         entityId: recommendationId,
+        ...(cleanReason && { details: { rejection_reason: cleanReason } }),
       },
       conn,
     );

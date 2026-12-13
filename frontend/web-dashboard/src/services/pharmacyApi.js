@@ -508,17 +508,20 @@ export const getRecommendations = async () => {
   };
 };
 
-export const decideRecommendation = (id, action, actor) => {
+export const decideRecommendation = (id, action, actor, rejectionReason = null) => {
   if (USE_MOCK) {
     return apiRequest(`/recommendations/${id}/decision`, {
       method: 'POST',
-      body: JSON.stringify({ action, actor }),
+      body: JSON.stringify({ action, actor, ...(rejectionReason ? { rejection_reason: rejectionReason } : {}) }),
     });
   }
   const verb = normalizeAction(action);
   return apiRequest(`/recommendations/${id}/${verb}`, {
     method: 'PATCH',
-    body: JSON.stringify({ notes: actor ? `Reviewed by ${actor}` : undefined }),
+    body: JSON.stringify({
+      notes: actor ? `Reviewed by ${actor}` : undefined,
+      ...(rejectionReason ? { rejection_reason: rejectionReason } : {}),
+    }),
   });
 };
 
@@ -624,11 +627,11 @@ export const getReportsOverview = async () => {
   return { branchStock, monthlyTrend, salesByDay, salesByMedicine, recentSales, demandByMedicine, auditLogs };
 };
 
-export const askChatbot = async (question, branchId = null) => {
+export const askChatbot = async (question, branchId = null, history = []) => {
   if (USE_MOCK) {
     return apiRequest('/chat/ask', {
       method: 'POST',
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, history }),
     });
   }
 
@@ -636,6 +639,7 @@ export const askChatbot = async (question, branchId = null) => {
     method: 'POST',
     body: JSON.stringify({
       question,
+      history: Array.isArray(history) ? history.slice(-10) : [],
       ...(branchId ? { branch_id: Number(branchId) } : {}),
     }),
   });
@@ -643,6 +647,13 @@ export const askChatbot = async (question, branchId = null) => {
     ...data,
     reply: data?.answer ?? data?.reply ?? 'No response returned.',
   };
+};
+
+export const executeChatbotAction = async (actionType, payload) => {
+  return apiRequest('/chatbot/execute-action', {
+    method: 'POST',
+    body: JSON.stringify({ action_type: actionType, payload }),
+  });
 };
 
 export const getUsers = async () => {

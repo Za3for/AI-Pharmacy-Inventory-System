@@ -298,11 +298,25 @@ export default function Recommendations() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin]);
 
-  const handleDecision = async (id, action, notificationId = null) => {
+  const [rejectingTarget, setRejectingTarget] = useState(null);
+
+  const REJECT_REASONS = [
+    { key: 'excess_qty', label: tr('Excess quantity', 'كمية زيادة') },
+    { key: 'season_ended', label: tr('Season ended', 'موسم انتهى') },
+    { key: 'clinic_closed', label: tr('Doctor closed clinic', 'دكتور قفل عيادته') },
+    { key: 'other', label: tr('Other reason', 'سبب آخر') },
+  ];
+
+  const handleDecision = async (id, action, notificationId = null, rejectionReason = null) => {
+    if (action === 'reject' && !rejectionReason) {
+      setRejectingTarget({ id, notificationId });
+      return;
+    }
     setBusyId(id);
     setError('');
     try {
-      await decideRecommendation(id, action, user?.name);
+      await decideRecommendation(id, action, user?.name, rejectionReason);
+      setRejectingTarget(null);
       if (notificationId) {
         await markNotificationRead(notificationId).catch(() => {});
       }
@@ -431,6 +445,49 @@ export default function Recommendations() {
 
   return (
     <div>
+      {rejectingTarget && (
+        <div
+          style={{
+            marginBottom: '16px',
+            padding: '14px 16px',
+            borderRadius: '12px',
+            backgroundColor: 'rgba(239, 68, 68, 0.08)',
+            border: '1px solid rgba(239, 68, 68, 0.35)',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+          }}
+        >
+          <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#fca5a5' }}>
+            {tr(
+              `Select a quick reason to reject recommendation #${rejectingTarget.id}:`,
+              `اختر سبب سريع لرفض التوصية #${rejectingTarget.id} (يساعد الـ AI في تحسين التوصيات القادمة):`,
+            )}
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {REJECT_REASONS.map((r) => (
+              <Button
+                key={r.key}
+                variant="danger"
+                disabled={busyId === rejectingTarget.id}
+                style={{ padding: '6px 12px', fontSize: '12.5px' }}
+                onClick={() => handleDecision(rejectingTarget.id, 'reject', rejectingTarget.notificationId, r.label)}
+              >
+                {r.label}
+              </Button>
+            ))}
+            <Button
+              variant="secondary"
+              style={{ padding: '6px 12px', fontSize: '12.5px' }}
+              onClick={() => setRejectingTarget(null)}
+            >
+              {tr('Cancel', 'إلغاء')}
+            </Button>
+          </div>
+        </div>
+      )}
       <PageHeader
         title={lang === 'ar' ? 'توصيات الذكاء الاصطناعي' : 'Recommendations'}
         action={

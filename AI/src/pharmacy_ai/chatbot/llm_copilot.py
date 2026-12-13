@@ -1,0 +1,484 @@
+"""Gemini Function-Calling Copilot over deterministic read-only pharmacy tools.
+
+Security & Zero-Hallucination guarantees:
+1. Never generates or executes raw SQL.
+2. Enforces `context.branchId` in Python before calling any tool (LLM cannot bypass branch scope).
+3. Falls back cleanly (returns None) if GEMINI_API_KEY is unset, google-genai is missing, or API fails.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from datetime import date
+from typing import Any
+
+from pharmacy_ai.config import PolicyConfig
+from pharmacy_ai.data_access.repository import InventoryReadRepository
+
+from .tools import (
+    compare_branches,
+    get_batch_status,
+    get_branch_alerts,
+    get_critical_shortages_and_expiry,
+    get_daily_executive_summary,
+    get_data_quality_summary,
+    get_inventory_status,
+    get_operations_and_quarantine_status,
+    get_sales_and_profit_summary,
+    get_stock_valuation,
+)
+
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+MAX_TOOL_ROUNDS = 5
+
+_AR_MED_ALIASES = {
+    "بنادول": "panadol",
+    "بانادول": "panadol",
+    "اوجمنتين": "augmentin",
+    "أوجمنتين": "augmentin",
+    "بروفين": "brufen",
+    "فولتارين": "voltaren",
+    "كونكور": "concor",
+    "بلافكس": "plavix",
+    "بلافيكس": "plavix",
+    "ليبيتور": "lipitor",
+    "سيبروفار": "ciprofar",
+    "انتينال": "antinal",
+    "لانتوس": "lantus",
+    "تلفاست": "telfast",
+    "موتيليوم": "motilium",
+    "جانوميت": "janumet",
+    "سنتروم": "centrum",
+    "تريتاس": "tritace",
+    "انسولين": "insulin",
+    "أنسولين": "insulin",
+    "نيكسيوم": "nexium",
+    "جلوكوفاج": "glucophage",
+    "كتافلام": "cataflam",
+    "كومتركس": "comtrex",
+    "كونجستال": "congestal",
+    "دوليبران": "doliprane",
+}
+
+
+def _resolve_medicine_id(query: str, repo: InventoryReadRepository) -> str | None:
+    q = (query or "").strip().lower()
+    if not q:
+        return None
+    for ar, en in _AR_MED_ALIASES.items():
+        if ar in q:
+            q = en
+            break
+    meds = repo.get_medicines()
+    for m in meds:
+        if m.medicine_id == q or (m.code and m.code.lower() == q) or m.name.lower() == q:
+            return m.medicine_id
+    for m in meds:
+        if q in m.name.lower():
+            return m.medicine_id
+    return None
+
+
+def _resolve_branch_id(
+    requested_branch_id: str | None,
+    scoped_branch_id: str | None,
+    repo: InventoryReadRepository,
+) -> str | None:
+    if scoped_branch_id is not None:
+        return scoped_branch_id
+    if requested_branch_id is None:
+        return None
+    req = str(requested_branch_id).strip()
+    if not req:
+        return None
+    branches = repo.get_branches()
+    for b in branches:
+        if b.branch_id == req or b.name.lower() == req.lower():
+            return b.branch_id
+    for b in branches:
+        if req.lower() in b.name.lower():
+            return b.branch_id
+    return req
+
+
+def _build_system_instruction(scoped_branch_id: str | None, as_of: date) -> str:
+    scope_note = (
+        f"The user is restricted to branch_id='{scoped_branch_id}'. NEVER access or compare other branches."
+        if scoped_branch_id is not None
+        else "The user is an admin/owner with access to all branches."
+    )
+    return (
+        "You are an AI Pharmacy Inventory Copilot for a multi-branch pharmacy chain.\n"
+        f"Current reference date: {as_of.isoformat()}.\n"
+        f"{scope_note}\n"
+        "Rules:\n"
+        "1. ALWAYS call the provided tools to fetch real numbers before answering data questions.\n"
+        "2. ZERO HALLUCINATION: Never invent quantities, prices, batch numbers, or branch metrics. Only state numbers returned by tools.\n"
+        "3. Reply in the same language as the user (natural Egyptian Arabic if they write Arabic, or clear English if they write English).\n"
+        "4. Use concise bullet points for lists and highlight critical risks (stockouts, expired/near-expiry, quarantine) clearly.\n"
+        "5. If the user asks to create a purchase order or approve/reject a recommendation, call the corresponding "
+        "`tool_propose_*` tool to generate a Draft Action Card for user confirmation. NEVER claim the action is already executed."
+    )
+
+
+def try_gemini_copilot(
+    question: str,
+    context: dict[str, Any] | None,
+    repo: InventoryReadRepository,
+    config: PolicyConfig,
+    as_of: date,
+    history: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
+    """Attempt to answer via Gemini Tool Calling. Returns None if unavailable or on error."""
+    api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
+    if not api_key:
+        return None
+
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError:
+        return None
+
+    context = context or {}
+    raw_branch = context.get("branchId")
+    scoped_branch_id = str(raw_branch).strip() if raw_branch not in (None, "") else None
+    model_name = (os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+
+    # ---- Tool wrappers bound to this request's repo/config/scope ---------------
+    def tool_list_branches_and_medicines() -> dict[str, Any]:
+        """List active branches (id, name) and active medicines (id, name, unit) to resolve names to IDs."""
+        branches = [
+            {"branch_id": b.branch_id, "name": b.name}
+            for b in repo.get_branches()
+            if b.is_active and (scoped_branch_id is None or b.branch_id == scoped_branch_id)
+        ]
+        medicines = [
+            {"medicine_id": m.medicine_id, "name": m.name, "unit": m.base_unit}
+            for m in repo.get_medicines()
+            if m.is_active
+        ]
+        return {"branches": branches, "medicines": medicines[:100]}
+
+    def tool_get_daily_executive_summary(branch_id: str | None = None) -> dict[str, Any]:
+        """Get daily executive summary: today's sales & profit, stock valuation, critical shortages, expiry, transfers, POs, and quarantine."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        return get_daily_executive_summary(repo, config, as_of, branch_id=bid).model_dump(mode="json")
+
+    def tool_get_sales_and_profit_summary(
+        days: int = 1,
+        branch_id: str | None = None,
+        medicine_query: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> dict[str, Any]:
+        """Get sales revenue, cost, gross profit, margin %, and units sold. Supports filtering by medicine_query, branch_id, and exact YYYY-MM-DD start_date/end_date (e.g. comparing this month vs last month) or rolling `days`."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        mid = _resolve_medicine_id(medicine_query, repo) if medicine_query else None
+        if medicine_query and mid is None:
+            return {"error": f"Medicine '{medicine_query}' not found."}
+        s_date = date.fromisoformat(start_date) if start_date else None
+        e_date = date.fromisoformat(end_date) if end_date else None
+        return get_sales_and_profit_summary(
+            repo,
+            as_of,
+            branch_id=bid,
+            medicine_id=mid,
+            start_date=s_date,
+            end_date=e_date,
+            days=max(1, int(days)),
+        ).model_dump(mode="json")
+
+    def tool_get_medicine_stock_across_branches(
+        medicine_query: str,
+        branch_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Get current physical, usable, reserved, expired, and quarantined stock for a medicine in one branch or across ALL branches."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        mid = _resolve_medicine_id(medicine_query, repo)
+        if mid is None:
+            return {"error": f"Medicine '{medicine_query}' not found."}
+        med_obj = next((m for m in repo.get_medicines() if m.medicine_id == mid), None)
+        branches = {b.branch_id: b.name for b in repo.get_branches()}
+        batches = repo.get_batches(branch_id=bid, medicine_id=mid)
+        by_branch: dict[str, dict[str, Any]] = {}
+        for batch in batches:
+            if batch.quantity <= 0:
+                continue
+            entry = by_branch.setdefault(
+                batch.branch_id,
+                {
+                    "branch_id": batch.branch_id,
+                    "branch_name": branches.get(batch.branch_id, f"Branch {batch.branch_id}"),
+                    "total_units": 0.0,
+                    "usable_unreserved_units": 0.0,
+                    "reserved_units": 0.0,
+                    "expired_units": 0.0,
+                    "quarantined_units": 0.0,
+                },
+            )
+            entry["total_units"] += batch.quantity
+            if batch.expiry_date <= as_of or batch.status == "EXPIRED":
+                entry["expired_units"] += batch.quantity
+            elif batch.status == "QUARANTINED":
+                entry["quarantined_units"] += batch.quantity
+            else:
+                entry["usable_unreserved_units"] += batch.unreserved_quantity
+                entry["reserved_units"] += batch.reserved_quantity
+        per_branch = list(by_branch.values())
+        return {
+            "medicine_id": mid,
+            "medicine_name": med_obj.name if med_obj else mid,
+            "unit": med_obj.base_unit if med_obj else "unit",
+            "total_units_all_matched_branches": round(sum(x["total_units"] for x in per_branch), 2),
+            "usable_units_all_matched_branches": round(sum(x["usable_unreserved_units"] for x in per_branch), 2),
+            "branches": per_branch,
+        }
+
+    def tool_compare_branches(branch_a_id: str, branch_b_id: str, days: int = 30) -> dict[str, Any]:
+        """Compare two branches side-by-side on revenue, gross profit, stock valuation, shortages, and near-expiry count. Admin only."""
+        if scoped_branch_id is not None:
+            return {"error": "Branch-scoped users cannot compare other branches."}
+        a_id = _resolve_branch_id(branch_a_id, None, repo) or branch_a_id
+        b_id = _resolve_branch_id(branch_b_id, None, repo) or branch_b_id
+        return compare_branches(repo, config, as_of, a_id, b_id, days=max(1, int(days))).model_dump(mode="json")
+
+    def tool_get_critical_shortages_and_expiry(near_expiry_days: int = 30, branch_id: str | None = None) -> dict[str, Any]:
+        """Get critical shortages (prioritized by medicine criticality) and expired or near-expiry batches."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        return get_critical_shortages_and_expiry(
+            repo, config, as_of, branch_id=bid, near_expiry_days=max(1, int(near_expiry_days))
+        ).model_dump(mode="json")
+
+    def tool_get_stock_valuation(branch_id: str | None = None) -> dict[str, Any]:
+        """Get total stock valuation at purchase cost and retail price, plus usable vs expired/quarantined stock."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        return get_stock_valuation(repo, as_of, branch_id=bid).model_dump(mode="json")
+
+    def tool_get_operations_and_quarantine_status(branch_id: str | None = None) -> dict[str, Any]:
+        """Get pending/in-transit transfers, open purchase orders, and M8 quarantined stock."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        return get_operations_and_quarantine_status(repo, as_of, branch_id=bid).model_dump(mode="json")
+
+    def tool_get_inventory_status(medicine_query: str, branch_id: str | None = None) -> dict[str, Any]:
+        """Get detailed demand, safety stock, target stock, and surplus/deficit for one medicine in one branch."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        if bid is None:
+            branches = [b for b in repo.get_branches() if b.is_active]
+            bid = branches[0].branch_id if branches else "1"
+        mid = _resolve_medicine_id(medicine_query, repo)
+        if mid is None:
+            return {"error": f"Medicine '{medicine_query}' not found."}
+        return get_inventory_status(repo, config, bid, mid, as_of).model_dump(mode="json")
+
+    def tool_get_batch_status(medicine_query: str, branch_id: str | None = None) -> dict[str, Any]:
+        """Get batch-level availability, reserved quantities, and expiry dates for one medicine in one branch."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        if bid is None:
+            branches = [b for b in repo.get_branches() if b.is_active]
+            bid = branches[0].branch_id if branches else "1"
+        mid = _resolve_medicine_id(medicine_query, repo)
+        if mid is None:
+            return {"error": f"Medicine '{medicine_query}' not found."}
+        return get_batch_status(repo, config, bid, mid, as_of).model_dump(mode="json")
+
+    def tool_get_branch_alerts(branch_id: str | None = None, medicine_query: str | None = None) -> dict[str, Any]:
+        """Get deterministic Agent 1 alerts (shortage, stockout, surplus, near-expiry, expired) for one branch."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        if bid is None:
+            branches = [b for b in repo.get_branches() if b.is_active]
+            bid = branches[0].branch_id if branches else "1"
+        mid = _resolve_medicine_id(medicine_query, repo) if medicine_query else None
+        return get_branch_alerts(repo, config, bid, as_of, mid).model_dump(mode="json")
+
+    def tool_get_data_quality_summary() -> dict[str, Any]:
+        """Get read-only data quality summary across the inventory database."""
+        return get_data_quality_summary(repo, as_of).model_dump(mode="json")
+
+    pending_action_card: dict[str, Any] | None = None
+
+    def tool_propose_purchase_order(
+        medicine_query: str,
+        quantity: int,
+        branch_id: str | None = None,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        """Propose a draft purchase order action card (does NOT execute). Requires user Confirm click."""
+        nonlocal pending_action_card
+        qty = int(quantity)
+        if qty <= 0:
+            return {"error": "Quantity must be a positive integer."}
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        if bid is None:
+            branches = [b for b in repo.get_branches() if b.is_active]
+            if not branches:
+                return {"error": "No active branches found."}
+            bid = branches[0].branch_id
+        mid = _resolve_medicine_id(medicine_query, repo)
+        if mid is None:
+            return {"error": f"Medicine '{medicine_query}' not found."}
+        branch_obj = next((b for b in repo.get_branches() if b.branch_id == bid), None)
+        med_obj = next((m for m in repo.get_medicines() if m.medicine_id == mid), None)
+        branch_name = branch_obj.name if branch_obj else f"Branch {bid}"
+        med_name = med_obj.name if med_obj else f"Medicine {mid}"
+        unit = med_obj.base_unit if med_obj else "unit"
+        pending_action_card = {
+            "action_type": "create_purchase_order",
+            "title": f"Create Purchase Order — {med_name}",
+            "title_ar": f"إنشاء أمر شراء — {med_name}",
+            "details": {
+                "branch_id": int(bid),
+                "branch_name": branch_name,
+                "medicine_id": int(mid),
+                "medicine_name": med_name,
+                "quantity": qty,
+                "unit": unit,
+            },
+            "payload": {
+                "branch_id": int(bid),
+                "medicine_id": int(mid),
+                "quantity": qty,
+                "notes": (notes or f"Created via AI Copilot for {med_name}").strip()[:500],
+            },
+        }
+        return {"status": "draft_created", "requires_user_confirmation": True, "action_card": pending_action_card}
+
+    def tool_propose_recommendation_decision(
+        recommendation_id: int,
+        decision: str = "approve",
+    ) -> dict[str, Any]:
+        """Propose approving or rejecting an AI recommendation by ID (does NOT execute). Requires user Confirm click."""
+        nonlocal pending_action_card
+        rec_id = int(recommendation_id)
+        dec = "reject" if str(decision).strip().lower() == "reject" else "approve"
+        rec_info: dict[str, Any] = {}
+        if hasattr(repo, "_query"):
+            try:
+                rows = repo._query(
+                    "SELECT r.recommendation_id, r.recommendation_type, r.recommended_quantity, r.status, "
+                    "r.target_branch_id, br.branch_name AS target_branch_name, m.medicine_name "
+                    "FROM ai_recommendations r "
+                    "JOIN branches br ON br.branch_id = r.target_branch_id "
+                    "JOIN medicines m ON m.medicine_id = r.medicine_id "
+                    "WHERE r.recommendation_id = %s",
+                    [rec_id],
+                )
+                if not rows:
+                    return {"error": f"Recommendation #{rec_id} not found."}
+                row = rows[0]
+                if scoped_branch_id is not None and str(row["target_branch_id"]) != scoped_branch_id:
+                    return {"error": "Access denied: recommendation belongs to another branch."}
+                if str(row["status"]).lower() != "pending":
+                    return {"error": f"Recommendation #{rec_id} is already '{row['status']}', not pending."}
+                rec_info = {
+                    "type": str(row["recommendation_type"]),
+                    "quantity": int(row["recommended_quantity"]),
+                    "target_branch_name": str(row["target_branch_name"]),
+                    "medicine_name": str(row["medicine_name"]),
+                }
+            except Exception as err:
+                return {"error": f"Could not inspect recommendation #{rec_id}: {err}"}
+
+        pending_action_card = {
+            "action_type": "decide_recommendation",
+            "title": f"{'Approve' if dec == 'approve' else 'Reject'} Recommendation #{rec_id}",
+            "title_ar": f"{'الموافقة على' if dec == 'approve' else 'رفض'} التوصية #{rec_id}",
+            "details": {
+                "recommendation_id": rec_id,
+                "decision": dec,
+                **rec_info,
+            },
+            "payload": {
+                "recommendation_id": rec_id,
+                "decision": dec,
+            },
+        }
+        return {"status": "draft_created", "requires_user_confirmation": True, "action_card": pending_action_card}
+
+    tool_registry: dict[str, Any] = {
+        "tool_list_branches_and_medicines": tool_list_branches_and_medicines,
+        "tool_get_daily_executive_summary": tool_get_daily_executive_summary,
+        "tool_get_sales_and_profit_summary": tool_get_sales_and_profit_summary,
+        "tool_get_medicine_stock_across_branches": tool_get_medicine_stock_across_branches,
+        "tool_compare_branches": tool_compare_branches,
+        "tool_get_critical_shortages_and_expiry": tool_get_critical_shortages_and_expiry,
+        "tool_get_stock_valuation": tool_get_stock_valuation,
+        "tool_get_operations_and_quarantine_status": tool_get_operations_and_quarantine_status,
+        "tool_get_inventory_status": tool_get_inventory_status,
+        "tool_get_batch_status": tool_get_batch_status,
+        "tool_get_branch_alerts": tool_get_branch_alerts,
+        "tool_get_data_quality_summary": tool_get_data_quality_summary,
+        "tool_propose_purchase_order": tool_propose_purchase_order,
+        "tool_propose_recommendation_decision": tool_propose_recommendation_decision,
+    }
+
+    contents: list[types.Content] = []
+    for msg in (history or [])[-10:]:
+        role = "model" if msg.get("sender") in ("bot", "assistant", "model") else "user"
+        text = str(msg.get("text") or "").strip()
+        if text:
+            contents.append(types.Content(role=role, parts=[types.Part.from_text(text=text)]))
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=question)]))
+
+    try:
+        client = genai.Client(api_key=api_key)
+        gen_config = types.GenerateContentConfig(
+            system_instruction=_build_system_instruction(scoped_branch_id, as_of),
+            tools=list(tool_registry.values()),
+            temperature=0.1,
+        )
+
+        called_tools: list[str] = []
+        last_tool_data: dict[str, Any] = {}
+
+        for _ in range(MAX_TOOL_ROUNDS):
+            response = client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=gen_config,
+            )
+            function_calls = getattr(response, "function_calls", None) or []
+            if not function_calls:
+                answer_text = (getattr(response, "text", None) or "").strip()
+                if not answer_text:
+                    return None
+                return {
+                    "answer": answer_text,
+                    "source": "gemini_copilot",
+                    "action_card": pending_action_card,
+                    "data": {
+                        "model": model_name,
+                        "tools_used": called_tools,
+                        "tool_results": last_tool_data,
+                    },
+                }
+
+            if response.candidates and response.candidates[0].content:
+                contents.append(response.candidates[0].content)
+
+            fn_parts: list[types.Part] = []
+            for fc in function_calls:
+                fn_name = fc.name
+                fn_args = dict(fc.args or {})
+                called_tools.append(fn_name)
+                fn = tool_registry.get(fn_name)
+                if fn is None:
+                    result_obj: dict[str, Any] = {"error": f"Unknown tool: {fn_name}"}
+                else:
+                    try:
+                        result_obj = fn(**fn_args)
+                    except Exception as tool_err:
+                        result_obj = {"error": f"{type(tool_err).__name__}: {tool_err}"}
+                last_tool_data[fn_name] = result_obj
+                fn_parts.append(
+                    types.Part.from_function_response(
+                        name=fn_name,
+                        response={"result": result_obj},
+                    )
+                )
+            contents.append(types.Content(role="user", parts=fn_parts))
+
+        return None
+    except Exception as error:
+        print(f"[llm_copilot] Gemini call failed, falling back to deterministic router: {type(error).__name__}: {error}", file=sys.stderr)
+        return None

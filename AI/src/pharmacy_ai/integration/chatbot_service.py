@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
 from pharmacy_ai.chatbot import get_batch_status, get_branch_alerts, get_data_quality_summary, get_inventory_status
+from pharmacy_ai.chatbot.llm_copilot import try_gemini_copilot
 from pharmacy_ai.config import PolicyConfig, load_policy_config
 from pharmacy_ai.data_access.repository import InventoryReadRepository
 from pharmacy_ai.integration.audit_runner import run_audit_pipeline
@@ -196,7 +197,7 @@ def _sql_query(repo: InventoryReadRepository, sql: str, params: list[Any]) -> li
 
 
 def answer_question(question: str, context: dict[str, Any] | None, repo: InventoryReadRepository,
-                    config: PolicyConfig, as_of: date) -> dict[str, Any]:
+                    config: PolicyConfig, as_of: date, history: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Pure function: read-only answer for one question (Arabic + English)."""
     question = (question or "").strip()
     context = context or {}
@@ -208,6 +209,10 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
             "Please ask a question about any medicine, quantities, low stock, expiring batches, recommendations, or sales."
         )
         return {"answer": msg, "data": {}}
+
+    llm_response = try_gemini_copilot(question, context, repo, config, as_of, history=history)
+    if llm_response is not None:
+        return llm_response
 
     lowered = question.lower()
     branch_id = _find_branch(question, context.get("branchId"), repo)
@@ -588,7 +593,8 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                     backend_user = payload.get("backend_db_user")
                     self._send(200, mod.run_simulation_suite(backend_db_user=str(backend_user) if backend_user else None))
                 else:
-                    self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, config, date.today()))
+                    history = payload.get("history") if isinstance(payload.get("history"), list) else None
+                    self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, config, date.today(), history=history))
             except Exception as error:  # the backend falls back to its built-in assistant on non-2xx
                 self._send(500, {"error": type(error).__name__})
             finally:

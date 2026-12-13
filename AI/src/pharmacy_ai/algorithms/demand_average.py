@@ -10,6 +10,7 @@ Strictly read-only and deterministic:
 
 from __future__ import annotations
 
+import math
 import statistics
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
@@ -68,6 +69,9 @@ class DemandAverageResult(BaseModel):
     daily_std_dev: float | None = Field(default=None, ge=0.0)
     coefficient_of_variation: float | None = Field(default=None, ge=0.0)
     volatility_level: VolatilityLevel
+    recent_3d_add: float | None = Field(default=None, ge=0.0)
+    spike_ratio: float | None = Field(default=None, ge=0.0)
+    has_consumption_spike: bool = False
     is_reliable: bool
     data_quality_flags: list[str] = Field(default_factory=list)
     calculation_trace: CalculationTrace
@@ -222,16 +226,15 @@ def _compute_demand_from_records(
     cycle_days = config.inventory_policy.cycle_cover_days.value
     retention_days = config.inventory_policy.retention_stock_days.value
 
-    if add is not None:
-        lead_time_stock: float | None = add * lead_time_days
-        safety_stock: float | None = add * safety_days
-        target_stock: float | None = add * (lead_time_days + safety_days + cycle_days)
-        retention_stock: float | None = add * retention_days
-    else:
-        lead_time_stock = None
-        safety_stock = None
-        target_stock = None
-        retention_stock = None
+    # M7: Apply per-branch orderpoint overrides (lead_time_days, min_quantity, max_quantity) when present
+    op_fn = getattr(repo, "get_branch_orderpoints", None)
+    orderpoint = None
+    if callable(op_fn):
+        ops = op_fn(branch_id=branch_id, medicine_id=medicine_id)
+        if ops:
+            orderpoint = ops[0]
+            if orderpoint.lead_time_days > 0:
+                lead_time_days = orderpoint.lead_time_days
 
     if valid_days < 2:
         daily_std_dev: float | None = None
@@ -252,6 +255,52 @@ def _compute_demand_from_records(
             volatility_level = VolatilityLevel.MODERATE
         else:
             volatility_level = VolatilityLevel.LOW
+
+    # Dynamic Safety Stock: max(policy days floor, z * sigma * sqrt(L))
+    # Higher z-score (2.05 ~ 98% service level) for critical medicines (criticality=3), else 1.65 (~95%)
+    med_obj = next((m for m in repo.get_medicines() if m.medicine_id == medicine_id), None)
+    med_criticality = getattr(med_obj, "criticality", 1) if med_obj is not None else 1
+    z_score = 2.05 if med_criticality >= 3 else 1.65
+
+    if add is not None:
+        lead_time_stock: float | None = add * lead_time_days
+        policy_safety = add * safety_days
+        stat_safety = (
+            z_score * daily_std_dev * math.sqrt(max(1, lead_time_days))
+            if daily_std_dev is not None
+            else 0.0
+        )
+        safety_stock: float | None = max(policy_safety, stat_safety)
+        target_stock: float | None = lead_time_stock + safety_stock + (add * cycle_days)
+        if orderpoint is not None:
+            if orderpoint.min_quantity > 0:
+                target_stock = max(target_stock, float(orderpoint.min_quantity))
+            if orderpoint.max_quantity > 0:
+                target_stock = min(target_stock, float(orderpoint.max_quantity))
+                if orderpoint.min_quantity > 0:
+                    target_stock = max(target_stock, float(orderpoint.min_quantity))
+        retention_stock: float | None = max(add * retention_days, safety_stock)
+    else:
+        lead_time_stock = None
+        safety_stock = None
+        target_stock = None
+        retention_stock = None
+
+    # Spike Detection: compare last 3 days ADD against baseline ADD
+    recent_start = as_of - timedelta(days=2)
+    recent_sales_3d = sum(
+        s.net_quantity_sold
+        for s in bounded_sales
+        if recent_start <= s.sale_date <= as_of
+    )
+    recent_3d_add: float | None = recent_sales_3d / 3.0 if valid_days > 0 else None
+    spike_ratio: float | None = None
+    has_consumption_spike = False
+    if add is not None and add > 0.0 and recent_3d_add is not None:
+        spike_ratio = recent_3d_add / add
+        if spike_ratio >= 2.0 and recent_3d_add >= 2.0:
+            has_consumption_spike = True
+            flags.append("UNUSUAL_CONSUMPTION")
 
     if valid_days == 0:
         flags.append("NO_VALID_DAYS")
@@ -336,6 +385,9 @@ def _compute_demand_from_records(
         daily_std_dev=daily_std_dev,
         coefficient_of_variation=cv,
         volatility_level=volatility_level,
+        recent_3d_add=recent_3d_add,
+        spike_ratio=spike_ratio,
+        has_consumption_spike=has_consumption_spike,
         is_reliable=is_reliable,
         data_quality_flags=flags,
         calculation_trace=CalculationTrace(

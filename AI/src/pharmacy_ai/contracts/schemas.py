@@ -14,6 +14,7 @@ INFORMATIONAL_DATA_QUALITY_FLAGS: frozenset[str] = frozenset(
     {
         "ZERO_DEMAND",
         "HIGH_VOLATILITY",
+        "UNUSUAL_CONSUMPTION",
         "NO_SALES_HISTORY",
         "OPEN_PO_ALREADY_INCLUDED_IN_N3",
         "SUPPLIER_MOQ_UNAVAILABLE",
@@ -54,6 +55,7 @@ class AlertType(str, Enum):
     NEAR_EXPIRY = "NEAR_EXPIRY"
     EXPIRED_STOCK = "EXPIRED_STOCK"
     DATA_QUALITY = "DATA_QUALITY"
+    UNUSUAL_CONSUMPTION = "UNUSUAL_CONSUMPTION"
 
 
 class AlertSeverity(str, Enum):

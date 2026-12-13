@@ -51,6 +51,7 @@ const rejectRecommendation = async (req, res) => {
   const item = await recommendationService.rejectRecommendation(
     req.params.id,
     req.user,
+    req.body?.rejection_reason ?? req.body?.reason ?? null,
   );
   return res.status(200).json({
     success: true,
