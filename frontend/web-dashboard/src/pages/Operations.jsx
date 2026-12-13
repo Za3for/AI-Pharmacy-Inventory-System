@@ -12,6 +12,7 @@ import {
   getBranches,
   getMedicines,
   getPurchases,
+  getSuppliers,
   getTransfers,
   receivePurchase,
 } from '../services/pharmacyApi';
@@ -75,6 +76,7 @@ export default function Operations() {
   const [transfers, setTransfers] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [branches, setBranches] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -93,7 +95,7 @@ export default function Operations() {
   const canDispatchTransfer = (t) => t.status === 'approved' && (isAdmin || Number(user?.branchId) === Number(t.fromBranchId));
   const canReceiveTransfer = (t) => t.status === 'in_transit' && (isAdmin || Number(user?.branchId) === Number(t.toBranchId));
   const [transferForm, setTransferForm] = useState({ medicineId: '', batchId: '', fromBranchId: user?.branchId ? String(user.branchId) : '', toBranchId: '', quantity: 5, notes: '' });
-  const [purchaseForm, setPurchaseForm] = useState({ medicineId: '', branchId: user?.branchId ? String(user.branchId) : '', supplier: 'Ibnsina Pharma', quantity: 20, notes: '' });
+  const [purchaseForm, setPurchaseForm] = useState({ medicineId: '', branchId: user?.branchId ? String(user.branchId) : '', supplierId: '', quantity: 20, notes: '' });
 
   useEffect(() => {
     if (['transfers', 'purchases', 'receiving'].includes(tabParam)) {
@@ -114,18 +116,24 @@ export default function Operations() {
       getTransfers(),
       getPurchases(),
       approver ? getBranches().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-      getMedicines({ limit: 50 }),
+      getMedicines({ limit: 100 }),
       getInventory().catch(() => ({ items: [] })),
+      getSuppliers().catch(() => ({ items: [] })),
     ])
-      .then(([trRes, puRes, brRes, medRes, invRes]) => {
+      .then(([trRes, puRes, brRes, medRes, invRes, supRes]) => {
         const trItems = trRes.items || [];
         const puItems = puRes.items || [];
+        const supItems = (supRes.items || []).filter((s) => s.status !== 'inactive');
         const todayIso = new Date().toISOString().slice(0, 10);
         const invItems = (invRes.items || []).filter(
           (i) => i.availableQuantity > 0 && (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
         );
         setTransfers(trItems);
         setPurchases(puItems);
+        setSuppliers(supItems);
+        if (supItems.length > 0) {
+          setPurchaseForm((prev) => (prev.supplierId ? prev : { ...prev, supplierId: String(supItems[0].id) }));
+        }
         setMedicines(medRes.items || []);
         setInventory(invItems);
 
@@ -135,6 +143,11 @@ export default function Operations() {
           const derived = new Map();
           if (user?.branchId) {
             derived.set(Number(user.branchId), { id: Number(user.branchId), name: user.branchName || user.branch_name || `Branch #${user.branchId}` });
+          }
+          for (const inv of invItems) {
+            if (inv.branchId && !derived.has(Number(inv.branchId))) {
+              derived.set(Number(inv.branchId), { id: Number(inv.branchId), name: inv.branchName || `Branch #${inv.branchId}` });
+            }
           }
           for (const t of trItems) {
             if (t.fromBranchId && !derived.has(Number(t.fromBranchId))) {
@@ -198,7 +211,7 @@ export default function Operations() {
 
   const handleCreatePurchase = async (e) => {
     e.preventDefault();
-    if (submitting || !purchaseForm.medicineId || !purchaseForm.branchId) return;
+    if (submitting || !purchaseForm.medicineId || !purchaseForm.branchId || !purchaseForm.supplierId) return;
     setSubmitting(true);
     setActionError('');
     setNotice('');
@@ -206,7 +219,13 @@ export default function Operations() {
       await createPurchase({ ...purchaseForm, requestedBy: user?.name });
       setShowForm(false);
       setNotice(tr('Purchase request submitted.', 'تم إرسال طلب الشراء.'));
-      setPurchaseForm({ medicineId: '', branchId: user?.branchId ? String(user.branchId) : '', supplier: 'Ibnsina Pharma', quantity: 20, notes: '' });
+      setPurchaseForm({
+        medicineId: '',
+        branchId: user?.branchId ? String(user.branchId) : '',
+        supplierId: suppliers[0] ? String(suppliers[0].id) : '',
+        quantity: 20,
+        notes: '',
+      });
       await loadAll();
     } catch (err) {
       setActionError(err.message);
@@ -382,23 +401,14 @@ export default function Operations() {
                   className="pill-input"
                 />
               )}
-              {branches.length > 0 ? (
-                <>
-                  <select required value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} className="pill-input">
-                    <option value="">{tr('From branch *', 'من فرع *')}</option>
-                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </select>
-                  <select required value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} className="pill-input">
-                    <option value="">{tr('To branch *', 'إلى فرع *')}</option>
-                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </select>
-                </>
-              ) : (
-                <>
-                  <input type="number" min="1" required value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} placeholder={tr('From Branch ID *', 'رقم الفرع المصدر *')} className="pill-input" />
-                  <input type="number" min="1" required value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} placeholder={tr('To Branch ID *', 'رقم الفرع المستهدف *')} className="pill-input" />
-                </>
-              )}
+              <select required value={transferForm.fromBranchId} onChange={(e) => setTransferForm({ ...transferForm, fromBranchId: e.target.value })} className="pill-input" aria-label={tr('From branch', 'من فرع')}>
+                <option value="">{tr('From branch *', 'من فرع *')}</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <select required value={transferForm.toBranchId} onChange={(e) => setTransferForm({ ...transferForm, toBranchId: e.target.value })} className="pill-input" aria-label={tr('To branch', 'إلى فرع')}>
+                <option value="">{tr('To branch *', 'إلى فرع *')}</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
               <input type="number" min="1" required value={transferForm.quantity} onChange={(e) => setTransferForm({ ...transferForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} className="pill-input" />
               <input value={transferForm.notes} onChange={(e) => setTransferForm({ ...transferForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} className="pill-input" />
               <div>
@@ -411,15 +421,14 @@ export default function Operations() {
                 <option value="">{tr('Medicine *', 'الدواء *')}</option>
                 {medicines.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
               </select>
-              {branches.length > 0 ? (
-                <select required value={purchaseForm.branchId} onChange={(e) => setPurchaseForm({ ...purchaseForm, branchId: e.target.value })} className="pill-input">
-                  <option value="">{tr('Branch *', 'الفرع *')}</option>
-                  {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                </select>
-              ) : (
-                <input type="number" min="1" required value={purchaseForm.branchId} onChange={(e) => setPurchaseForm({ ...purchaseForm, branchId: e.target.value })} placeholder={tr('Branch ID *', 'رقم الفرع *')} className="pill-input" />
-              )}
-              <input value={purchaseForm.supplier} onChange={(e) => setPurchaseForm({ ...purchaseForm, supplier: e.target.value })} placeholder={tr('Supplier', 'المورد')} className="pill-input" />
+              <select required value={purchaseForm.branchId} onChange={(e) => setPurchaseForm({ ...purchaseForm, branchId: e.target.value })} className="pill-input" aria-label={tr('Branch', 'الفرع')}>
+                <option value="">{tr('Branch *', 'الفرع *')}</option>
+                {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+              <select required value={purchaseForm.supplierId} onChange={(e) => setPurchaseForm({ ...purchaseForm, supplierId: e.target.value })} className="pill-input" aria-label={tr('Supplier', 'المورد')}>
+                <option value="">{tr('Supplier *', 'المورد *')}</option>
+                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
               <input type="number" min="1" required value={purchaseForm.quantity} onChange={(e) => setPurchaseForm({ ...purchaseForm, quantity: e.target.value })} placeholder={tr('Quantity', 'الكمية')} className="pill-input" />
               <input value={purchaseForm.notes} onChange={(e) => setPurchaseForm({ ...purchaseForm, notes: e.target.value })} placeholder={tr('Notes', 'ملاحظات')} className="pill-input" />
               <div>

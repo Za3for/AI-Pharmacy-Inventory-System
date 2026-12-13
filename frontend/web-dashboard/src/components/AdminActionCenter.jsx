@@ -50,14 +50,14 @@ export default function AdminActionCenter({ onActionCompleted }) {
         getTransfers().catch(() => ({ items: [] })),
         getPurchases().catch(() => ({ items: [] })),
         getRecommendations().catch(() => ({ items: [] })),
-        getAiAlerts({ status: 'Open', limit: 20 }).catch(() => ({ items: [] })),
+        getAiAlerts({ severity: 'Critical', status: 'Open', limit: 20 }).catch(() => []),
         getLiveAgentsTelemetry().catch(() => []),
       ]);
       setNotifications((notifRes.items || []).filter((n) => !n.is_read));
       setTransfers((trRes.items || []).filter((t) => t.status === 'pending'));
       setPurchases((puRes.items || []).filter((p) => p.status === 'pending'));
       setRecommendations((recRes.items || []).filter((r) => r.status === 'pending'));
-      setCriticalAlerts(alertRes?.items || []);
+      setCriticalAlerts(Array.isArray(alertRes) ? alertRes : (alertRes?.items || []));
       setAgents(Array.isArray(agRes) ? agRes : []);
       setLastUpdated(new Date());
     } catch (err) {
@@ -302,8 +302,8 @@ export default function AdminActionCenter({ onActionCompleted }) {
                       {a.branch_name} · {a.category} · {a.message}
                     </div>
                   </div>
-                  <Link to="/ai-monitoring?tab=alerts" style={{ textDecoration: 'none' }}>
-                    <Button variant="secondary" style={{ padding: '6px 12px', fontSize: '12px' }}>{tr('Inspect Alert', 'فحص التنبيه')}</Button>
+                  <Link to="/ai-monitoring?tab=alerts" className="btn-pill btn-pill-soft" style={{ padding: '6px 12px', fontSize: '12px' }}>
+                    {tr('Inspect Alert', 'فحص التنبيه')}
                   </Link>
                 </div>
               ))

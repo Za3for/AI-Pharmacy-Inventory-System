@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, Building2, KeyRound, Languages, LogOut, Menu, Search, ShieldCheck, UserCircle } from 'lucide-react';
+import { Bell, KeyRound, Languages, LogOut, Menu, Search, ShieldCheck, UserCircle } from 'lucide-react';
 import { getRoleLabel, canManageAdmin, clearSession, getUser } from '../services/authStore';
 import { getNotifications } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
@@ -82,7 +82,7 @@ export default function Navbar({ onToggleMenu }) {
           </form>
         </div>
 
-        <div className="topbar-actions" style={{ flexWrap: 'wrap' }}>
+        <div className="topbar-actions">
           <button
             type="button"
             className="topbar-pill"
@@ -102,7 +102,7 @@ export default function Navbar({ onToggleMenu }) {
             aria-label={tr('Notifications', 'الإشعارات')}
           >
             <Bell size={15} />
-            <span>{tr('Notifications', 'الإشعارات')}</span>
+            <span className="topbar-hide-mobile">{tr('Alerts', 'الإشعارات')}</span>
             {unreadCount > 0 && (
               <span
                 style={{
@@ -125,7 +125,7 @@ export default function Navbar({ onToggleMenu }) {
           </Link>
 
           <span
-            className="topbar-pill"
+            className="topbar-pill topbar-hide-mobile"
             style={{
               background: 'rgba(56, 189, 248, 0.14)',
               borderColor: 'rgba(56, 189, 248, 0.3)',
@@ -138,22 +138,15 @@ export default function Navbar({ onToggleMenu }) {
             <span>{getRoleLabel(user?.role, lang === 'ar')}</span>
           </span>
 
-          {branchLabel && (
-            <span className="topbar-pill" title={tr('Branch Scope', 'نطاق الفرع')}>
-              <Building2 size={14} />
-              <span>{branchLabel}</span>
-            </span>
-          )}
-
           <button
             type="button"
             className="topbar-pill"
             onClick={() => setPwdOpen(true)}
             title={t('changePassword')}
-            style={{ cursor: 'pointer' }}
+            aria-label={t('changePassword')}
+            style={{ cursor: 'pointer', paddingInline: '10px' }}
           >
             <KeyRound size={15} />
-            <span>{t('changePassword')}</span>
           </button>
 
           <Link
@@ -163,12 +156,12 @@ export default function Navbar({ onToggleMenu }) {
             title={tr('View Profile', 'الملف الشخصي')}
           >
             <span className="topbar-avatar">{initials}</span>
-            <div>
-              <div style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <div className="topbar-hide-mobile">
+              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
                 <span>{user?.name || 'User'}</span>
                 <UserCircle size={13} color="var(--text-muted)" />
               </div>
-              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                 {branchLabel || user?.email || ''}
               </div>
             </div>
@@ -180,7 +173,7 @@ export default function Navbar({ onToggleMenu }) {
             onClick={handleLogout}
             aria-label={t('logout')}
             title={t('logout')}
-            style={{ padding: '8px 12px' }}
+            style={{ padding: '8px 10px' }}
           >
             <LogOut size={15} />
           </button>

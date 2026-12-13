@@ -4,6 +4,7 @@ import {
   Boxes,
   Building2,
   MapPin,
+  Pencil,
   Phone,
   Plus,
   Power,
@@ -18,6 +19,7 @@ import {
   deleteBranch,
   getBranches,
   getRoles,
+  updateBranch,
   updateBranchStatus,
 } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
@@ -40,6 +42,9 @@ export default function Branches() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({ name: '', code: '', address: '', phone: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
 
   const [form, setForm] = useState({
     name: '',
@@ -162,6 +167,45 @@ export default function Branches() {
       setTogglingId(null);
     }
   };
+
+  const openEditBranch = (branch) => {
+    setError('');
+    setEditTarget(branch);
+    setEditForm({
+      name: branch.name || '',
+      code: branch.code || '',
+      address: branch.address === '—' ? '' : (branch.address || ''),
+      phone: branch.phone === '—' ? '' : (branch.phone || ''),
+    });
+  };
+
+  const handleSaveEditBranch = async (e) => {
+    e.preventDefault();
+    if (!editTarget || savingEdit) return;
+    setError('');
+    setSavingEdit(true);
+    try {
+      await updateBranch(editTarget.id, editForm);
+      setEditTarget(null);
+      await loadAll();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!editTarget && !deleteTarget) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (!savingEdit) setEditTarget(null);
+        if (!deleting) setDeleteTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editTarget, deleteTarget, savingEdit, deleting]);
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -560,6 +604,29 @@ export default function Branches() {
                   >
                     <button
                       type="button"
+                      onClick={() => openEditBranch(branch)}
+                      aria-label={isRtl ? `تعديل ${branch.name}` : `Edit ${branch.name}`}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid rgba(56, 189, 248, 0.3)',
+                        background: 'rgba(56, 189, 248, 0.12)',
+                        color: '#7dd3fc',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <Pencil size={13} />
+                      <span>{isRtl ? 'تعديل' : 'Edit'}</span>
+                    </button>
+
+                    <button
+                      type="button"
                       disabled={togglingId === branch.id}
                       onClick={() => handleToggleStatus(branch)}
                       style={{
@@ -630,6 +697,88 @@ export default function Branches() {
           })}
         </div>
       </AsyncState>
+
+      {/* Edit Branch Modal */}
+      {editTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={isRtl ? 'تعديل بيانات الفرع' : 'Edit Branch'}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.72)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+            zIndex: 100,
+          }}
+          onClick={() => !savingEdit && setEditTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '460px',
+              borderRadius: '20px',
+              background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.96) 0%, rgba(10, 16, 30, 0.98) 100%)',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.75)',
+              padding: '24px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#f8fafc' }}>
+                {isRtl ? 'تعديل بيانات الفرع' : 'Edit Branch'}
+              </h3>
+              <button
+                type="button"
+                aria-label={isRtl ? 'إغلاق' : 'Close'}
+                onClick={() => !savingEdit && setEditTarget(null)}
+                style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditBranch} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label htmlFor="edit-br-name" style={{ display: 'block', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  {isRtl ? 'اسم الفرع *' : 'Branch Name *'}
+                </label>
+                <input id="edit-br-name" required value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="field-input" />
+              </div>
+              <div>
+                <label htmlFor="edit-br-code" style={{ display: 'block', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  {isRtl ? 'كود الفرع *' : 'Branch Code *'}
+                </label>
+                <input id="edit-br-code" required value={editForm.code} onChange={(e) => setEditForm({ ...editForm, code: e.target.value })} className="field-input" />
+              </div>
+              <div>
+                <label htmlFor="edit-br-addr" style={{ display: 'block', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  {isRtl ? 'العنوان' : 'Address'}
+                </label>
+                <input id="edit-br-addr" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} className="field-input" />
+              </div>
+              <div>
+                <label htmlFor="edit-br-phone" style={{ display: 'block', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                  {isRtl ? 'رقم الهاتف' : 'Phone'}
+                </label>
+                <input id="edit-br-phone" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="field-input" />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                <Button type="button" variant="secondary" disabled={savingEdit} onClick={() => setEditTarget(null)}>
+                  {isRtl ? 'إلغاء' : 'Cancel'}
+                </Button>
+                <Button type="submit" disabled={savingEdit}>
+                  {savingEdit ? (isRtl ? 'جاري الحفظ...' : 'Saving...') : (isRtl ? 'حفظ التعديلات' : 'Save Changes')}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Permanent Cascade Delete Confirmation Modal */}
       {deleteTarget && (

@@ -59,6 +59,15 @@ const getAuditLogs = async (req, res) => {
   });
 };
 
+const getInventoryValuation = async (req, res) => {
+  const data = await reportService.getInventoryValuation(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Inventory valuation report retrieved successfully.",
+    data,
+  });
+};
+
 module.exports = {
   getDashboard,
   getLowStock,
@@ -66,4 +75,5 @@ module.exports = {
   getExpiringBatches,
   getSalesSummary,
   getAuditLogs,
+  getInventoryValuation,
 };

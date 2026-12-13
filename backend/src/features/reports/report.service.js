@@ -39,6 +39,11 @@ const getAuditLogs = async (filters) => {
   return reportRepository.getAuditLogs(filters);
 };
 
+const getInventoryValuation = async (filters, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
+  return reportRepository.getInventoryValuationReport(scopedBranchId);
+};
+
 module.exports = {
   getDashboard,
   getLowStock,
@@ -46,4 +51,5 @@ module.exports = {
   getExpiringBatches,
   getSalesSummary,
   getAuditLogs,
+  getInventoryValuation,
 };

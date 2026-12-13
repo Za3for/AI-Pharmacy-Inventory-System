@@ -357,7 +357,13 @@ export default function Recommendations() {
     }
   };
 
-  const filtered = filter === 'all' ? items : items.filter((r) => r.status === filter);
+  const matchesStatusFilter = (status, activeFilter) => {
+    if (activeFilter === 'all') return true;
+    if (activeFilter === 'approved') return status === 'approved' || status === 'executed';
+    return status === activeFilter;
+  };
+
+  const filtered = items.filter((r) => matchesStatusFilter(r.status, filter));
   const periodicReports = notifications.filter(
     (n) => n.entity_type === 'ai_monitoring' || /periodic ai monitoring report/i.test(String(n.title || '')),
   );
@@ -368,7 +374,7 @@ export default function Recommendations() {
     if (filter === 'all') return true;
     if (n.entity_type !== 'ai_recommendation') return true;
     const linked = items.find((r) => Number(r.id) === Number(n.entity_id));
-    return !linked || linked.status === filter;
+    return !linked || matchesStatusFilter(linked.status, filter);
   });
   const totalPages = Math.max(1, Math.ceil(filtered.length / REC_PAGE_SIZE));
   const safePage = Math.min(recPage, totalPages);

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { KeyRound, X } from 'lucide-react';
 import { changePassword } from '../services/authApi';
 import { usePreferences } from '../services/preferences';
@@ -12,6 +12,15 @@ export default function ChangePasswordModal({ open, onClose }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -42,6 +51,9 @@ export default function ChangePasswordModal({ open, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-label={t('changePassword')}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
@@ -92,8 +104,9 @@ export default function ChangePasswordModal({ open, onClose }) {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div>
-            <label style={{ display: 'block', marginBottom: '5px', fontSize: '13px', fontWeight: 600 }}>{t('currentPassword')}</label>
+            <label htmlFor="cp-current" style={{ display: 'block', marginBottom: '5px', fontSize: '13px', fontWeight: 600 }}>{t('currentPassword')}</label>
             <input
+              id="cp-current"
               type="password"
               required
               autoComplete="current-password"
@@ -103,8 +116,9 @@ export default function ChangePasswordModal({ open, onClose }) {
             />
           </div>
           <div>
-            <label style={{ display: 'block', marginBottom: '5px', fontSize: '13px', fontWeight: 600 }}>{t('newPassword')}</label>
+            <label htmlFor="cp-new" style={{ display: 'block', marginBottom: '5px', fontSize: '13px', fontWeight: 600 }}>{t('newPassword')}</label>
             <input
+              id="cp-new"
               type="password"
               required
               autoComplete="new-password"
@@ -115,8 +129,9 @@ export default function ChangePasswordModal({ open, onClose }) {
             />
           </div>
           <div>
-            <label style={{ display: 'block', marginBottom: '5px', fontSize: '13px', fontWeight: 600 }}>{t('confirmPassword')}</label>
+            <label htmlFor="cp-confirm" style={{ display: 'block', marginBottom: '5px', fontSize: '13px', fontWeight: 600 }}>{t('confirmPassword')}</label>
             <input
+              id="cp-confirm"
               type="password"
               required
               autoComplete="new-password"

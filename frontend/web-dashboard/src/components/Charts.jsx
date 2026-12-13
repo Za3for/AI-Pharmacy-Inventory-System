@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const SLICE_COLORS = ['#34d399', '#a78bfa', '#38bdf8', '#fbbf24'];
+const SLICE_COLORS = ['#34d399', '#a78bfa', '#38bdf8', '#fbbf24', '#f472b6', '#fb923c', '#2dd4bf', '#818cf8'];
 const BAR_COLORS = [
   ['#f2cf9b', '#e7bc7d'],
   ['#c5caf8', '#aeb5f3'],

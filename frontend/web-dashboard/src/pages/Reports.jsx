@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download, Printer } from 'lucide-react';
-import { getReportsOverview } from '../services/pharmacyApi';
+import { getInventoryValuation, getReportsOverview } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import { DonutChart, SalesChart } from '../components/Charts';
@@ -34,6 +34,7 @@ export default function Reports() {
   const [searchParams, setSearchParams] = useSearchParams();
   const isAuditTab = searchParams.get('tab') === 'audit';
   const [data, setData] = useState(null);
+  const [valuation, setValuation] = useState(null);
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'medicine'
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -43,8 +44,14 @@ export default function Reports() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getReportsOverview()
-      .then(setData)
+    Promise.all([
+      getReportsOverview(),
+      getInventoryValuation().catch(() => null),
+    ])
+      .then(([overview, valRes]) => {
+        setData(overview);
+        setValuation(valRes);
+      })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
@@ -265,6 +272,105 @@ export default function Reports() {
           </Card>
         )}
 
+        {/* Inventory Valuation & Margin KPI Strip (Odoo Valuation Parity) */}
+        {valuation?.summary && (
+          <div style={{ marginBottom: '16px' }}>
+            <div className="kpi-grid" style={{ marginBottom: '14px' }}>
+              <Card style={{ padding: '16px 18px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tr('Inventory Cost Value', 'قيمة المخزون بالتكلفة')}
+                </div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>
+                  EGP {Math.round(valuation.summary.total_cost_value || 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {tr('Based on batch purchase prices', 'محسوبة بسعر شراء التشغيلات')}
+                </div>
+              </Card>
+              <Card style={{ padding: '16px 18px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tr('Retail Stock Value', 'القيمة البيعية للمخزون')}
+                </div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: '#34d399', marginTop: '4px' }}>
+                  EGP {Math.round(valuation.summary.total_retail_value || 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: '11.5px', color: '#6ee7b7', marginTop: '4px' }}>
+                  {tr(
+                    `Potential Margin: ${valuation.summary.expected_margin_pct ?? 0}%`,
+                    `هامش الربح المتوقع: ${valuation.summary.expected_margin_pct ?? 0}%`,
+                  )}
+                </div>
+              </Card>
+              <Card style={{ padding: '16px 18px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tr('30-Day Realized Gross Profit', 'صافي الربح المحقق (30 يوم)')}
+                </div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: '#a78bfa', marginTop: '4px' }}>
+                  EGP {Math.round(valuation.summary.gross_profit_30d || 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {tr(
+                    `Realized Margin: ${valuation.summary.gross_margin_pct_30d ?? 0}% (net of returns)`,
+                    `هامش فعلي: ${valuation.summary.gross_margin_pct_30d ?? 0}% (بعد المرتجعات)`,
+                  )}
+                </div>
+              </Card>
+              <Card style={{ padding: '16px 18px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tr('Expiry Value at Risk (30d)', 'قيمة معرضة للانتهاء (30 يوم)')}
+                </div>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: (valuation.summary.at_risk_cost_value || 0) > 0 ? '#fb7185' : '#34d399', marginTop: '4px' }}>
+                  EGP {Math.round(valuation.summary.at_risk_cost_value || 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {tr(
+                    `Expired: EGP ${Math.round(valuation.summary.expired_cost_value || 0).toLocaleString()}`,
+                    `منتهي الصلاحية: EGP ${Math.round(valuation.summary.expired_cost_value || 0).toLocaleString()}`,
+                  )}
+                </div>
+              </Card>
+            </div>
+
+            {Array.isArray(valuation.by_branch) && valuation.by_branch.length > 0 && (
+              <Card style={{ marginBottom: '16px' }}>
+                <h3 style={{ margin: '0 0 12px', fontSize: '15.5px', fontWeight: 700 }}>
+                  {tr('Inventory Valuation by Branch', 'تقييم المخزون والربحية حسب الفرع')}
+                </h3>
+                <div className="table-scroll">
+                  <table className="clean-table">
+                    <thead>
+                      <tr>
+                        <th>{tr('Branch', 'الفرع')}</th>
+                        <th>{tr('Units', 'الوحدات')}</th>
+                        <th>{tr('Cost Value', 'التكلفة')}</th>
+                        <th>{tr('Retail Value', 'القيمة البيعية')}</th>
+                        <th>{tr('Potential Profit', 'الربح المتوقع')}</th>
+                        <th>{tr('Margin %', 'الهامش %')}</th>
+                        <th>{tr('At-Risk Cost', 'قيمة معرضة للانتهاء')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {valuation.by_branch.map((b) => (
+                        <tr key={b.branch_id}>
+                          <td style={{ fontWeight: 700 }}>{b.branch_name}</td>
+                          <td>{Number(b.total_units || 0).toLocaleString()}</td>
+                          <td>EGP {Math.round(b.cost_value || 0).toLocaleString()}</td>
+                          <td style={{ color: '#34d399', fontWeight: 700 }}>EGP {Math.round(b.retail_value || 0).toLocaleString()}</td>
+                          <td style={{ color: '#a78bfa', fontWeight: 600 }}>EGP {Math.round(b.potential_profit || 0).toLocaleString()}</td>
+                          <td>{b.margin_pct ?? 0}%</td>
+                          <td style={{ color: (b.at_risk_cost_value || 0) > 0 ? '#fb7185' : 'var(--text-secondary)', fontWeight: (b.at_risk_cost_value || 0) > 0 ? 700 : 400 }}>
+                            EGP {Math.round(b.at_risk_cost_value || 0).toLocaleString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            )}
+          </div>
+        )}
+
         <div className="dashboard-charts-grid" style={{ marginTop: 0, marginBottom: '16px' }}>
           <Card>
             <h3 style={{ margin: '0 0 10px', fontSize: '16px', fontWeight: 700 }}>{tr('Stock by Branch', 'المخزون حسب الفرع')}</h3>
@@ -348,22 +454,22 @@ export default function Reports() {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
           <Card>
-            <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>Top Current Stock</h3>
+            <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>{tr('Top Current Stock', 'أعلى المخزون الحالي')}</h3>
             <div className="table-scroll">
               <table className="clean-table">
                 <thead>
                   <tr>
-                    <th>Medicine</th>
-                    <th>Avg Demand</th>
-                    <th>Current Stock</th>
+                    <th>{tr('Medicine', 'الدواء')}</th>
+                    <th>{tr('Avg Demand', 'متوسط الطلب')}</th>
+                    <th>{tr('Current Stock', 'المخزون الحالي')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data?.demandByMedicine?.map((m) => (
                     <tr key={m.medicineId}>
                       <td style={{ fontWeight: 600 }}>{m.name}</td>
-                      <td>{m.dailyDemand} / day</td>
-                      <td>{m.currentStock} units</td>
+                      <td>{m.dailyDemand} / {tr('day', 'يوم')}</td>
+                      <td>{m.currentStock} {m.currentStock === 1 ? tr('unit', 'وحدة') : tr('units', 'وحدات')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -372,15 +478,15 @@ export default function Reports() {
           </Card>
 
           <Card>
-            <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>Activity Log</h3>
+            <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>{tr('Activity Log', 'سجل النشاط')}</h3>
             <div className="table-scroll">
               <table className="clean-table">
                 <thead>
                   <tr>
-                    <th>Event</th>
-                    <th>Actor</th>
-                    <th>Details</th>
-                    <th>Time</th>
+                    <th>{tr('Event', 'الحدث')}</th>
+                    <th>{tr('Actor', 'المنفذ')}</th>
+                    <th>{tr('Details', 'التفاصيل')}</th>
+                    <th>{tr('Time', 'الوقت')}</th>
                   </tr>
                 </thead>
                 <tbody>

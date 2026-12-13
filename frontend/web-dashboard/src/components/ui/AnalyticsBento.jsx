@@ -431,7 +431,7 @@ export default function AnalyticsBento({ analytics, lang = 'en' }) {
       >
         <div>
           <div style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-            {isAr ? 'الإيرادات' : 'Revenue'}
+            {isAr ? 'صافي الإيرادات' : 'Net Revenue'}
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginTop: '6px' }}>
             <span style={{ fontSize: '30px', fontWeight: 800, color: 'var(--text-primary)' }}>
@@ -441,6 +441,13 @@ export default function AnalyticsBento({ analytics, lang = 'en' }) {
           </div>
           <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '8px' }}>
             {isAr ? 'متوسط الطلب:' : 'Avg. order'} EGP {month?.avgOrder || 0}
+            {month?.returnsRevenue > 0 && (
+              <span style={{ display: 'block', color: '#fbbf24', fontSize: '12px', marginTop: '2px' }}>
+                {isAr
+                  ? `بعد خصم مرتجعات EGP ${Math.round(month.returnsRevenue).toLocaleString()} (إجمالي EGP ${Math.round(month.grossRevenue || 0).toLocaleString()})`
+                  : `Net after EGP ${Math.round(month.returnsRevenue).toLocaleString()} returns (gross EGP ${Math.round(month.grossRevenue || 0).toLocaleString()})`}
+              </span>
+            )}
           </div>
         </div>
         <MiniRevenueChart series={month?.series || []} />
