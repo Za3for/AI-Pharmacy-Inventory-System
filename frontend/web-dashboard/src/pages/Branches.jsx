@@ -45,6 +45,9 @@ export default function Branches() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({ name: '', code: '', address: '', phone: '' });
+  const [savingEdit, setSavingEdit] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState(null);
 
@@ -645,6 +648,16 @@ export default function Branches() {
                             {isAdmin && (
                               <td style={{ textAlign: 'end', whiteSpace: 'nowrap' }}>
                                 <div style={{ display: 'inline-flex', gap: '6px' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditBranch(branch)}
+                                    aria-label={isRtl ? `تعديل ${branch.name}` : `Edit ${branch.name}`}
+                                    className="btn-pill btn-pill-soft"
+                                    style={{ padding: '4px 10px', fontSize: '11.5px', color: '#7dd3fc' }}
+                                  >
+                                    <Pencil size={12} />
+                                    {isRtl ? 'تعديل' : 'Edit'}
+                                  </button>
                                   <button
                                     type="button"
                                     disabled={togglingId === branch.id}

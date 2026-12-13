@@ -176,7 +176,7 @@ export default function Dashboard() {
               color: 'var(--text-secondary)',
             }}
           >
-            {ROLE_LABELS[role] || role}
+            {getRoleLabel(role, isRtl)}
           </span>
           <span
             style={{
