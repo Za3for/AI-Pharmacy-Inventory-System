@@ -152,7 +152,7 @@ export default function SystemSimulationPanel() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Header Banner */}
-      <Card style={{ borderColor: 'rgba(167, 139, 250, 0.35)', background: 'linear-gradient(135deg, rgba(167,139,250,0.08), rgba(56,189,248,0.06))' }}>
+      <Card style={{ borderColor: 'rgba(167, 139, 250, 0.35)', background: 'linear-gradient(135deg, rgba(167,139,250,0.08), rgba(59, 91, 255,0.06))' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -197,7 +197,7 @@ export default function SystemSimulationPanel() {
       {infra && (
         <Card>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-            <Database size={16} color="#38bdf8" />
+            <Database size={16} color="#3b5bff" />
             <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>
               {tr('Live Database & Infrastructure Health', 'حالة قاعدة البيانات والبنية التحتية الحية')}
             </h4>
@@ -231,7 +231,7 @@ export default function SystemSimulationPanel() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
             <div>
               <h4 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>
-                {tr('Simulation Results', 'نتائج المحاكاة')} — <span style={{ fontFamily: 'monospace', color: '#38bdf8' }}>{activeRun.runId}</span>
+                {tr('Simulation Results', 'نتائج المحاكاة')} — <span style={{ fontFamily: 'monospace', color: '#3b5bff' }}>{activeRun.runId}</span>
               </h4>
               <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '3px' }}>
                 {activeRun.summary?.passed} {tr('Passed', 'ناجح')} • {activeRun.summary?.failed} {tr('Failed', 'فاشل')} • {activeRun.summary?.blocked} {tr('Blocked (Missing Infra)', 'معلّق لنقص بنية تحتية')}
@@ -340,7 +340,6 @@ export default function SystemSimulationPanel() {
             inset: 0,
             zIndex: 1000,
             background: 'rgba(2, 6, 23, 0.78)',
-            backdropFilter: 'blur(6px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -355,7 +354,7 @@ export default function SystemSimulationPanel() {
               maxHeight: '88vh',
               overflowY: 'auto',
               background: '#0f172a',
-              border: '1px solid rgba(56, 189, 248, 0.3)',
+              border: '1px solid rgba(59, 91, 255, 0.3)',
               borderRadius: '16px',
               padding: '20px',
               boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
@@ -368,7 +367,7 @@ export default function SystemSimulationPanel() {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                   <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 700, color: '#f8fafc' }}>
-                    {tr('Simulation Run Details', 'تفاصيل تشغيل المحاكاة')} — <span style={{ fontFamily: 'monospace', color: '#7dd3fc' }}>{inspectedRun.runId}</span>
+                    {tr('Simulation Run Details', 'تفاصيل تشغيل المحاكاة')} — <span style={{ fontFamily: 'monospace', color: '#93a8ff' }}>{inspectedRun.runId}</span>
                   </h3>
                   <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', ...badgeStyle(inspectedRun.summary?.overallStatus) }}>
                     {inspectedRun.summary?.overallStatus}
@@ -386,7 +385,7 @@ export default function SystemSimulationPanel() {
 
             {/* Live Summary Counts */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
-              <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(15, 23, 42, 0.9)', border: '1px solid rgba(148,163,184,0.2)' }}>
+              <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#1f1f23', border: '1px solid rgba(148,163,184,0.2)' }}>
                 <div style={{ fontSize: '11px', color: '#94a3b8' }}>Total Scenarios</div>
                 <div style={{ fontSize: '20px', fontWeight: 800, color: '#f8fafc' }}>{inspectedRun.summary?.totalScenarios ?? 0}</div>
               </div>
@@ -429,7 +428,7 @@ export default function SystemSimulationPanel() {
                   style={{
                     padding: '12px',
                     borderRadius: '10px',
-                    background: 'rgba(15, 23, 42, 0.85)',
+                    background: '#1f1f23',
                     border: '1px solid rgba(148, 163, 184, 0.2)',
                   }}
                 >

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const SLICE_COLORS = ['#34d399', '#a78bfa', '#38bdf8', '#fbbf24', '#f472b6', '#fb923c', '#2dd4bf', '#818cf8'];
+const SLICE_COLORS = ['#3b5bff', '#22c55e', '#f59e0b', '#818cf8', '#fb7185', '#14b8a6', '#f97316', '#a1a1aa'];
 const BAR_COLORS = [
   ['#f2cf9b', '#e7bc7d'],
   ['#c5caf8', '#aeb5f3'],
@@ -96,8 +96,8 @@ export function SalesChart({ items = [], emptyMessage = 'No sales data yet.' }) 
   const width = 520;
   const height = 220;
   const padL = 56;
-  const padR = 20;
-  const padT = 24;
+  const padR = 28;
+  const padT = 28;
   const padB = 36;
   const chartW = width - padL - padR;
   const chartH = height - padT - padB;
@@ -145,16 +145,16 @@ export function SalesChart({ items = [], emptyMessage = 'No sales data yet.' }) 
       <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
         <defs>
           <linearGradient id="salesBarGlow" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#6ee7b7" />
-            <stop offset="100%" stopColor="#38bdf8" />
+            <stop offset="0%" stopColor="#647eff" />
+            <stop offset="100%" stopColor="#3b5bff" />
           </linearGradient>
         </defs>
         {yTicks.map((tick) => {
           const y = padT + chartH - (tick / maxRev) * chartH;
           return (
             <g key={tick}>
-              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="rgba(125, 165, 255, 0.12)" strokeDasharray="4 4" />
-              <text x={padL - 8} y={y + 4} textAnchor="end" fill="#8fa3c7" fontSize="10.5">
+              <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="rgba(255, 255, 255, 0.08)" strokeDasharray="4 4" />
+              <text x={padL - 8} y={y + 4} textAnchor="end" fill="#71717a" fontSize="10.5">
                 {tick >= 1000 ? `${(tick / 1000).toFixed(1)}k` : tick}
               </text>
             </g>

@@ -31,7 +31,7 @@ const SEV_COLORS = {
   Critical: { bg: 'rgba(244,63,94,0.2)', color: '#fda4af' },
   High: { bg: 'rgba(249,115,22,0.2)', color: '#fdba74' },
   Medium: { bg: 'rgba(245,158,11,0.18)', color: '#fcd34d' },
-  Low: { bg: 'rgba(56,189,248,0.15)', color: '#7dd3fc' },
+  Low: { bg: 'rgba(59, 91, 255,0.15)', color: '#93a8ff' },
   Informational: { bg: 'rgba(148,163,184,0.16)', color: '#cbd5e1' },
 };
 
@@ -177,7 +177,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
       {/* Counters */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
         {[
-          { label: 'Total Open Alerts', val: stats.total_open, color: '#38bdf8' },
+          { label: 'Total Open Alerts', val: stats.total_open, color: '#3b5bff' },
           { label: 'Critical Alerts', val: stats.critical, color: '#f43f5e' },
           { label: 'Unread Alerts', val: stats.unread, color: '#fbbf24' },
           { label: 'Resolved Alerts', val: stats.resolved, color: '#10b981' },
@@ -273,7 +273,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                   return (
                     <tr key={a.alert_id} style={{ opacity: a.is_read ? 0.88 : 1, fontWeight: a.is_read ? 400 : 600 }}>
                       <td style={{ fontFamily: 'monospace', fontSize: '11.5px' }}>
-                        {!a.is_read && <span style={{ display: 'inline-block', width: '7px', height: '7px', borderRadius: '50%', background: '#38bdf8', marginInlineEnd: '6px' }} />}
+                        {!a.is_read && <span style={{ display: 'inline-block', width: '7px', height: '7px', borderRadius: '50%', background: '#3b5bff', marginInlineEnd: '6px' }} />}
                         {a.alert_id}
                       </td>
                       <td style={{ fontWeight: 700 }}>{a.medicine_name || `Medicine #${a.medicine_id}`}</td>
@@ -307,7 +307,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
         <div
           role="dialog"
           aria-modal="true"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.82)', backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px', zIndex: 110 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px', zIndex: 110 }}
           onClick={() => !updatingStatus && setSelectedAlertId(null)}
         >
           <div
@@ -318,7 +318,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
               maxHeight: '90vh',
               overflowY: 'auto',
               borderRadius: '22px',
-              background: 'linear-gradient(145deg, rgba(15, 23, 42, 0.98), rgba(7, 11, 22, 0.99))',
+              background: 'linear-gradient(145deg, #1f1f23, rgba(7, 11, 22, 0.99))',
               border: '1px solid rgba(148,163,184,0.22)',
               boxShadow: '0 28px 70px rgba(0,0,0,0.85)',
               padding: '24px',
@@ -337,7 +337,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                   <span style={{ padding: '3px 10px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: (SEV_COLORS[alertDetail.severity] || SEV_COLORS.Medium).bg, color: (SEV_COLORS[alertDetail.severity] || SEV_COLORS.Medium).color }}>
                     {alertDetail.severity}
                   </span>
-                  <span style={{ padding: '3px 10px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: 'rgba(56,189,248,0.15)', color: '#7dd3fc' }}>
+                  <span style={{ padding: '3px 10px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: 'rgba(59, 91, 255,0.15)', color: '#93a8ff' }}>
                     Alert: {alertDetail.status}
                   </span>
                   {alertDetail.lifecycle_stage && (
@@ -349,7 +349,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                 <div style={{ fontSize: '12.5px', color: '#94a3b8', marginTop: '6px' }}>
                   {alertDetail.alert_id} • {alertDetail.category?.replace(/_/g, ' ')} • {alertDetail.branch_name} • Detected {fmtTime(alertDetail.detected_at)} by {alertDetail.detecting_agent}
                 </div>
-                <p style={{ margin: '10px 0 0', padding: '10px 13px', borderRadius: '11px', background: 'rgba(56,189,248,0.08)', border: '1px solid rgba(56,189,248,0.2)', color: '#e2e8f0', fontSize: '13px', lineHeight: 1.5 }}>
+                <p style={{ margin: '10px 0 0', padding: '10px 13px', borderRadius: '11px', background: 'rgba(59, 91, 255,0.08)', border: '1px solid rgba(59, 91, 255,0.2)', color: '#e2e8f0', fontSize: '13px', lineHeight: 1.5 }}>
                   {alertDetail.description}
                 </p>
               </div>
@@ -372,7 +372,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                 {inv && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: '7px' }}>
-                      <Package size={15} color="#38bdf8" /> Inventory Analysis — {alertDetail.branch_name}
+                      <Package size={15} color="#3b5bff" /> Inventory Analysis — {alertDetail.branch_name}
                     </h4>
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr))', gap: '9px' }}>
@@ -380,8 +380,8 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                         { label: 'Available Stock', val: `${inv.current_available_stock} ${alertDetail.unit || ''}`, color: '#f8fafc' },
                         { label: 'Reserved Stock', val: inv.reserved_stock, color: '#94a3b8' },
                         { label: 'Avg Daily Demand', val: inv.avg_daily_demand !== null ? `${inv.avg_daily_demand}/day` : 'Insufficient Data', color: inv.avg_daily_demand !== null ? '#a78bfa' : '#fbbf24' },
-                        { label: 'Forecast (14d)', val: inv.forecasted_demand_14d !== null ? inv.forecasted_demand_14d : 'Insufficient Data', color: inv.forecasted_demand_14d !== null ? '#38bdf8' : '#fbbf24' },
-                        { label: 'Safety Stock', val: inv.safety_stock !== null ? inv.safety_stock : 'Insufficient Data', color: '#38bdf8' },
+                        { label: 'Forecast (14d)', val: inv.forecasted_demand_14d !== null ? inv.forecasted_demand_14d : 'Insufficient Data', color: inv.forecasted_demand_14d !== null ? '#3b5bff' : '#fbbf24' },
+                        { label: 'Safety Stock', val: inv.safety_stock !== null ? inv.safety_stock : 'Insufficient Data', color: '#3b5bff' },
                         { label: 'Target Stock', val: inv.target_stock !== null ? inv.target_stock : 'Insufficient Data', color: '#6ee7b7' },
                         {
                           label: 'Surplus / Shortage',
@@ -417,13 +417,13 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                           <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#cbd5e1', marginBottom: '8px' }}>
                             Branch Stock Distribution Breakdown
                           </div>
-                          <div style={{ display: 'flex', height: '12px', borderRadius: '999px', overflow: 'hidden', background: 'rgba(15,23,42,0.8)', marginBottom: '8px' }}>
-                            {remainPct > 0 && <div style={{ width: `${remainPct}%`, background: '#38bdf8' }} title={`Must Remain: ${dist.must_remain_in_branch}`} />}
+                          <div style={{ display: 'flex', height: '12px', borderRadius: '999px', overflow: 'hidden', background: '#1f1f23', marginBottom: '8px' }}>
+                            {remainPct > 0 && <div style={{ width: `${remainPct}%`, background: '#3b5bff' }} title={`Must Remain: ${dist.must_remain_in_branch}`} />}
                             {surplusPct > 0 && <div style={{ width: `${surplusPct}%`, background: '#10b981' }} title={`Transferable Surplus: ${dist.transferable_surplus}`} />}
                             {unavailPct > 0 && <div style={{ width: `${unavailPct}%`, background: '#f43f5e' }} title={`Reserved / Expired: ${dist.unavailable_or_reserved}`} />}
                           </div>
                           <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '11.5px', color: '#94a3b8' }}>
-                            <span><strong style={{ color: '#38bdf8' }}>■</strong> Must Remain (Safety): {dist.must_remain_in_branch}</span>
+                            <span><strong style={{ color: '#3b5bff' }}>■</strong> Must Remain (Safety): {dist.must_remain_in_branch}</span>
                             <span><strong style={{ color: '#10b981' }}>■</strong> Transferable Surplus: {dist.transferable_surplus}</span>
                             <span><strong style={{ color: '#f43f5e' }}>■</strong> Unavailable / Reserved: {dist.unavailable_or_reserved}</span>
                           </div>
@@ -516,7 +516,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                 )}
 
                 {/* 4. AI RECOMMENDATION */}
-                <div style={{ padding: '14px 16px', borderRadius: '14px', background: 'rgba(139, 92, 246, 0.09)', border: '1px solid rgba(139, 92, 246, 0.25)' }}>
+                <div style={{ padding: '14px 16px', borderRadius: '14px', background: 'rgba(59, 91, 255, 0.09)', border: '1px solid rgba(59, 91, 255, 0.25)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                     <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: '#ddd6fe', display: 'flex', alignItems: 'center', gap: '7px' }}>
                       <Bot size={15} color="#a78bfa" /> Decision Agent Recommendation
@@ -536,7 +536,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                         <span>#{rec.recommendation_id}</span>
                         <span>• {String(rec.recommendation_type).toUpperCase()} {rec.recommended_quantity} units</span>
                         <span>({rec.source_branch_name} <ArrowRight size={13} style={{ verticalAlign: 'middle' }} /> {rec.destination_branch_name})</span>
-                        <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '11px', background: 'rgba(56,189,248,0.18)', color: '#7dd3fc' }}>
+                        <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '11px', background: 'rgba(59, 91, 255,0.18)', color: '#93a8ff' }}>
                           {rec.validation_status}
                         </span>
                         <span style={{ padding: '2px 8px', borderRadius: '999px', fontSize: '11px', background: 'rgba(245,158,11,0.18)', color: '#fcd34d' }}>
@@ -572,7 +572,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                       </div>
 
                       <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(148,163,184,0.14)' }}>
-                        <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#38bdf8' }}>2. Decision Agent ({timeline.decision.status})</div>
+                        <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#3b5bff' }}>2. Decision Agent ({timeline.decision.status})</div>
                         <div style={{ fontSize: '11px', color: '#64748b', margin: '2px 0 6px' }}>{timeline.decision.execution_id || 'N/A'} • {fmtTime(timeline.decision.executed_at)}</div>
                         <div style={{ fontSize: '12px', color: '#cbd5e1' }}>{timeline.decision.calculations_performed}</div>
                       </div>

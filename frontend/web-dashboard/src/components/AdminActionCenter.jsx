@@ -122,8 +122,20 @@ export default function AdminActionCenter({ onActionCompleted }) {
         </div>
       </div>
 
-      {/* Category Pills */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
+      {/* macOS / iOS Segmented Control */}
+      <div
+        style={{
+          display: 'inline-flex',
+          gap: '4px',
+          flexWrap: 'wrap',
+          padding: '4px',
+          borderRadius: '12px',
+          backgroundColor: 'var(--bg-soft)',
+          border: '1px solid var(--border-soft)',
+          marginBottom: '14px',
+          maxWidth: '100%',
+        }}
+      >
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -132,24 +144,36 @@ export default function AdminActionCenter({ onActionCompleted }) {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className="topbar-pill"
               style={{
                 cursor: 'pointer',
-                borderColor: active ? 'rgba(56, 189, 248, 0.55)' : undefined,
-                background: active ? 'rgba(56, 189, 248, 0.16)' : undefined,
-                color: active ? '#f8fafc' : undefined,
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 11px',
+                borderRadius: '9px',
+                border: 'none',
+                fontSize: '12px',
+                fontWeight: active ? 600 : 500,
+                backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                boxShadow: active ? '0 1px 4px rgba(0, 0, 0, 0.16)' : 'none',
+                color: active ? 'var(--text-primary)' : 'var(--text-secondary)',
+                transition: 'background-color 0.15s ease, color 0.15s ease',
               }}
             >
-              <Icon size={14} />
+              <Icon size={13} />
               <span>{t.label}</span>
               <span
                 style={{
-                  fontSize: '11px',
+                  fontSize: '10.5px',
                   fontWeight: 700,
-                  padding: '1px 7px',
+                  padding: '1px 6px',
                   borderRadius: '999px',
-                  background: t.count > 0 ? 'rgba(56, 189, 248, 0.22)' : 'rgba(148, 163, 184, 0.14)',
-                  color: t.count > 0 ? '#7dd3fc' : '#94a3b8',
+                  background: active
+                    ? 'var(--forest)'
+                    : t.count > 0
+                      ? 'rgba(10, 132, 255, 0.18)'
+                      : 'rgba(255, 255, 255, 0.08)',
+                  color: active ? '#ffffff' : t.count > 0 ? '#64b5ff' : 'var(--text-muted)',
                 }}
               >
                 {t.count}
@@ -181,7 +205,7 @@ export default function AdminActionCenter({ onActionCompleted }) {
               notifications.slice(0, 6).map((n) => (
                 <div key={n.notification_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', padding: '12px 14px', borderRadius: '12px', background: 'var(--bg-muted)', border: '1px solid var(--border-soft)' }}>
                   <div style={{ flex: '1 1 260px' }}>
-                    <div style={{ fontWeight: 700, fontSize: '13.5px', color: '#f8fafc' }}>{n.title}</div>
+                    <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text-primary)' }}>{n.title}</div>
                     <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)', marginTop: '3px' }}>{n.message}</div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>

@@ -37,7 +37,7 @@ const AUDIT_SCOPES = [
 
 const STEP_COLORS = {
   Pending: '#64748b',
-  Running: '#38bdf8',
+  Running: '#3b5bff',
   Completed: '#10b981',
   Failed: '#f43f5e',
   Skipped: '#94a3b8',
@@ -256,8 +256,8 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
       <Card
         style={{
           padding: '22px 24px',
-          background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(56, 189, 248, 0.1) 50%, rgba(139, 92, 246, 0.1) 100%)',
-          border: '1px solid rgba(56, 189, 248, 0.3)',
+          background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(59, 91, 255, 0.1) 50%, rgba(59, 91, 255, 0.1) 100%)',
+          border: '1px solid rgba(59, 91, 255, 0.3)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -266,7 +266,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
         }}
       >
         <div style={{ maxWidth: '660px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 800, color: '#38bdf8', letterSpacing: '0.08em', marginBottom: '6px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 800, color: '#3b5bff', letterSpacing: '0.08em', marginBottom: '6px' }}>
             <Sparkles size={13} /> FULL 3-AGENT READ-ONLY AUDIT
           </div>
           <h3 style={{ margin: '0 0 6px', fontSize: '19px', fontWeight: 800, color: '#f8fafc' }}>
@@ -283,7 +283,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
             padding: '12px 22px',
             fontSize: '14px',
             fontWeight: 800,
-            background: 'linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)',
+            background: 'linear-gradient(135deg, #3b5bff 0%, #2563eb 100%)',
             color: '#ffffff',
             border: 'none',
             boxShadow: '0 10px 26px rgba(37, 99, 235, 0.38)',
@@ -314,7 +314,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Activity size={17} color="#38bdf8" /> Active Audit Progress — {report.audit_id}
+                <Activity size={17} color="#3b5bff" /> Active Audit Progress — {report.audit_id}
               </h3>
               <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>
                 Trace: {report.trace_id} • Scope: {report.audit_scope} • Branches: {report.selected_branches_label}
@@ -326,8 +326,8 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                 borderRadius: '999px',
                 fontSize: '12px',
                 fontWeight: 800,
-                background: report.status === 'COMPLETED' ? 'rgba(16,185,129,0.16)' : report.status === 'FAILED' ? 'rgba(244,63,94,0.18)' : 'rgba(56,189,248,0.18)',
-                color: report.status === 'COMPLETED' ? '#6ee7b7' : report.status === 'FAILED' ? '#fda4af' : '#7dd3fc',
+                background: report.status === 'COMPLETED' ? 'rgba(16,185,129,0.16)' : report.status === 'FAILED' ? 'rgba(244,63,94,0.18)' : 'rgba(59, 91, 255,0.18)',
+                color: report.status === 'COMPLETED' ? '#6ee7b7' : report.status === 'FAILED' ? '#fda4af' : '#93a8ff',
               }}
             >
               {report.status}
@@ -344,7 +344,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                     padding: '11px 12px',
                     borderRadius: '12px',
                     background: 'rgba(255,255,255,0.03)',
-                    border: `1px solid ${ev.status === 'Running' ? 'rgba(56,189,248,0.45)' : 'rgba(148,163,184,0.14)'}`,
+                    border: `1px solid ${ev.status === 'Running' ? 'rgba(59, 91, 255,0.45)' : 'rgba(148,163,184,0.14)'}`,
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
@@ -389,15 +389,15 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                 gap: '7px',
                 padding: '8px 13px',
                 borderRadius: '10px',
-                border: active ? '1px solid rgba(56,189,248,0.45)' : '1px solid rgba(148,163,184,0.16)',
-                background: active ? 'rgba(56,189,248,0.16)' : 'rgba(15,23,42,0.55)',
+                border: active ? '1px solid rgba(59, 91, 255,0.45)' : '1px solid rgba(148,163,184,0.16)',
+                background: active ? 'rgba(59, 91, 255,0.16)' : '#1f1f23',
                 color: active ? '#f8fafc' : '#94a3b8',
                 fontSize: '12px',
                 fontWeight: 700,
                 cursor: 'pointer',
               }}
             >
-              <Icon size={13} color={active ? '#38bdf8' : '#64748b'} />
+              <Icon size={13} color={active ? '#3b5bff' : '#64748b'} />
               {t.label}
             </button>
           );
@@ -409,7 +409,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
             {[
-              { label: 'Branches Analyzed', val: report.branches_analyzed, hint: 'Click to view branches ↓', color: '#38bdf8', active: summaryDetailView === 'branches', onClick: () => setSummaryDetailView((v) => (v === 'branches' ? null : 'branches')) },
+              { label: 'Branches Analyzed', val: report.branches_analyzed, hint: 'Click to view branches ↓', color: '#3b5bff', active: summaryDetailView === 'branches', onClick: () => setSummaryDetailView((v) => (v === 'branches' ? null : 'branches')) },
               { label: 'Medicines Analyzed', val: report.medicines_analyzed, hint: 'Click to view medicines ↓', color: '#a78bfa', active: summaryDetailView === 'medicines', onClick: () => setSummaryDetailView((v) => (v === 'medicines' ? null : 'medicines')) },
               { label: 'Total Detected Issues', val: report.total_findings, hint: 'Click to inspect all →', color: '#fbbf24', onClick: () => setReportSection('problems') },
               { label: 'Validated Recommendations', val: report.validated_count, hint: 'Passed safety checks →', color: '#10b981', onClick: () => setReportSection('recommendations') },
@@ -441,8 +441,8 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                     type="button"
                     className="topbar-pill"
                     style={{
-                      borderColor: summaryDetailView === 'branches' ? '#38bdf8' : undefined,
-                      color: summaryDetailView === 'branches' ? '#38bdf8' : undefined,
+                      borderColor: summaryDetailView === 'branches' ? '#3b5bff' : undefined,
+                      color: summaryDetailView === 'branches' ? '#3b5bff' : undefined,
                     }}
                     onClick={() => setSummaryDetailView('branches')}
                   >
@@ -498,7 +498,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                               <td style={{ fontWeight: 700, color: '#f8fafc' }}>{b.name}</td>
                               <td style={{ fontFamily: 'monospace', fontSize: '12px', color: '#94a3b8' }}>{b.code}</td>
                               <td>{b.managerName}</td>
-                              <td style={{ fontWeight: 700, color: '#38bdf8' }}>{Number(b.totalUnits || 0).toLocaleString()}</td>
+                              <td style={{ fontWeight: 700, color: '#3b5bff' }}>{Number(b.totalUnits || 0).toLocaleString()}</td>
                               <td>{Number(b.batchCount || 0)}</td>
                               <td style={{ color: Number(b.lowStockCount || 0) > 0 ? '#fb7185' : '#34d399', fontWeight: 700 }}>
                                 {Number(b.lowStockCount || 0)}
@@ -565,7 +565,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 {[
                   { label: 'Stock Shortages', desc: 'Below minimum stock', val: summary.shortage_issues ?? 0, color: '#fb7185', onClick: () => { setFindingCatFilter('STOCK_SHORTAGE'); setReportSection('problems'); } },
-                  { label: 'Surplus Inventory', desc: 'Safe excess to share', val: summary.surplus_issues ?? 0, color: '#38bdf8', onClick: () => { setFindingCatFilter('SURPLUS_INVENTORY'); setReportSection('problems'); } },
+                  { label: 'Surplus Inventory', desc: 'Safe excess to share', val: summary.surplus_issues ?? 0, color: '#3b5bff', onClick: () => { setFindingCatFilter('SURPLUS_INVENTORY'); setReportSection('problems'); } },
                   { label: 'Expiration Risks', desc: 'Expired or expiring <=30d', val: summary.expiration_risks ?? 0, color: '#fbbf24', onClick: () => { setFindingCatFilter('EXPIRATION_RISK'); setReportSection('problems'); } },
                   { label: 'Transfer Opportunities', desc: 'Inter-branch rebalancing', val: summary.transfer_opportunities ?? 0, color: '#34d399', onClick: () => setReportSection('recommendations') },
                   { label: 'Purchase Recommendations', desc: 'Supplier restock needed', val: summary.purchase_recommendations ?? 0, color: '#a78bfa', onClick: () => setReportSection('recommendations') },
@@ -644,7 +644,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                         <td style={{ fontFamily: 'monospace', fontSize: '12px', color: '#94a3b8' }}>{f.finding_id}</td>
                         <td style={{ fontWeight: 700, color: '#f8fafc' }}>{f.medicine_name}</td>
                         <td>{f.branch_name}</td>
-                        <td style={{ fontSize: '12px', color: '#38bdf8' }}>{f.problem_category.replace(/_/g, ' ')}</td>
+                        <td style={{ fontSize: '12px', color: '#3b5bff' }}>{f.problem_category.replace(/_/g, ' ')}</td>
                         <td style={{ fontWeight: 700 }}>{Math.round(Number(f.current_stock))}</td>
                         <td>{Math.round(Number(f.required_stock))}</td>
                         <td>
@@ -781,7 +781,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                       {Math.round(Number(f.variance_qty)) > 0 ? `+${Math.round(Number(f.variance_qty))}` : Math.round(Number(f.variance_qty))}
                     </td>
                     <td>
-                      <span style={{ padding: '3px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: f.severity === 'CRITICAL' ? 'rgba(244,63,94,0.2)' : f.severity === 'WARNING' ? 'rgba(245,158,11,0.18)' : 'rgba(56,189,248,0.15)', color: f.severity === 'CRITICAL' ? '#fda4af' : f.severity === 'WARNING' ? '#fcd34d' : '#7dd3fc' }}>
+                      <span style={{ padding: '3px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: f.severity === 'CRITICAL' ? 'rgba(244,63,94,0.2)' : f.severity === 'WARNING' ? 'rgba(245,158,11,0.18)' : 'rgba(59, 91, 255,0.15)', color: f.severity === 'CRITICAL' ? '#fda4af' : f.severity === 'WARNING' ? '#fcd34d' : '#93a8ff' }}>
                         {f.severity}
                       </span>
                     </td>
@@ -824,7 +824,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                       <td style={{ fontWeight: 700 }}>{r.medicine_name}</td>
                       <td>{r.source_branch_name || 'External Supplier'}</td>
                       <td>{r.destination_branch_name}</td>
-                      <td style={{ fontWeight: 700, color: r.recommendation_type === 'TRANSFER' ? '#38bdf8' : '#a78bfa' }}>{r.recommendation_type}</td>
+                      <td style={{ fontWeight: 700, color: r.recommendation_type === 'TRANSFER' ? '#3b5bff' : '#a78bfa' }}>{r.recommendation_type}</td>
                       <td>{Number(r.proposed_transfer_qty || 0)}</td>
                       <td>{Number(r.recommended_purchase_qty || 0)}</td>
                       <td style={{ maxWidth: '260px', fontSize: '12px', color: '#cbd5e1' }}>{r.calculation_explanation}</td>
@@ -929,7 +929,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                     <div style={{ maxWidth: '640px' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         <strong style={{ fontSize: '14.5px', color: '#f8fafc' }}>{rec.medicine_name}</strong>
-                        <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(56,189,248,0.15)', color: '#7dd3fc' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(59, 91, 255,0.15)', color: '#93a8ff' }}>
                           {rec.recommendation_type} ({Number(qty)} units)
                         </span>
                         <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: rec.approval_status === 'EXECUTED' ? 'rgba(16,185,129,0.18)' : rec.approval_status === 'PENDING' ? 'rgba(245,158,11,0.18)' : 'rgba(244,63,94,0.18)', color: rec.approval_status === 'EXECUTED' ? '#6ee7b7' : rec.approval_status === 'PENDING' ? '#fcd34d' : '#fda4af' }}>
@@ -1039,7 +1039,6 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
               position: 'fixed',
               inset: 0,
               background: 'rgba(2, 6, 23, 0.8)',
-              backdropFilter: 'blur(8px)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -1056,8 +1055,8 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                 maxHeight: '88vh',
                 overflowY: 'auto',
                 borderRadius: '20px',
-                background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.99), rgba(9, 14, 28, 0.99))',
-                border: '1px solid rgba(56, 189, 248, 0.35)',
+                background: 'linear-gradient(145deg, #1f1f23, rgba(9, 14, 28, 0.99))',
+                border: '1px solid rgba(59, 91, 255, 0.35)',
                 padding: '24px',
                 boxShadow: '0 24px 64px rgba(0, 0, 0, 0.85)',
                 display: 'flex',
@@ -1067,7 +1066,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <div>
-                  <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                  <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#3b5bff', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                     AI Audit Report Details
                   </div>
                   <h3 style={{ margin: '2px 0 0', fontSize: '18px', fontWeight: 800, color: '#f8fafc', fontFamily: 'monospace' }}>
@@ -1104,7 +1103,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '10px' }}>
                     {[
-                      { label: 'Branches Analyzed', val: modalReport.branches_analyzed, color: '#38bdf8' },
+                      { label: 'Branches Analyzed', val: modalReport.branches_analyzed, color: '#3b5bff' },
                       { label: 'Medicines Analyzed', val: modalReport.medicines_analyzed, color: '#a78bfa' },
                       { label: 'Detected Issues', val: modalReport.total_findings, color: '#fbbf24' },
                       { label: 'Validated Recs', val: modalReport.validated_count, color: '#10b981' },
@@ -1118,8 +1117,8 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                   </div>
 
                   {modalInsights.length > 0 && (
-                    <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(56,189,248,0.06)', border: '1px solid rgba(56,189,248,0.2)' }}>
-                      <div style={{ fontSize: '13px', fontWeight: 700, color: '#7dd3fc', marginBottom: '6px' }}>Audit Insights</div>
+                    <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(59, 91, 255,0.06)', border: '1px solid rgba(59, 91, 255,0.2)' }}>
+                      <div style={{ fontSize: '13px', fontWeight: 700, color: '#93a8ff', marginBottom: '6px' }}>Audit Insights</div>
                       <ul style={{ margin: 0, paddingInlineStart: '18px', fontSize: '12.5px', color: '#cbd5e1', lineHeight: 1.5 }}>
                         {modalInsights.map((line, i) => (
                           <li key={i}>{line}</li>
@@ -1154,7 +1153,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                                 <td style={{ fontFamily: 'monospace', fontSize: '11.5px', color: '#94a3b8' }}>{f.finding_id}</td>
                                 <td style={{ fontWeight: 600, color: '#f8fafc' }}>{f.medicine_name}</td>
                                 <td>{f.branch_name}</td>
-                                <td style={{ fontSize: '11.5px', color: '#38bdf8' }}>{f.problem_category.replace(/_/g, ' ')}</td>
+                                <td style={{ fontSize: '11.5px', color: '#3b5bff' }}>{f.problem_category.replace(/_/g, ' ')}</td>
                                 <td>{Math.round(Number(f.current_stock))} / {Math.round(Number(f.required_stock))}</td>
                                 <td>
                                   <span style={{ fontSize: '10.5px', fontWeight: 700, padding: '2px 7px', borderRadius: '999px', background: f.severity === 'CRITICAL' ? 'rgba(244,63,94,0.2)' : 'rgba(245,158,11,0.18)', color: f.severity === 'CRITICAL' ? '#fda4af' : '#fcd34d' }}>
@@ -1246,12 +1245,12 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
         <div
           role="dialog"
           aria-modal="true"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.78)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 110 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 110 }}
           onClick={() => !starting && setShowLaunchModal(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: '520px', borderRadius: '20px', background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.98), rgba(9, 14, 28, 0.99))', border: '1px solid rgba(56,189,248,0.3)', padding: '24px', boxShadow: '0 24px 60px rgba(0,0,0,0.8)' }}
+            style={{ width: '100%', maxWidth: '520px', borderRadius: '20px', background: 'linear-gradient(145deg, #1f1f23, rgba(9, 14, 28, 0.99))', border: '1px solid rgba(59, 91, 255,0.3)', padding: '24px', boxShadow: '0 24px 60px rgba(0,0,0,0.8)' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#f8fafc' }}>Run Full AI Inventory Audit</h3>
@@ -1319,7 +1318,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
         <div
           role="dialog"
           aria-modal="true"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.78)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 115 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.78)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 115 }}
           onClick={() => !reviewBusy && setReviewModal(null)}
         >
           <div

@@ -166,6 +166,31 @@ export function PreferencesProvider({ children }) {
 
   const [systemScheme, setSystemScheme] = useState(getSystemScheme);
 
+  const [uiTheme, setUiThemeState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('pharmacy_ui_theme');
+      if (saved === 'light') return 'pink';
+      return saved === 'pink' || saved === 'dark' || saved === 'blue' || saved === 'glass' ? saved : 'glass';
+    } catch {
+      return 'glass';
+    }
+  });
+
+  const setUiTheme = (next) => {
+    const valid = next === 'pink' || next === 'dark' || next === 'blue' ? next : 'glass';
+    setUiThemeState(valid);
+    try {
+      localStorage.setItem('pharmacy_ui_theme', valid);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = uiTheme;
+    document.documentElement.style.colorScheme = 'dark';
+  }, [uiTheme]);
+
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
     if (!mq) return;
@@ -229,10 +254,12 @@ export function PreferencesProvider({ children }) {
       resolvedTheme,
       isDark: resolvedTheme === 'dark',
       toggleTheme,
+      uiTheme,
+      setUiTheme,
       t: (key) => TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS.en[key] ?? key,
       tr: (en, ar) => (lang === 'ar' ? ar : en),
     }),
-    [lang, resolvedTheme, systemScheme],
+    [lang, resolvedTheme, systemScheme, uiTheme],
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;

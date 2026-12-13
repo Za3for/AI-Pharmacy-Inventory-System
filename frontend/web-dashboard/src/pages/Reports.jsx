@@ -232,10 +232,10 @@ export default function Reports() {
               <table className="clean-table">
                 <thead>
                   <tr>
-                    <th>Event</th>
-                    <th>Actor</th>
-                    <th>Details</th>
-                    <th>Time</th>
+                    <th>{tr('Event', 'الحدث')}</th>
+                    <th>{tr('Actor', 'المستخدم')}</th>
+                    <th>{tr('Details', 'التفاصيل')}</th>
+                    <th>{tr('Time', 'الوقت')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -259,7 +259,7 @@ export default function Reports() {
           <>
         {/* Executive Narrative Summary for Admin Clarity */}
         {data && (
-          <Card style={{ marginBottom: '16px', background: 'linear-gradient(135deg, rgba(56,189,248,0.08), rgba(139,92,246,0.08))', border: '1px solid rgba(56,189,248,0.22)' }}>
+          <Card style={{ marginBottom: '16px', borderInlineStart: '3px solid var(--forest)' }}>
             <h3 style={{ margin: '0 0 8px', fontSize: '15.5px', fontWeight: 800, color: '#f8fafc' }}>
               {tr('Executive Inventory & Sales Summary', 'ملخص تنفيذي للمخزون والمبيعات')}
             </h3>

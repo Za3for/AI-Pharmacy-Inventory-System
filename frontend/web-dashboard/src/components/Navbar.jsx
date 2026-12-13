@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Bell, KeyRound, Languages, LogOut, Menu, Search, ShieldCheck, UserCircle } from 'lucide-react';
-import { getRoleLabel, canManageAdmin, clearSession, getUser } from '../services/authStore';
+import { Bell, Droplets, Heart, KeyRound, Languages, LogOut, Menu, Moon, Sparkles } from 'lucide-react';
+import { ROLE_LABELS, canManageAdmin, clearSession, getUser } from '../services/authStore';
 import { getNotifications } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import ChangePasswordModal from './ChangePasswordModal';
 
 export default function Navbar({ onToggleMenu }) {
   const navigate = useNavigate();
-  const { lang, toggleLang, t, tr } = usePreferences();
+  const { lang, toggleLang, uiTheme, setUiTheme, t, tr } = usePreferences();
   const [quickQuery, setQuickQuery] = useState('');
   const [pwdOpen, setPwdOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -69,51 +69,88 @@ export default function Navbar({ onToggleMenu }) {
           >
             <Menu size={18} />
           </button>
-
-          <form className="topbar-search" onSubmit={handleSearch}>
-            <Search size={16} color="var(--text-secondary)" />
-            <input
-              type="text"
-              value={quickQuery}
-              onChange={(e) => setQuickQuery(e.target.value)}
-              placeholder={t('searchPlaceholder')}
-              aria-label="Global search"
-            />
-          </form>
         </div>
 
         <div className="topbar-actions">
+          {/* 3-Mode Theme Switcher: Glass / Dark / Light */}
+          <div
+            role="group"
+            aria-label={tr('Theme mode', 'وضع المظهر')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '2px',
+              padding: '3px',
+              borderRadius: '999px',
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border-soft)',
+            }}
+          >
+            {[
+              { id: 'glass', label: tr('Glass', 'زجاجي'), icon: Sparkles },
+              { id: 'blue', label: tr('Blue Glass', 'أزرق'), icon: Droplets },
+              { id: 'pink', label: tr('Pink Glass', 'بينك'), icon: Heart },
+              { id: 'dark', label: tr('Dark', 'أسود'), icon: Moon },
+            ].map(({ id, label, icon: Icon }) => {
+              const active = uiTheme === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setUiTheme(id)}
+                  title={label}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 9px',
+                    borderRadius: '999px',
+                    border: 'none',
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    backgroundColor: active ? 'var(--forest)' : 'transparent',
+                    color: active ? '#ffffff' : 'var(--text-secondary)',
+                    transition: 'background-color 0.15s ease, color 0.15s ease',
+                  }}
+                >
+                  <Icon size={12} />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             className="topbar-pill"
             onClick={toggleLang}
             aria-label="Toggle language"
-            style={{ cursor: 'pointer' }}
+            style={{ cursor: 'pointer', padding: '5px 10px', fontSize: '12px' }}
           >
-            <Languages size={15} />
+            <Languages size={14} />
             <span>{lang === 'ar' ? t('english') : t('arabic')}</span>
           </button>
 
           <Link
             to="/notifications"
             className="topbar-pill"
-            style={{ textDecoration: 'none', position: 'relative' }}
+            style={{ textDecoration: 'none', position: 'relative', padding: '6px 9px' }}
             title={tr('Notifications Center', 'مركز الإشعارات')}
             aria-label={tr('Notifications', 'الإشعارات')}
           >
             <Bell size={15} />
-            <span className="topbar-hide-mobile">{tr('Alerts', 'الإشعارات')}</span>
             {unreadCount > 0 && (
               <span
                 style={{
-                  minWidth: '18px',
-                  height: '18px',
-                  padding: '0 5px',
+                  minWidth: '16px',
+                  height: '16px',
+                  padding: '0 4px',
                   borderRadius: '999px',
                   background: '#ef4444',
                   color: '#fff',
-                  fontSize: '10.5px',
-                  fontWeight: 800,
+                  fontSize: '10px',
+                  fontWeight: 700,
                   display: 'inline-flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -124,56 +161,36 @@ export default function Navbar({ onToggleMenu }) {
             )}
           </Link>
 
-          <span
-            className="topbar-pill topbar-hide-mobile"
-            style={{
-              background: 'rgba(56, 189, 248, 0.14)',
-              borderColor: 'rgba(56, 189, 248, 0.3)',
-              color: '#7dd3fc',
-              fontWeight: 700,
-            }}
-            title={tr('Assigned Role', 'الدور الوظيفي')}
-          >
-            <ShieldCheck size={14} />
-            <span>{getRoleLabel(user?.role, lang === 'ar')}</span>
-          </span>
-
           <button
             type="button"
             className="topbar-pill"
             onClick={() => setPwdOpen(true)}
             title={t('changePassword')}
             aria-label={t('changePassword')}
-            style={{ cursor: 'pointer', paddingInline: '10px' }}
+            style={{ cursor: 'pointer', padding: '6px 9px' }}
           >
             <KeyRound size={15} />
           </button>
 
           <Link
             to="/profile"
-            className="topbar-user"
-            style={{ textDecoration: 'none' }}
-            title={tr('View Profile', 'الملف الشخصي')}
+            className="topbar-pill"
+            style={{ textDecoration: 'none', padding: '4px 10px 4px 5px', gap: '8px' }}
+            title={`${user?.name || 'User'} · ${user?.role ? ROLE_LABELS[user.role] || user.role : 'Staff'} (${branchLabel})`}
           >
-            <span className="topbar-avatar">{initials}</span>
-            <div className="topbar-hide-mobile">
-              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
-                <span>{user?.name || 'User'}</span>
-                <UserCircle size={13} color="var(--text-muted)" />
-              </div>
-              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                {branchLabel || user?.email || ''}
-              </div>
-            </div>
+            <span className="topbar-avatar" style={{ width: '26px', height: '26px', fontSize: '11px' }}>{initials}</span>
+            <span style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
+              {user?.name?.split(' ')[0] || 'User'}
+            </span>
           </Link>
 
           <button
             type="button"
-            className="btn-pill btn-pill-soft"
+            className="topbar-pill"
             onClick={handleLogout}
             aria-label={t('logout')}
             title={t('logout')}
-            style={{ padding: '8px 10px' }}
+            style={{ cursor: 'pointer', padding: '6px 9px' }}
           >
             <LogOut size={15} />
           </button>

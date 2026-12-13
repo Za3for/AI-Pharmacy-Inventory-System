@@ -5,13 +5,13 @@ const TILE_PALETTE = [
   { bg: '#7c3aed', ink: '#ffffff' },
   { bg: '#22c55e', ink: '#06211c' },
   { bg: '#f59e0b', ink: '#1f1300' },
-  { bg: '#0ea5e9', ink: '#041c2c' },
+  { bg: '#2f4be0', ink: '#041c2c' },
   { bg: '#6366f1', ink: '#ffffff' },
   { bg: '#f97316', ink: '#ffffff' },
   { bg: '#10b981', ink: '#06211c' },
   { bg: '#8b5cf6', ink: '#ffffff' },
   { bg: '#ec4899', ink: '#ffffff' },
-  { bg: '#38bdf8', ink: '#06182c' },
+  { bg: '#3b5bff', ink: '#06182c' },
 ];
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -23,7 +23,7 @@ const TOOLTIP_STYLE = {
   padding: '8px 11px',
   borderRadius: '12px',
   backgroundColor: 'rgba(13, 20, 42, 0.96)',
-  border: '1px solid rgba(125, 165, 255, 0.28)',
+  border: '1px solid rgba(255, 255, 255, 0.28)',
   boxShadow: '0 12px 28px rgba(3, 8, 24, 0.55)',
   color: '#f8fafc',
   fontSize: '11.5px',
@@ -111,7 +111,7 @@ function MiniRevenueChart({ series = [] }) {
           const v = Math.round(maxVal * t);
           return (
             <g key={t}>
-              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(125, 165, 255, 0.14)" strokeWidth="1" />
+              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="rgba(255, 255, 255, 0.14)" strokeWidth="1" />
               <text x={w - padR + 5} y={y + 3} fill="#7082a6" fontSize="8.5">
                 {v >= 1000 ? `${(v / 1000).toFixed(1)}K` : v}
               </text>
@@ -214,17 +214,17 @@ function DualWaveSvg({ totalUnits = 0 }) {
         onMouseLeave={() => setHoverIdx(null)}
       >
         {[22, 46, 70, 94].map((y) => (
-          <line key={y} x1="8" y1={y} x2="232" y2={y} stroke="rgba(125, 165, 255, 0.1)" strokeDasharray="3 3" />
+          <line key={y} x1="8" y1={y} x2="232" y2={y} stroke="rgba(255, 255, 255, 0.1)" strokeDasharray="3 3" />
         ))}
-        <path d="M 10 56 C 55 56, 75 20, 115 24 C 155 28, 185 46, 230 56" fill="none" stroke="rgba(56, 189, 248, 0.25)" strokeWidth="1.5" />
-        <path d="M 10 56 C 55 54, 80 14, 120 18 C 160 22, 190 44, 230 56" fill="none" stroke="#38bdf8" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M 10 56 C 55 56, 75 20, 115 24 C 155 28, 185 46, 230 56" fill="none" stroke="rgba(59, 91, 255, 0.25)" strokeWidth="1.5" />
+        <path d="M 10 56 C 55 54, 80 14, 120 18 C 160 22, 190 44, 230 56" fill="none" stroke="#3b5bff" strokeWidth="2.4" strokeLinecap="round" />
         <path d="M 10 62 C 55 62, 85 52, 120 58 C 160 66, 180 96, 230 76" fill="none" stroke="rgba(244, 114, 182, 0.25)" strokeWidth="1.5" />
         <path d="M 10 62 C 55 66, 85 48, 125 56 C 165 64, 185 104, 230 78" fill="none" stroke="#f472b6" strokeWidth="2.4" strokeLinecap="round" />
 
         {active && (
           <>
             <line x1={active.x} y1="10" x2={active.x} y2="105" stroke="rgba(148, 163, 184, 0.5)" strokeWidth="1" />
-            <circle cx={active.x} cy={active.y1} r="4" fill="#38bdf8" stroke="#f8fafc" strokeWidth="1.5" />
+            <circle cx={active.x} cy={active.y1} r="4" fill="#3b5bff" stroke="#f8fafc" strokeWidth="1.5" />
             <circle cx={active.x} cy={active.y2} r="4" fill="#f472b6" stroke="#f8fafc" strokeWidth="1.5" />
           </>
         )}
@@ -242,7 +242,7 @@ function DualWaveSvg({ totalUnits = 0 }) {
           <div style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{active.time} • this period</div>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '3px' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <span style={{ width: '7px', height: '7px', borderRadius: '2px', backgroundColor: '#38bdf8' }} />
+              <span style={{ width: '7px', height: '7px', borderRadius: '2px', backgroundColor: '#3b5bff' }} />
               Counter
             </span>
             <strong>{active.counter.toLocaleString()}</strong>
@@ -330,7 +330,7 @@ function SeasonalityRadar({ values = [], yearLabel = '2026' }) {
             cy={cy}
             r={maxR * ring}
             fill="none"
-            stroke="rgba(125, 165, 255, 0.14)"
+            stroke="rgba(255, 255, 255, 0.14)"
             strokeWidth="1"
           />
         ))}
@@ -343,7 +343,7 @@ function SeasonalityRadar({ values = [], yearLabel = '2026' }) {
                 y1={cy}
                 x2={cx + (p.lx - cx) * 0.84}
                 y2={cy + (p.ly - cy) * 0.84}
-                stroke={isSel ? 'rgba(52, 211, 153, 0.45)' : 'rgba(125, 165, 255, 0.08)'}
+                stroke={isSel ? 'rgba(52, 211, 153, 0.45)' : 'rgba(255, 255, 255, 0.08)'}
                 strokeWidth={isSel ? 1.5 : 1}
               />
               <text
@@ -360,7 +360,7 @@ function SeasonalityRadar({ values = [], yearLabel = '2026' }) {
           );
         })}
         <path d={pathD} fill="rgba(52, 211, 153, 0.16)" stroke="#34d399" strokeWidth="2.6" strokeLinejoin="round" />
-        <circle cx={cx} cy={cy} r="5.5" fill="#162246" stroke="#38bdf8" strokeWidth="1.6" />
+        <circle cx={cx} cy={cy} r="5.5" fill="#162246" stroke="#3b5bff" strokeWidth="1.6" />
         {active && (
           <circle
             cx={active.x}
@@ -479,7 +479,7 @@ export default function AnalyticsBento({ analytics, lang = 'en' }) {
             {isAr ? 'البيع المباشر مقابل التحويلات' : 'Counter sales vs Branch transfers'}
           </div>
           <div style={{ display: 'flex', gap: '12px', marginTop: '8px', fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-            <span><span style={{ color: '#38bdf8' }}>—</span> Counter</span>
+            <span><span style={{ color: '#3b5bff' }}>—</span> Counter</span>
             <span><span style={{ color: '#f472b6' }}>—</span> Transfers</span>
             <span><span style={{ color: '#64748b' }}>—</span> Prior</span>
           </div>
@@ -515,13 +515,13 @@ export default function AnalyticsBento({ analytics, lang = 'en' }) {
                   textAlign: 'start',
                   padding: '10px 12px',
                   borderRadius: '14px',
-                  backgroundColor: isActive ? 'rgba(56, 189, 248, 0.14)' : 'var(--bg-muted)',
-                  border: isActive ? '1px solid rgba(56, 189, 248, 0.5)' : '1px solid var(--border-soft)',
+                  backgroundColor: isActive ? 'rgba(59, 91, 255, 0.14)' : 'var(--bg-muted)',
+                  border: isActive ? '1px solid rgba(59, 91, 255, 0.5)' : '1px solid var(--border-soft)',
                   cursor: 'pointer',
                   color: 'var(--text-primary)',
                 }}
               >
-                <div style={{ fontSize: '12px', fontWeight: 700, color: isActive ? '#38bdf8' : 'var(--text-secondary)' }}>
+                <div style={{ fontSize: '12px', fontWeight: 700, color: isActive ? '#3b5bff' : 'var(--text-secondary)' }}>
                   • {p.title}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
@@ -644,7 +644,7 @@ export default function AnalyticsBento({ analytics, lang = 'en' }) {
                   <td style={{ fontWeight: 700 }}>{b.name}</td>
                   <td>EGP {Math.round(b.weekly).toLocaleString()}</td>
                   <td>EGP {Math.round(b.monthly).toLocaleString()}</td>
-                  <td style={{ color: '#38bdf8', fontWeight: 700 }}>EGP {Math.round(b.yearly).toLocaleString()}</td>
+                  <td style={{ color: '#3b5bff', fontWeight: 700 }}>EGP {Math.round(b.yearly).toLocaleString()}</td>
                   <td><TrendArrow pct={b.trendPct} direction={b.direction} /></td>
                 </tr>
               ))}
@@ -702,7 +702,7 @@ export default function AnalyticsBento({ analytics, lang = 'en' }) {
               <div style={{ fontSize: '20px', fontWeight: 800, marginTop: '2px' }}>
                 EGP {(seasonality?.yearTotal || 0).toLocaleString()}
               </div>
-              <div style={{ fontSize: '11.5px', color: '#38bdf8', marginTop: '2px' }}>
+              <div style={{ fontSize: '11.5px', color: '#3b5bff', marginTop: '2px' }}>
                 {seasonality?.label} total
               </div>
             </div>

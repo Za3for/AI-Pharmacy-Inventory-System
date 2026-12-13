@@ -85,10 +85,10 @@
 }
 
 .mascot-composer:focus-within {
-  border-color: rgba(139, 92, 246, 0.45);
+  border-color: rgba(59, 91, 255, 0.45);
   box-shadow:
     0 16px 38px rgba(2, 6, 23, 0.65),
-    0 0 0 3px rgba(139, 92, 246, 0.12);
+    0 0 0 3px rgba(59, 91, 255, 0.12);
 }
 
 .mascot-textarea {
@@ -165,7 +165,7 @@
 }
 
 .mascot-prompt-chip:hover {
-  background: rgba(139, 92, 246, 0.14);
+  background: rgba(59, 91, 255, 0.14);
   border-color: rgba(167, 139, 250, 0.4);
   color: #e2e8f0;
 }

@@ -59,7 +59,7 @@ export default function GlassFolder({
             inset: 0,
             clipPath: 'url(#folderBackClip)',
             background:
-              'linear-gradient(128deg, #0e1733 0%, #1d3566 22%, #38bdf8 38%, #182752 50%, #a78bfa 68%, #34d399 84%, #0f1733 100%)',
+              'linear-gradient(128deg, #0e1733 0%, #1d3566 22%, #3b5bff 38%, #182752 50%, #a78bfa 68%, #34d399 84%, #0f1733 100%)',
             boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)',
           }}
         >
@@ -68,7 +68,7 @@ export default function GlassFolder({
               position: 'absolute',
               inset: 0,
               background:
-                'radial-gradient(circle at 72% 18%, rgba(255, 255, 255, 0.18), transparent 45%), linear-gradient(180deg, rgba(11, 17, 36, 0.08) 0%, rgba(11, 17, 36, 0.72) 100%)',
+                'radial-gradient(circle at 72% 18%, rgba(255, 255, 255, 0.18), transparent 45%), linear-gradient(180deg, #1f1f23 0%, #1f1f23 100%)',
             }}
           />
         </div>
@@ -114,7 +114,7 @@ export default function GlassFolder({
                   gap: '8px',
                   padding: '10px 11px',
                   borderRadius: '12px',
-                  background: 'rgba(15, 23, 46, 0.94)',
+                  background: '#1f1f23',
                   border: `1px solid ${item.color}55`,
                   boxShadow: '0 10px 24px rgba(3, 8, 24, 0.48)',
                   textDecoration: 'none',
@@ -161,8 +161,7 @@ export default function GlassFolder({
             height: isOpen ? '124px' : '188px',
             clipPath: 'url(#folderFrontClip)',
             background:
-              'linear-gradient(160deg, rgba(56, 189, 248, 0.16) 0%, rgba(20, 31, 60, 0.84) 45%, rgba(13, 20, 42, 0.94) 100%)',
-            backdropFilter: 'blur(18px)',
+              'linear-gradient(160deg, rgba(59, 91, 255, 0.16) 0%, rgba(20, 31, 60, 0.84) 45%, rgba(13, 20, 42, 0.94) 100%)',
             WebkitBackdropFilter: 'blur(18px)',
             border: 'none',
             boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.25)',
@@ -194,13 +193,13 @@ export default function GlassFolder({
               width: '42px',
               height: '42px',
               borderRadius: '13px',
-              background: 'linear-gradient(145deg, rgba(56, 189, 248, 0.22), rgba(15, 23, 46, 0.92))',
-              border: '1px solid rgba(125, 165, 255, 0.28)',
+              background: 'linear-gradient(145deg, rgba(59, 91, 255, 0.22), #1f1f23)',
+              border: '1px solid rgba(255, 255, 255, 0.28)',
               boxShadow: '0 8px 18px rgba(3, 8, 24, 0.4)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              color: '#38bdf8',
+              color: '#3b5bff',
             }}
           >
             <FolderOpen size={18} />

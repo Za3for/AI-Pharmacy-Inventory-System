@@ -14,6 +14,8 @@ import {
   MessageSquare,
   Package,
   Pill,
+  Pin,
+  PinOff,
   Plus,
   Settings,
   ShoppingCart,
@@ -32,14 +34,15 @@ export default function Sidebar({ isOpen, onClose }) {
   const navRef = useRef(null);
   const itemRefs = useRef({});
   const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
   const [indicator, setIndicator] = useState({
     top: 0,
-    height: 44,
-    accent: '#34d399',
+    height: 40,
+    accent: '#f43f5e',
     visible: false,
   });
 
-  const expanded = isOpen || hovered;
+  const expanded = isOpen || pinned || hovered;
   const user = getUser();
   const isAdmin = canManageAdmin(user);
   const role = user?.role || '';
@@ -227,24 +230,59 @@ export default function Sidebar({ isOpen, onClose }) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       className={`app-sidebar ${isOpen ? 'is-open' : ''} ${expanded ? 'is-expanded' : 'is-collapsed'}`}
+      style={{
+        width: expanded ? '232px' : '68px',
+        padding: '18px 12px',
+        overflowX: 'hidden',
+        transition: 'width 0.38s cubic-bezier(0.22, 1, 0.36, 1)',
+        willChange: 'width',
+      }}
     >
-      <div className="sidebar-brand" style={{ justifyContent: 'space-between', paddingInline: '10px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+      <div className="sidebar-brand" style={{ justifyContent: 'space-between', paddingInline: '6px', paddingBottom: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
           <span className="sidebar-logo-mark" style={{ flexShrink: 0 }}>
-            <Plus size={18} strokeWidth={2.8} />
+            <Plus size={17} strokeWidth={2.8} />
           </span>
-          <span
-            className="sidebar-brand-name"
+          <div
             style={{
               opacity: expanded ? 1 : 0,
               transform: expanded ? 'translateX(0)' : (lang === 'ar' ? 'translateX(8px)' : 'translateX(-8px)'),
               whiteSpace: 'nowrap',
-              transition: 'opacity 0.32s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1)',
+              transition: 'opacity 0.24s ease, transform 0.3s cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            {t('brand')}
-          </span>
+            <div className="sidebar-brand-name" style={{ fontSize: '15.5px', lineHeight: 1.15 }}>
+              {t('brand')}
+            </div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
+              {tr('Inventory System', 'نظام إدارة المخزون')}
+            </div>
+          </div>
         </div>
+
+        {expanded && (
+          <button
+            type="button"
+            onClick={() => setPinned((p) => !p)}
+            title={pinned ? tr('Auto-collapse rail', 'إغلاق تلقائي') : tr('Pin sidebar open', 'تثبيت القائمة')}
+            aria-label={pinned ? 'Unpin sidebar' : 'Pin sidebar'}
+            style={{
+              background: pinned ? 'rgba(244, 63, 94, 0.16)' : 'rgba(255, 255, 255, 0.06)',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+              borderRadius: '999px',
+              color: pinned ? '#f43f5e' : 'var(--text-secondary)',
+              cursor: 'pointer',
+              width: '26px',
+              height: '26px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+          </button>
+        )}
 
         <button
           type="button"
@@ -274,40 +312,28 @@ export default function Sidebar({ isOpen, onClose }) {
               top: 0,
               height: `${indicator.height}px`,
               transform: `translateY(${indicator.top}px)`,
-              borderRadius: '999px',
-              backgroundColor: indicator.accent,
-              boxShadow: `0 8px 22px ${indicator.accent}4d`,
+              borderRadius: '14px',
+              backgroundColor: 'rgba(244, 63, 94, 0.16)',
+              border: '1px solid rgba(244, 63, 94, 0.34)',
+              boxShadow: '0 4px 14px rgba(244, 63, 94, 0.16)',
               transition:
-                'transform 0.52s cubic-bezier(0.34, 1.45, 0.64, 1), height 0.4s ease, background-color 0.42s ease, box-shadow 0.42s ease',
+                'transform 0.38s cubic-bezier(0.34, 1.4, 0.64, 1), height 0.25s ease',
               pointerEvents: 'none',
               zIndex: 0,
             }}
           />
         )}
-        {navGroups.map((group) => (
+        {navGroups.map((group, groupIdx) => (
           <div
             key={group.label}
             style={{
               position: 'relative',
               zIndex: 1,
-              '--nav-accent': group.accent,
-              '--nav-contrast': group.contrast,
+              marginTop: groupIdx > 0 ? '10px' : 0,
+              paddingTop: groupIdx > 0 ? '10px' : 0,
+              borderTop: groupIdx > 0 ? '1px solid var(--border-soft)' : 'none',
             }}
           >
-            <div
-              className="sidebar-section-label"
-              style={{
-                color: group.accent,
-                opacity: expanded ? 1 : 0,
-                height: '28px',
-                padding: '10px 12px 4px',
-                overflow: 'hidden',
-                whiteSpace: 'nowrap',
-                transition: 'opacity 0.28s ease',
-              }}
-            >
-              {group.label}
-            </div>
             {group.items.map((item) => {
               const { to, label, icon: Icon, end } = item;
               const active = isItemActive(item);
@@ -351,12 +377,12 @@ export default function Sidebar({ isOpen, onClose }) {
 
       <div
         style={{
-          marginTop: '20px',
-          padding: '16px 14px',
-          borderRadius: '18px',
-          background: 'radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.25), rgba(15, 23, 46, 0.85))',
-          border: '1px solid rgba(139, 92, 246, 0.22)',
-          textAlign: 'center',
+          marginTop: '16px',
+          padding: '12px',
+          borderRadius: '10px',
+          backgroundColor: 'var(--bg-soft)',
+          border: '1px solid var(--border-soft)',
+          textAlign: 'start',
           opacity: expanded ? 1 : 0,
           transform: expanded ? 'translateY(0)' : 'translateY(8px)',
           pointerEvents: expanded ? 'auto' : 'none',
@@ -364,11 +390,12 @@ export default function Sidebar({ isOpen, onClose }) {
           whiteSpace: 'nowrap',
         }}
       >
-        <div style={{ fontSize: '12px', fontWeight: 700, color: '#c4b5fd', marginBottom: '2px' }}>
-          ♥ Better Health.
+        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '11.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px' }}>
+          <span style={{ width: '7px', height: '7px', borderRadius: '999px', backgroundColor: '#22c55e', flexShrink: 0 }} />
+          {tr('System Sync Active', 'المزامنة المباشرة نشطة')}
         </div>
-        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-          Brighter Tomorrow.
+        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', paddingInlineStart: '14px' }}>
+          {tr('Multi-Branch Operations', 'إدارة الفروع المتعددة')}
         </div>
       </div>
     </aside>

@@ -147,7 +147,7 @@ export default function Inventory() {
                     <td>{i.branchName || `Branch #${i.branchId}`}</td>
                     <td>{i.batchNumber}</td>
                     <td>{renderExpiry(i.expiryDate)}</td>
-                    <td style={{ fontWeight: 700, color: i.quantity < (i.minThreshold || 10) ? '#b91c1c' : 'var(--text-primary)' }}>
+                    <td style={{ fontWeight: 700, color: i.quantity < (i.minThreshold || 10) ? '#fb7185' : 'var(--text-primary)' }}>
                       {i.quantity}
                     </td>
                   </tr>

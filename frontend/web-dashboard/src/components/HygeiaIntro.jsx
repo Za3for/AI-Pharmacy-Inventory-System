@@ -181,7 +181,7 @@ export default function HygeiaIntro({ onEnded, width, height }) {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: 'radial-gradient(circle at 50% 48%, rgba(56, 189, 248, 0.14) 0%, rgba(148, 163, 184, 0.06) 42%, transparent 72%)',
+        background: 'radial-gradient(circle at 50% 48%, rgba(59, 91, 255, 0.14) 0%, rgba(148, 163, 184, 0.06) 42%, transparent 72%)',
         borderRadius: '24px',
         transition: 'width 0.95s cubic-bezier(0.16, 1, 0.3, 1), height 0.95s cubic-bezier(0.16, 1, 0.3, 1)',
       }}

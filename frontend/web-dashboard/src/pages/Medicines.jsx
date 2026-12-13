@@ -212,7 +212,7 @@ export default function Medicines() {
                     <td>{m.category}</td>
                     <td>{m.unitPrice > 0 ? `EGP ${m.unitPrice.toLocaleString()}` : '—'}</td>
                     <td>{m.minThreshold} {m.unit}</td>
-                    <td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
                       <span style={{ fontWeight: 700, color: m.totalStock <= m.minThreshold ? '#fb7185' : '#34d399' }}>
                         {m.totalStock.toLocaleString()} {m.unit}
                       </span>

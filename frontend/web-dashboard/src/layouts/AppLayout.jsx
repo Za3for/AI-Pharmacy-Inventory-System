@@ -1,12 +1,26 @@
 import { useEffect, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Activity, ArrowLeftRight, Building2, LayoutDashboard, Pill, TrendingUp } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
+import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 
 export default function AppLayout() {
-  const { tr } = usePreferences();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const location = useLocation();
+  const { t, tr } = usePreferences();
+  const user = getUser();
+  const isAdmin = canManageAdmin(user);
+
+  const dockItems = [
+    { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
+    ...(isAdmin ? [{ to: '/branches', label: t('branches'), icon: Building2 }] : []),
+    { to: '/inventory', label: t('inventory'), icon: Pill },
+    { to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp },
+    { to: '/operations', label: tr('Operations', 'العمليات'), icon: ArrowLeftRight },
+    ...(isAdmin ? [{ to: '/ai-monitoring', label: tr('AI Center', 'الذكاء'), icon: Activity }] : []),
+  ];
 
   useEffect(() => {
     if (!sidebarOpen) return undefined;
@@ -30,17 +44,34 @@ export default function AppLayout() {
           style={{
             position: 'fixed',
             inset: 0,
-            backgroundColor: 'rgba(15, 23, 42, 0.55)',
-            zIndex: 35,
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+            zIndex: 30,
           }}
         />
       )}
       <div className="app-main-wrap">
         <Navbar onToggleMenu={() => setSidebarOpen((v) => !v)} />
-        <main id="main-content" className="app-content" tabIndex={-1}>
-          <Outlet />
+        <main className="app-content">
+          <div key={`${location.pathname}${location.search}`} className="page-transition">
+            <Outlet />
+          </div>
         </main>
       </div>
+
+      {/* Floating Bottom visionOS Glass Dock */}
+      <nav aria-label="Quick dock" className="floating-dock">
+        {dockItems.map(({ to, label, icon: Icon, end }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            className={({ isActive }) => `floating-dock-link ${isActive ? 'is-active' : ''}`}
+          >
+            <Icon size={15} />
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }

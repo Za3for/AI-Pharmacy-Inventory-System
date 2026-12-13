@@ -89,7 +89,7 @@ export default function Alerts() {
                         <td style={{ fontWeight: 600 }}>{item.medicineName}</td>
                         <td>{item.branchName}</td>
                         <td>{item.batchNumber}</td>
-                        <td style={{ color: '#b91c1c', fontWeight: 700 }}>{item.quantity}</td>
+                        <td style={{ color: '#fb7185', fontWeight: 700 }}>{item.quantity}</td>
                         <td>{item.minThreshold}</td>
                         <td>{item.avgDailyDemand}/{tr('day', 'يوم')}</td>
                       </tr>

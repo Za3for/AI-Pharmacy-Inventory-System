@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Languages, ShieldCheck } from 'lucide-react';
+import { Droplets, Eye, EyeOff, Heart, Languages, Moon, ShieldCheck, Sparkles } from 'lucide-react';
 import HygeiaIntro from '../components/HygeiaIntro';
 import { forgotPassword, getSetupStatus, login, resetPassword, setupAdmin } from '../services/authApi';
 import { setSession } from '../services/authStore';
@@ -8,7 +8,7 @@ import { usePreferences } from '../services/preferences';
 
 export default function AuthPage() {
   const navigate = useNavigate();
-  const { lang, toggleLang, t } = usePreferences();
+  const { lang, toggleLang, uiTheme, setUiTheme, t, tr } = usePreferences();
 
   const [introDone, setIntroDone] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -96,8 +96,7 @@ export default function AuthPage() {
     <div
       style={{
         minHeight: '100vh',
-        background:
-          'radial-gradient(circle at 18% 18%, rgba(56, 189, 248, 0.16) 0%, transparent 45%), radial-gradient(circle at 82% 80%, rgba(139, 92, 246, 0.14) 0%, transparent 45%), linear-gradient(145deg, #060a14 0%, #0b1222 55%, #070b16 100%)',
+        background: 'transparent',
         color: 'var(--text-primary)',
         display: 'flex',
         alignItems: 'center',
@@ -107,7 +106,7 @@ export default function AuthPage() {
         overflow: 'hidden',
       }}
     >
-      {/* Top Bar Control: Language */}
+      {/* Top Bar Controls: Theme Switcher + Language */}
       <div
         className={showForm ? 'auth-card-grid' : undefined}
         style={{
@@ -115,8 +114,62 @@ export default function AuthPage() {
           top: '18px',
           insetInlineEnd: '22px',
           zIndex: 30,
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          flexWrap: 'wrap',
         }}
       >
+        <div
+          role="group"
+          aria-label={tr('Theme mode', 'وضع المظهر')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '2px',
+            padding: '3px',
+            borderRadius: '999px',
+            backgroundColor: 'var(--bg-surface)',
+            backdropFilter: 'blur(20px)',
+            WebkitBackdropFilter: 'blur(20px)',
+            border: '1px solid var(--border-soft)',
+          }}
+        >
+          {[
+            { id: 'glass', label: tr('Glass', 'زجاجي'), icon: Sparkles },
+            { id: 'blue', label: tr('Blue Glass', 'أزرق'), icon: Droplets },
+            { id: 'pink', label: tr('Pink Glass', 'بينك'), icon: Heart },
+            { id: 'dark', label: tr('Dark', 'أسود'), icon: Moon },
+          ].map(({ id, label, icon: Icon }) => {
+            const active = uiTheme === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setUiTheme(id)}
+                title={label}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '4px 9px',
+                  borderRadius: '999px',
+                  border: 'none',
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  backgroundColor: active ? 'var(--forest)' : 'transparent',
+                  color: active ? '#ffffff' : 'var(--text-secondary)',
+                  transition: 'background-color 0.15s ease, color 0.15s ease',
+                }}
+              >
+                <Icon size={12} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+
         <button
           type="button"
           className="topbar-pill"
@@ -129,18 +182,13 @@ export default function AuthPage() {
         </button>
       </div>
 
-      {/* Unified Expanding Midnight Navy Glass Card */}
+      {/* Unified Expanding visionOS Glass Auth Card */}
       <div
-        className={showForm ? 'auth-card-grid' : undefined}
+        className={showForm ? 'surface-card auth-card-grid' : 'surface-card'}
         style={{
           width: '100%',
           maxWidth: showForm ? '860px' : '430px',
-          background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.86) 0%, rgba(10, 16, 30, 0.94) 100%)',
-          backdropFilter: 'blur(22px)',
-          WebkitBackdropFilter: 'blur(22px)',
-          borderRadius: '22px',
-          border: '1px solid rgba(148, 163, 184, 0.16)',
-          boxShadow: '0 28px 70px rgba(2, 6, 23, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
+          borderRadius: '28px',
           padding: showForm ? '40px 44px' : '38px 32px',
           display: 'grid',
           gridTemplateColumns: showForm ? 'minmax(240px, 0.92fr) minmax(280px, 1.08fr)' : '1fr 0fr',
@@ -211,12 +259,11 @@ export default function AuthPage() {
                 padding: '9px 22px',
                 borderRadius: '999px',
                 border: 'none',
-                background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
+                backgroundColor: 'var(--forest)',
                 color: '#ffffff',
                 fontWeight: 700,
                 fontSize: '13px',
                 cursor: 'pointer',
-                boxShadow: '0 8px 20px rgba(14, 165, 233, 0.3)',
               }}
             >
               {t('skipIntro')}
@@ -247,12 +294,12 @@ export default function AuthPage() {
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
-              {mode === 'setup' && <ShieldCheck size={22} color="#38bdf8" />}
-              <h2 style={{ margin: 0, fontSize: '23px', fontWeight: 800, color: '#f8fafc' }}>
+              {mode === 'setup' && <ShieldCheck size={22} color="#3b5bff" />}
+              <h2 style={{ margin: 0, fontSize: '23px', fontWeight: 800, color: 'var(--text-primary)' }}>
                 {mode === 'setup' ? t('setupTitle') : t('signInTitle')}
               </h2>
             </div>
-            <p style={{ margin: '0 0 20px', fontSize: '13px', color: '#94a3b8' }}>
+            <p style={{ margin: '0 0 20px', fontSize: '13px', color: 'var(--text-muted)' }}>
               {mode === 'setup' ? t('setupSubtitle') : t('signInSubtitle')}
             </p>
 
@@ -287,12 +334,12 @@ export default function AuthPage() {
                     value={setupSecret}
                     onChange={(e) => setSetupSecret(e.target.value)}
                     className="field-input"
-                    style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', borderColor: 'rgba(148, 163, 184, 0.2)' }}
+                    style={{ backgroundColor: 'var(--bg-soft)', borderColor: 'var(--border-soft)' }}
                   />
                 </div>
 
                 <div style={{ marginBottom: '14px' }}>
-                  <label htmlFor="full-name" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: '#cbd5e1' }}>
+                  <label htmlFor="full-name" style={{ display: 'block', marginBottom: '6px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>
                     {t('fullName')}
                   </label>
                   <input
@@ -303,7 +350,7 @@ export default function AuthPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     className="field-input"
-                    style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', borderColor: 'rgba(148, 163, 184, 0.2)' }}
+                    style={{ backgroundColor: 'var(--bg-soft)', borderColor: 'var(--border-soft)' }}
                   />
                 </div>
               </>
@@ -415,10 +462,9 @@ export default function AuthPage() {
                 padding: '12px 16px',
                 fontSize: '14.5px',
                 fontWeight: 700,
-                background: 'linear-gradient(135deg, #38bdf8 0%, #0284c7 100%)',
+                backgroundColor: 'var(--forest)',
                 color: '#ffffff',
                 border: 'none',
-                boxShadow: '0 8px 24px rgba(14, 165, 233, 0.32)',
               }}
             >
               {submitting
@@ -492,7 +538,7 @@ export default function AuthPage() {
                   style={{
                     background: 'transparent',
                     border: 'none',
-                    color: '#94a3b8',
+                    color: 'var(--text-muted)',
                     fontSize: '12.5px',
                     fontWeight: 600,
                     cursor: 'pointer',

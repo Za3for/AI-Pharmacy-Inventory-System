@@ -77,25 +77,25 @@ function RecommendationBreakdown({ rec, tr, compact = false }) {
           marginBottom: '10px',
         }}
       >
-        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: 'rgba(15, 23, 42, 0.55)', border: '1px solid var(--border-soft)' }}>
+        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: '#1f1f23', border: '1px solid var(--border-soft)' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{tr('Current Stock (Destination)', 'المخزون الحالي (الفرع الطالب)')}</div>
           <div style={{ fontSize: '15px', fontWeight: 700, color: '#f87171', marginTop: '2px' }}>
             {details.currentStock != null ? `${details.currentStock} ${tr('units', 'وحدة')}` : tr('N/A', 'غير متاح')}
           </div>
         </div>
-        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: 'rgba(15, 23, 42, 0.55)', border: '1px solid var(--border-soft)' }}>
+        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: '#1f1f23', border: '1px solid var(--border-soft)' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{tr('Target / Required Stock', 'المخزون المستهدف المطلوب')}</div>
           <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
             {details.targetStock != null ? `${details.targetStock} ${tr('units', 'وحدة')}` : tr('Safety Threshold', 'حد الأمان')}
           </div>
         </div>
-        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: 'rgba(15, 23, 42, 0.55)', border: '1px solid var(--border-soft)' }}>
+        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: '#1f1f23', border: '1px solid var(--border-soft)' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{tr('Recommended Quantity', 'الكمية المقترحة')}</div>
-          <div style={{ fontSize: '15px', fontWeight: 700, color: '#38bdf8', marginTop: '2px' }}>
+          <div style={{ fontSize: '15px', fontWeight: 700, color: '#3b5bff', marginTop: '2px' }}>
             +{rec.suggestedQty} {tr('units', 'وحدة')}
           </div>
         </div>
-        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: 'rgba(15, 23, 42, 0.55)', border: '1px solid var(--border-soft)' }}>
+        <div style={{ padding: '9px 11px', borderRadius: '10px', backgroundColor: '#1f1f23', border: '1px solid var(--border-soft)' }}>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{tr('Projected Stock After Approval', 'المخزون المتوقع بعد الموافقة')}</div>
           <div style={{ fontSize: '15px', fontWeight: 700, color: '#34d399', marginTop: '2px' }}>
             {details.projectedAfter != null
@@ -133,8 +133,8 @@ function RecommendationBreakdown({ rec, tr, compact = false }) {
         </div>
 
         {/* 2. Calculation Breakdown */}
-        <div style={{ padding: '11px 13px', borderRadius: '12px', backgroundColor: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.22)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#7dd3fc', marginBottom: '5px' }}>
+        <div style={{ padding: '11px 13px', borderRadius: '12px', backgroundColor: 'rgba(59, 91, 255, 0.06)', border: '1px solid rgba(59, 91, 255, 0.22)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 700, color: '#93a8ff', marginBottom: '5px' }}>
             <Calculator size={14} /> {tr('2. Exact Calculations', '٢. الحسابات والمعادلات')}
           </div>
           <ul style={{ margin: 0, paddingInlineStart: '16px', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
@@ -224,7 +224,7 @@ function RecommendationBreakdown({ rec, tr, compact = false }) {
             marginTop: '8px',
             padding: '10px 12px',
             borderRadius: '10px',
-            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            backgroundColor: '#1f1f23',
             border: '1px solid var(--border-soft)',
             display: 'flex',
             flexDirection: 'column',
@@ -540,9 +540,9 @@ export default function Recommendations() {
                               fontSize: '11px',
                               padding: '2px 8px',
                               borderRadius: '999px',
-                              backgroundColor: 'rgba(56, 189, 248, 0.12)',
-                              border: '1px solid rgba(56, 189, 248, 0.28)',
-                              color: '#7dd3fc',
+                              backgroundColor: 'rgba(59, 91, 255, 0.12)',
+                              border: '1px solid rgba(59, 91, 255, 0.28)',
+                              color: '#93a8ff',
                               fontWeight: 600,
                             }}
                           >
@@ -605,8 +605,8 @@ export default function Recommendations() {
                         gap: '10px',
                       }}
                     >
-                      <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.2)' }}>
-                        <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#7dd3fc', marginBottom: '4px' }}>
+                      <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'rgba(59, 91, 255, 0.06)', border: '1px solid rgba(59, 91, 255, 0.2)' }}>
+                        <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#93a8ff', marginBottom: '4px' }}>
                           {tr('Notification Summary', 'ملخص التنبيه')}
                         </div>
                         <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>{n.message}</div>
@@ -707,9 +707,9 @@ export default function Recommendations() {
                           fontSize: '11.5px',
                           padding: '2px 8px',
                           borderRadius: '999px',
-                          backgroundColor: 'rgba(56, 189, 248, 0.12)',
-                          border: '1px solid rgba(56, 189, 248, 0.28)',
-                          color: '#7dd3fc',
+                          backgroundColor: 'rgba(59, 91, 255, 0.12)',
+                          border: '1px solid rgba(59, 91, 255, 0.28)',
+                          color: '#93a8ff',
                           fontWeight: 600,
                         }}
                       >
@@ -717,7 +717,7 @@ export default function Recommendations() {
                       </span>
                     </div>
                     <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
-                      {tr('Action:', 'الإجراء:')} <strong style={{ color: '#38bdf8' }}>{rec.suggestedQty} {tr('units', 'وحدة')}</strong>{' '}
+                      {tr('Action:', 'الإجراء:')} <strong style={{ color: '#3b5bff' }}>{rec.suggestedQty} {tr('units', 'وحدة')}</strong>{' '}
                       {tr('from', 'من')} <strong style={{ color: 'var(--text-primary)' }}>{rec.fromBranchName}</strong>{' '}
                       {tr('to', 'إلى')} <strong style={{ color: 'var(--text-primary)' }}>{rec.toBranchName}</strong>
                       {rec.batchNumber ? ` (${tr('Batch', 'تشغيلة')} ${rec.batchNumber})` : ''}

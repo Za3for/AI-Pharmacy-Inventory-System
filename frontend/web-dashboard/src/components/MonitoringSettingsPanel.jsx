@@ -112,7 +112,7 @@ export default function MonitoringSettingsPanel({ onUpdated }) {
         </Card>
         <Card style={{ padding: '15px' }}>
           <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Current Schedule</div>
-          <div style={{ fontSize: '18px', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>
+          <div style={{ fontSize: '18px', fontWeight: 800, color: '#3b5bff', marginTop: '4px' }}>
             Every {settings.monitoring_interval_minutes} min
           </div>
         </Card>
@@ -132,7 +132,7 @@ export default function MonitoringSettingsPanel({ onUpdated }) {
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
           <h3 style={{ margin: 0, fontSize: '16.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Settings size={17} color="#38bdf8" /> Automatic Monitoring Configuration
+            <Settings size={17} color="#3b5bff" /> Automatic Monitoring Configuration
           </h3>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <Button variant="secondary" disabled={runningNow} onClick={handleRunNow}>

@@ -1,33 +1,43 @@
+import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { usePreferences } from '../services/preferences';
 
 const STATUS_VARIANTS = {
-  pending: { bg: '#f2cf9b', color: '#4d3206', label: 'Pending', ar: 'قيد الانتظار' },
-  approved: { bg: '#d8ef9f', color: '#1b380b', label: 'Approved', ar: 'موافق عليه' },
-  completed: { bg: '#9fe0d3', color: '#0a2d28', label: 'Completed', ar: 'مكتمل' },
-  active: { bg: '#9fe0d3', color: '#0a2d28', label: 'Active', ar: 'نشط' },
-  inactive: { bg: '#cbd5e1', color: '#1e293b', label: 'Inactive', ar: 'غير نشط' },
-  rejected: { bg: '#f5b7b9', color: '#5c1419', label: 'Rejected', ar: 'مرفوض' },
-  expired: { bg: '#f5b7b9', color: '#5c1419', label: 'Expired', ar: 'منتهي الصلاحية' },
-  warning: { bg: '#f2cf9b', color: '#4d3206', label: 'Expiring Soon', ar: 'قرب الانتهاء' },
-  transfer: { bg: '#9fe0d3', color: '#0a2d28', label: 'Transfer', ar: 'تحويل' },
-  purchase: { bg: '#c5caf8', color: '#1e2257', label: 'Purchase', ar: 'شراء' },
-  executed: { bg: '#9fe0d3', color: '#0a2d28', label: 'Executed', ar: 'تم التنفيذ' },
+  pending: { bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.28)', color: '#fbbf24', label: 'Pending', ar: 'قيد الانتظار' },
+  approved: { bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.28)', color: '#34d399', label: 'Approved', ar: 'موافق عليه' },
+  completed: { bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.28)', color: '#34d399', label: 'Completed', ar: 'مكتمل' },
+  received: { bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.28)', color: '#34d399', label: 'Received', ar: 'تم الاستلام' },
+  cancelled: { bg: 'rgba(113, 113, 122, 0.14)', border: 'rgba(113, 113, 122, 0.28)', color: '#a1a1aa', label: 'Cancelled', ar: 'ملغي' },
+  active: { bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.28)', color: '#34d399', label: 'Active', ar: 'نشط' },
+  inactive: { bg: 'rgba(113, 113, 122, 0.14)', border: 'rgba(113, 113, 122, 0.28)', color: '#a1a1aa', label: 'Inactive', ar: 'غير نشط' },
+  rejected: { bg: 'rgba(244, 63, 94, 0.12)', border: 'rgba(244, 63, 94, 0.28)', color: '#fb7185', label: 'Rejected', ar: 'مرفوض' },
+  expired: { bg: 'rgba(244, 63, 94, 0.12)', border: 'rgba(244, 63, 94, 0.28)', color: '#fb7185', label: 'Expired', ar: 'منتهي الصلاحية' },
+  warning: { bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.28)', color: '#fbbf24', label: 'Expiring Soon', ar: 'قرب الانتهاء' },
+  transfer: { bg: 'rgba(56, 189, 248, 0.12)', border: 'rgba(56, 189, 248, 0.28)', color: '#38bdf8', label: 'Transfer', ar: 'تحويل' },
+  purchase: { bg: 'rgba(167, 139, 250, 0.12)', border: 'rgba(167, 139, 250, 0.28)', color: '#a78bfa', label: 'Purchase', ar: 'شراء' },
+  executed: { bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.28)', color: '#34d399', label: 'Executed', ar: 'تم التنفيذ' },
 };
 
 export function StatusBadge({ status, label }) {
   const { isRtl } = usePreferences();
   const key = String(status || '').toLowerCase();
-  const variant = STATUS_VARIANTS[key] || { bg: '#e6f0ee', color: '#0f2421', label: status, ar: status };
+  const variant = STATUS_VARIANTS[key] || {
+    bg: 'rgba(113, 113, 122, 0.14)',
+    border: 'rgba(113, 113, 122, 0.28)',
+    color: '#d4d4d8',
+    label: status,
+    ar: status,
+  };
   return (
     <span
       style={{
         display: 'inline-block',
-        padding: '4px 11px',
-        borderRadius: '999px',
+        padding: '3px 9px',
+        borderRadius: '6px',
         fontSize: '11.5px',
-        fontWeight: 700,
+        fontWeight: 600,
         backgroundColor: variant.bg,
+        border: `1px solid ${variant.border}`,
         color: variant.color,
         whiteSpace: 'nowrap',
       }}
@@ -70,16 +80,19 @@ export function Card({ children, style = {}, ...props }) {
   );
 }
 
-export function StatCard({ title, value, subtitle, icon, tone = 'rgba(22, 34, 64, 0.8)', accent = '#38bdf8', to }) {
-  const sparkId = `spark-${String(title || '').replace(/[^a-z0-9]/gi, '')}`;
+export function StatCard({ title, value, subtitle, icon, accent = '#3b5bff', to }) {
   const content = (
     <>
-      <div className="pastel-kpi-top">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+        <div className="pastel-kpi-label" style={{ marginTop: 0 }}>{title}</div>
         <span
           className="pastel-kpi-icon"
           style={{
-            backgroundColor: `${accent}24`,
-            border: `1px solid ${accent}4d`,
+            width: '32px',
+            height: '32px',
+            borderRadius: '8px',
+            backgroundColor: 'var(--bg-soft)',
+            border: '1px solid var(--border-soft)',
             color: accent,
           }}
         >
@@ -87,43 +100,20 @@ export function StatCard({ title, value, subtitle, icon, tone = 'rgba(22, 34, 64
         </span>
       </div>
 
-      <div className="pastel-kpi-label">{title}</div>
-
-      <div className="pastel-kpi-bottom">
-        <div>
-          <div className="pastel-kpi-value">{value}</div>
-          {subtitle && (
-            <div className="pastel-kpi-sub" style={{ color: accent, fontWeight: 600 }}>
-              {subtitle}
-            </div>
-          )}
-        </div>
-        <svg viewBox="0 0 88 38" width="82" height="36" aria-hidden="true" style={{ flexShrink: 0 }}>
-          <defs>
-            <linearGradient id={sparkId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={accent} stopOpacity="0.4" />
-              <stop offset="100%" stopColor={accent} stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path
-            d="M2 30 C16 28, 22 18, 34 21 C46 24, 54 11, 66 15 C76 18, 81 7, 86 5 L86 38 L2 38 Z"
-            fill={`url(#${sparkId})`}
-          />
-          <path
-            d="M2 30 C16 28, 22 18, 34 21 C46 24, 54 11, 66 15 C76 18, 81 7, 86 5"
-            fill="none"
-            stroke={accent}
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-        </svg>
+      <div style={{ marginTop: '10px' }}>
+        <div className="pastel-kpi-value" style={{ fontSize: '23px' }}>{value}</div>
+        {subtitle && (
+          <div className="pastel-kpi-sub" style={{ color: 'var(--text-muted)', fontWeight: 500, marginTop: '4px' }}>
+            {subtitle}
+          </div>
+        )}
       </div>
     </>
   );
 
   const cardStyle = {
-    background: `linear-gradient(145deg, ${tone} 0%, rgba(15, 23, 46, 0.92) 100%)`,
-    borderColor: `${accent}33`,
+    backgroundColor: 'var(--bg-surface)',
+    borderColor: 'var(--border-soft)',
   };
 
   if (to) {
@@ -166,8 +156,9 @@ export function Button({ children, variant = 'primary', className = '', style = 
 }
 
 export function AsyncState({ loading, error, empty, emptyMessage, children }) {
-  if (loading) return <p style={{ color: 'var(--text-secondary)', margin: 0 }}>Loading...</p>;
-  if (error) return <p role="alert" style={{ color: '#dc2626', margin: 0 }}>{error}</p>;
-  if (empty) return <p style={{ color: 'var(--text-secondary)', margin: 0 }}>{emptyMessage || 'No records found.'}</p>;
+  const { tr } = usePreferences();
+  if (loading) return <p style={{ color: 'var(--text-secondary)', margin: 0 }}>{tr('Loading...', 'جاري التحميل...')}</p>;
+  if (error) return <p role="alert" style={{ color: '#fb7185', margin: 0 }}>{error}</p>;
+  if (empty) return <p style={{ color: 'var(--text-secondary)', margin: 0 }}>{emptyMessage || tr('No records found.', 'لا توجد سجلات.')}</p>;
   return children;
 }

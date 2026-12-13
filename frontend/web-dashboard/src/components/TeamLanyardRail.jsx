@@ -6,7 +6,7 @@ const TONE_PALETTE = [
   { solid: '#3b82f6', deep: '#1d4ed8', glow: 'rgba(59, 130, 246, 0.35)' }, // 1: Blue
   { solid: '#10b981', deep: '#047857', glow: 'rgba(16, 185, 129, 0.35)' }, // 2: Emerald
   { solid: '#f59e0b', deep: '#b45309', glow: 'rgba(245, 158, 11, 0.35)' }, // 3: Amber
-  { solid: '#8b5cf6', deep: '#6d28d9', glow: 'rgba(139, 92, 246, 0.35)' }, // 4: Violet
+  { solid: '#8b5cf6', deep: '#6d28d9', glow: 'rgba(59, 91, 255, 0.35)' }, // 4: Violet
   { solid: '#f43f5e', deep: '#be123c', glow: 'rgba(244, 63, 94, 0.35)' }, // 5: Rose
 ];
 

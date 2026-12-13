@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
+  ArrowRight,
   Boxes,
   Building2,
   MapPin,
@@ -8,6 +10,7 @@ import {
   Phone,
   Plus,
   Power,
+  Search,
   Trash2,
   User,
   Users as UsersIcon,
@@ -42,9 +45,8 @@ export default function Branches() {
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
-  const [editTarget, setEditTarget] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', code: '', address: '', phone: '' });
-  const [savingEdit, setSavingEdit] = useState(false);
+  const [search, setSearch] = useState('');
+  const [selectedBranchId, setSelectedBranchId] = useState(null);
 
   const [form, setForm] = useState({
     name: '',
@@ -98,6 +100,7 @@ export default function Branches() {
     let totalStaff = 0;
     let totalUnits = 0;
     let totalLowStock = 0;
+    let maxBranchUnits = 1;
     for (const b of branches) {
       if (b.status === 'active') activeCount += 1;
       totalStaff += Number(b.userCount || 0);
@@ -105,10 +108,37 @@ export default function Branches() {
       if (s) {
         totalUnits += s.totalUnits;
         totalLowStock += s.lowStock;
+        if (s.totalUnits > maxBranchUnits) maxBranchUnits = s.totalUnits;
       }
     }
-    return { activeCount, totalStaff, totalUnits, totalLowStock };
+    const avgHealthPct =
+      branches.length > 0
+        ? Math.max(0, Math.min(100, Math.round(((activeCount / branches.length) * 100) - Math.min(25, totalLowStock * 1.5))))
+        : 100;
+    return { activeCount, totalStaff, totalUnits, totalLowStock, maxBranchUnits, avgHealthPct };
   }, [branches, branchStats]);
+
+  const filteredBranches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return branches.filter((b) => {
+      if (selectedBranchId && Number(b.id) !== Number(selectedBranchId)) return false;
+      if (!q) return true;
+      return (
+        String(b.name || '').toLowerCase().includes(q) ||
+        String(b.code || '').toLowerCase().includes(q) ||
+        String(b.city || '').toLowerCase().includes(q)
+      );
+    });
+  }, [branches, search, selectedBranchId]);
+
+  const alertBranches = useMemo(
+    () =>
+      branches.filter((b) => {
+        const s = branchStats.get(String(b.id));
+        return b.status !== 'active' || (s && s.lowStock > 0);
+      }),
+    [branches, branchStats],
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -226,7 +256,14 @@ export default function Branches() {
   return (
     <div>
       <PageHeader
-        title={isRtl ? 'الفروع' : 'Branches'}
+        title={isRtl ? 'الفروع والمواقع' : 'Branches & Locations'}
+        subtitle={
+          !loading && branches.length > 0
+            ? isRtl
+              ? `${networkTotals.activeCount} فروع نشطة · ${networkTotals.totalUnits.toLocaleString()} وحدة متاحة · صحة المخزون ${networkTotals.avgHealthPct}%`
+              : `${networkTotals.activeCount} Active locations · ${networkTotals.totalUnits.toLocaleString()} units monitored · Avg Health ${networkTotals.avgHealthPct}%`
+            : undefined
+        }
         action={
           isAdmin && (
             <Button onClick={() => setShowForm((v) => !v)}>
@@ -236,101 +273,103 @@ export default function Branches() {
         }
       />
 
-      {/* Top Glass Summary Strip */}
+      {/* Top Branch Location Tiles Row */}
       {!loading && branches.length > 0 && (
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
-            gap: '14px',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+            gap: '12px',
             marginBottom: '18px',
           }}
         >
-          <Card style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                {isRtl ? 'إجمالي الفروع' : 'Total Branches'}
-              </div>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-                {branches.length}
-                <span style={{ fontSize: '12px', fontWeight: 600, color: '#10b981', marginInlineStart: '8px' }}>
-                  {networkTotals.activeCount} {isRtl ? 'نشط' : 'active'}
-                </span>
-              </div>
-            </div>
-            <span
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '12px',
-                background: 'rgba(56, 189, 248, 0.14)',
-                border: '1px solid rgba(56, 189, 248, 0.28)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#38bdf8',
-              }}
-            >
-              <Building2 size={18} />
-            </span>
-          </Card>
+          {branches.map((branch, idx) => {
+            const stats = branchStats.get(String(branch.id)) || { totalUnits: 0, batches: 0, lowStock: 0 };
+            const isActive = branch.status === 'active';
+            const isSelected = Number(selectedBranchId) === Number(branch.id);
+            const dotColor = !isActive ? '#71717a' : stats.lowStock > 0 ? '#f59e0b' : '#22c55e';
+            const statusText = !isActive
+              ? isRtl
+                ? 'غير نشط'
+                : 'Inactive'
+              : stats.lowStock > 0
+                ? isRtl
+                  ? `${stats.lowStock} نواقص`
+                  : `Low Stock · ${stats.lowStock}`
+                : isRtl
+                  ? 'ممتاز'
+                  : 'Optimal';
 
-          <Card style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                {isRtl ? 'طاقم الفروع' : 'Assigned Staff'}
-              </div>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px' }}>
-                {networkTotals.totalStaff}
-              </div>
-            </div>
-            <span
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '12px',
-                background: 'rgba(139, 92, 246, 0.14)',
-                border: '1px solid rgba(139, 92, 246, 0.28)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#a78bfa',
-              }}
-            >
-              <UsersIcon size={18} />
-            </span>
-          </Card>
-
-          <Card style={{ padding: '16px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                {isRtl ? 'إجمالي المخزون' : 'Network Units'}
-              </div>
-              <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', marginTop: '2px', display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
-                <span>{networkTotals.totalUnits.toLocaleString()}</span>
-                {networkTotals.totalLowStock > 0 && (
-                  <span style={{ fontSize: '12px', fontWeight: 600, color: '#f59e0b' }}>
-                    {networkTotals.totalLowStock} {isRtl ? 'نواقص' : 'low'}
-                  </span>
-                )}
-              </div>
-            </div>
-            <span
-              style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '12px',
-                background: 'rgba(16, 185, 129, 0.14)',
-                border: '1px solid rgba(16, 185, 129, 0.28)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: '#10b981',
-              }}
-            >
-              <Boxes size={18} />
-            </span>
-          </Card>
+            return (
+              <button
+                key={branch.id}
+                type="button"
+                onClick={() => setSelectedBranchId((prev) => (Number(prev) === Number(branch.id) ? null : branch.id))}
+                style={{
+                  textAlign: 'center',
+                  padding: '6px 4px',
+                  borderRadius: '14px',
+                  backgroundColor: 'transparent',
+                  border: 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}
+              >
+                <div
+                  style={{
+                    position: 'relative',
+                    width: '64px',
+                    height: '64px',
+                    borderRadius: '16px',
+                    backgroundColor: isSelected ? 'var(--bg-muted)' : 'var(--bg-surface)',
+                    border: isSelected ? '1.5px solid #f4f4f5' : '1px solid var(--border-soft)',
+                    boxShadow: isSelected ? '0 0 0 3px rgba(255, 255, 255, 0.08)' : 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: isSelected ? '#ffffff' : 'var(--text-secondary)',
+                    transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                  }}
+                >
+                  {idx === 0 ? <Building2 size={22} /> : <MapPin size={22} />}
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: '8px',
+                      insetInlineEnd: '8px',
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '999px',
+                      backgroundColor: dotColor,
+                    }}
+                  />
+                </div>
+                <div style={{ minWidth: 0, width: '100%' }}>
+                  <div
+                    style={{
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      color: 'var(--text-primary)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {branch.name}
+                  </div>
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)', marginTop: '2px', fontVariantNumeric: 'tabular-nums' }}>
+                    {stats.totalUnits.toLocaleString()} {isRtl ? 'وحدة' : 'units'}
+                  </div>
+                  <div style={{ fontSize: '11px', color: dotColor, fontWeight: 600, marginTop: '1px' }}>
+                    {statusText}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -399,302 +438,405 @@ export default function Branches() {
       )}
 
       <AsyncState loading={loading} error={error} empty={!loading && branches.length === 0}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: '16px' }}>
-          {branches.map((branch) => {
-            const stats = branchStats.get(String(branch.id)) || { totalUnits: 0, batches: 0, lowStock: 0 };
-            const isActive = branch.status === 'active';
-            const isOwnBranch = currentUser?.branchId && Number(currentUser.branchId) === Number(branch.id);
+        <div className="branches-ops-grid">
+          {/* Left Column: Distribution + Network Balance + Branch Directory */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '14px' }}>
+              <Card>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                      {isRtl ? 'توزيع المخزون عبر الفروع' : 'Branch Stock & Capacity Distribution'}
+                    </h3>
+                    <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      {isRtl ? 'المخزون الحالي مقارنة بأعلى فرع في الشبكة' : 'Current stock volume across active locations'}
+                    </div>
+                  </div>
+                  {selectedBranchId && (
+                    <Button variant="secondary" style={{ padding: '4px 9px', fontSize: '11.5px' }} onClick={() => setSelectedBranchId(null)}>
+                      {isRtl ? 'عرض الكل' : 'Show All'}
+                    </Button>
+                  )}
+                </div>
 
-            return (
-              <Card
-                key={branch.id}
-                style={{
-                  position: 'relative',
-                  overflow: 'hidden',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  padding: '20px',
-                  border: isActive
-                    ? '1px solid rgba(56, 189, 248, 0.2)'
-                    : '1px solid rgba(148, 163, 184, 0.14)',
-                }}
-              >
-                {/* Top Accent Glow Bar */}
-                <div
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: '3px',
-                    background: isActive
-                      ? 'linear-gradient(90deg, #38bdf8 0%, #818cf8 55%, #10b981 100%)'
-                      : 'linear-gradient(90deg, #475569, #334155)',
-                  }}
-                />
-
-                <div>
-                  {/* Card Header */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '14px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                      <div
-                        style={{
-                          width: '44px',
-                          height: '44px',
-                          borderRadius: '13px',
-                          flexShrink: 0,
-                          background: isActive
-                            ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(37, 99, 235, 0.25))'
-                            : 'rgba(148, 163, 184, 0.1)',
-                          border: '1px solid rgba(255, 255, 255, 0.12)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: isActive ? '#38bdf8' : '#94a3b8',
-                        }}
-                      >
-                        <Building2 size={20} />
-                      </div>
-                      <div style={{ minWidth: 0 }}>
-                        <h3
-                          style={{
-                            margin: 0,
-                            fontSize: '16.5px',
-                            fontWeight: 800,
-                            color: 'var(--text-primary)',
-                            lineHeight: 1.25,
-                          }}
-                        >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {branches.map((branch) => {
+                    const stats = branchStats.get(String(branch.id)) || { totalUnits: 0, batches: 0, lowStock: 0 };
+                    const pct = Math.max(stats.totalUnits > 0 ? 6 : 0, Math.round((stats.totalUnits / networkTotals.maxBranchUnits) * 100));
+                    return (
+                      <div key={branch.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(90px, 120px) 1fr auto', alignItems: 'center', gap: '10px' }}>
+                        <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {branch.name}
-                        </h3>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
-                          <span
+                        </span>
+                        <div style={{ height: '7px', borderRadius: '999px', backgroundColor: 'var(--bg-soft)', overflow: 'hidden' }}>
+                          <div
                             style={{
-                              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              padding: '2px 7px',
-                              borderRadius: '6px',
-                              background: 'rgba(255, 255, 255, 0.06)',
-                              border: '1px solid rgba(255, 255, 255, 0.1)',
-                              color: '#cbd5e1',
+                              width: `${pct}%`,
+                              height: '100%',
+                              borderRadius: '999px',
+                              backgroundColor: branch.status === 'active' ? '#3b5bff' : '#52525b',
+                              transition: 'width 0.35s ease',
                             }}
-                          >
-                            {branch.code}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: '11px',
-                              fontWeight: 600,
-                              color: '#94a3b8',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                            }}
-                          >
-                            <UsersIcon size={12} /> {branch.userCount} {isRtl ? 'موظف' : 'staff'}
-                          </span>
+                          />
                         </div>
+                        <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums', minWidth: '58px', textAlign: 'end' }}>
+                          {stats.totalUnits.toLocaleString()}
+                        </span>
                       </div>
-                    </div>
-                    <StatusBadge status={branch.status} />
-                  </div>
+                    );
+                  })}
+                </div>
+              </Card>
 
-                  {/* Contact & Location Details */}
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '7px',
-                      fontSize: '12.5px',
-                      color: 'var(--text-secondary)',
-                      marginBottom: '16px',
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <MapPin size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
-                      <span>{branch.address || '—'}</span>
-                    </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <User size={14} color="#a78bfa" style={{ flexShrink: 0 }} />
-                      <span>{branch.managerName}</span>
-                    </span>
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Phone size={14} color="#10b981" style={{ flexShrink: 0 }} />
-                      <span dir="ltr">{branch.phone || '—'}</span>
-                    </span>
-                  </div>
-
-                  {/* 3-Tile Glass Mini Metrics */}
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(3, 1fr)',
-                      gap: '8px',
-                      marginBottom: isAdmin ? '14px' : 0,
-                    }}
-                  >
-                    <div
-                      style={{
-                        padding: '10px 8px',
-                        borderRadius: '11px',
-                        background: 'rgba(255, 255, 255, 0.035)',
-                        border: '1px solid rgba(255, 255, 255, 0.07)',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <div style={{ fontSize: '17px', fontWeight: 800, color: '#f8fafc' }}>
-                        {stats.totalUnits.toLocaleString()}
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                        {isRtl ? 'وحدة' : 'Units'}
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        padding: '10px 8px',
-                        borderRadius: '11px',
-                        background: 'rgba(255, 255, 255, 0.035)',
-                        border: '1px solid rgba(255, 255, 255, 0.07)',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <div style={{ fontSize: '17px', fontWeight: 800, color: '#38bdf8' }}>
-                        {stats.batches}
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                        {isRtl ? 'تشغيلة' : 'Batches'}
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        padding: '10px 8px',
-                        borderRadius: '11px',
-                        background: stats.lowStock > 0 ? 'rgba(244, 63, 94, 0.09)' : 'rgba(16, 185, 129, 0.08)',
-                        border: stats.lowStock > 0 ? '1px solid rgba(244, 63, 94, 0.25)' : '1px solid rgba(16, 185, 129, 0.2)',
-                        textAlign: 'center',
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontSize: '17px',
-                          fontWeight: 800,
-                          color: stats.lowStock > 0 ? '#fb7185' : '#34d399',
-                        }}
-                      >
-                        {stats.lowStock}
-                      </div>
-                      <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                        {isRtl ? 'نواقص' : 'Low Stock'}
-                      </div>
-                    </div>
+              {/* Branch Stock Balance Network Map */}
+              <Card>
+                <div style={{ marginBottom: '8px' }}>
+                  <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {isRtl ? 'حالة توازن المخزون بين الفروع' : 'Branch Stock Balance Status'}
+                  </h3>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    {isRtl ? 'الفائض والنواقص عبر شبكة الفروع' : 'Surplus vs Deficit stock levels across locations'}
                   </div>
                 </div>
 
-                {/* Admin Action Bar */}
-                {isAdmin && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      gap: '8px',
-                      paddingTop: '12px',
-                      borderTop: '1px solid rgba(148, 163, 184, 0.12)',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => openEditBranch(branch)}
-                      aria-label={isRtl ? `تعديل ${branch.name}` : `Edit ${branch.name}`}
-                      style={{
-                        padding: '8px 12px',
-                        borderRadius: '10px',
-                        border: '1px solid rgba(56, 189, 248, 0.3)',
-                        background: 'rgba(56, 189, 248, 0.12)',
-                        color: '#7dd3fc',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <Pencil size={13} />
-                      <span>{isRtl ? 'تعديل' : 'Edit'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={togglingId === branch.id}
-                      onClick={() => handleToggleStatus(branch)}
-                      style={{
-                        flex: 1,
-                        padding: '8px 10px',
-                        borderRadius: '10px',
-                        border: '1px solid rgba(148, 163, 184, 0.2)',
-                        background: 'rgba(255, 255, 255, 0.05)',
-                        color: '#e2e8f0',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <Power size={13} />
-                      {isActive
-                        ? isRtl
-                          ? 'تعطيل'
-                          : 'Deactivate'
-                        : isRtl
-                          ? 'تفعيل'
-                          : 'Activate'}
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isOwnBranch}
-                      title={
-                        isOwnBranch
-                          ? isRtl
-                            ? 'لا يمكنك حذف فرعك الحالي'
-                            : 'Cannot delete your own assigned branch'
-                          : isRtl
-                            ? 'حذف الفرع بالكامل'
-                            : 'Delete branch & all users/data'
-                      }
-                      onClick={() => setDeleteTarget(branch)}
-                      style={{
-                        padding: '8px 12px',
-                        borderRadius: '10px',
-                        border: isOwnBranch
-                          ? '1px solid rgba(148, 163, 184, 0.12)'
-                          : '1px solid rgba(244, 63, 94, 0.35)',
-                        background: isOwnBranch
-                          ? 'rgba(148, 163, 184, 0.06)'
-                          : 'rgba(244, 63, 94, 0.14)',
-                        color: isOwnBranch ? '#64748b' : '#fda4af',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        cursor: isOwnBranch ? 'not-allowed' : 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '6px',
-                      }}
-                    >
-                      <Trash2 size={13} />
-                      <span>{isRtl ? 'حذف' : 'Delete'}</span>
-                    </button>
-                  </div>
-                )}
+                {(() => {
+                  const hub = branches[0];
+                  const spokes = branches.slice(1, 7);
+                  const coords = [
+                    { x: 245, y: 42 },
+                    { x: 268, y: 98 },
+                    { x: 235, y: 150 },
+                    { x: 145, y: 155 },
+                    { x: 55, y: 132 },
+                    { x: 48, y: 60 },
+                  ];
+                  const cx = 148;
+                  const cy = 86;
+                  return (
+                    <svg viewBox="0 0 300 175" style={{ width: '100%', height: 'auto', display: 'block' }}>
+                      {spokes.map((b, i) => {
+                        const pos = coords[i % coords.length];
+                        const s = branchStats.get(String(b.id)) || { lowStock: 0 };
+                        const lineColor = b.status !== 'active' ? '#52525b' : s.lowStock > 0 ? '#f59e0b' : '#3b5bff';
+                        return (
+                          <g key={b.id}>
+                            <path
+                              d={`M ${cx} ${cy} Q ${(cx + pos.x) / 2} ${Math.min(cy, pos.y) - 14} ${pos.x} ${pos.y}`}
+                              fill="none"
+                              stroke={lineColor}
+                              strokeOpacity="0.45"
+                              strokeWidth="1.5"
+                              strokeDasharray="4 4"
+                            />
+                            <circle cx={pos.x} cy={pos.y} r="4.5" fill={lineColor} />
+                            <text x={pos.x} y={pos.y - 8} textAnchor="middle" fill="var(--text-primary)" fontSize="9.5" fontWeight="600">
+                              {b.name.length > 14 ? `${b.name.slice(0, 12)}…` : b.name}
+                            </text>
+                            <text
+                              x={pos.x}
+                              y={pos.y + 13}
+                              textAnchor="middle"
+                              fill={s.lowStock > 0 ? '#fb7185' : '#34d399'}
+                              fontSize="8.5"
+                              fontWeight="600"
+                            >
+                              {b.status !== 'active' ? 'Inactive' : s.lowStock > 0 ? `-${s.lowStock} Low` : 'Optimal'}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      {hub && (
+                        <g>
+                          <circle cx={cx} cy={cy} r="14" fill="var(--bg-soft)" stroke="rgba(255,255,255,0.22)" strokeWidth="1.5" />
+                          <circle cx={cx} cy={cy} r="4.5" fill="#22c55e" />
+                          <text x={cx} y={cy - 20} textAnchor="middle" fill="var(--text-primary)" fontSize="10" fontWeight="700">
+                            {hub.name.length > 16 ? `${hub.name.slice(0, 14)}…` : hub.name}
+                          </text>
+                        </g>
+                      )}
+                    </svg>
+                  );
+                })()}
               </Card>
-            );
-          })}
+            </div>
+
+            {/* Branch Performance & Inventory Directory Table */}
+            <Card style={{ padding: '18px 20px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginBottom: '14px' }}>
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {isRtl ? 'دليل وأداء الفروع' : 'Branch Performance & Inventory Directory'}
+                </h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ position: 'relative', minWidth: '190px' }}>
+                    <Search size={14} color="var(--text-muted)" style={{ position: 'absolute', top: '50%', insetInlineStart: '10px', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+                    <input
+                      className="pill-input"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder={isRtl ? 'بحث...' : 'Search...'}
+                      style={{ padding: '6px 10px', paddingInlineStart: '30px', fontSize: '12.5px' }}
+                    />
+                  </div>
+                  {isAdmin && (
+                    <Button onClick={() => setShowForm((v) => !v)} style={{ padding: '6px 14px', fontSize: '12.5px', borderRadius: '999px' }}>
+                      <Plus size={14} /> {showForm ? (isRtl ? 'إلغاء' : 'Cancel') : (isRtl ? 'إضافة فرع' : 'Add Branch')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="table-scroll">
+                <table className="clean-table">
+                  <thead>
+                    <tr>
+                      <th>{isRtl ? 'الفرع' : 'Branch'}</th>
+                      <th>{isRtl ? 'المدير' : 'Manager'}</th>
+                      <th>{isRtl ? 'المخزون' : 'Inventory'}</th>
+                      <th>{isRtl ? 'الحالة' : 'Status'}</th>
+                      {isAdmin && <th style={{ textAlign: 'end' }}>{isRtl ? 'إجراءات' : 'Actions'}</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredBranches.length === 0 ? (
+                      <tr>
+                        <td colSpan={isAdmin ? 5 : 4} style={{ textAlign: 'center', padding: '24px', color: 'var(--text-muted)' }}>
+                          {isRtl ? 'لا توجد فروع مطابقة للبحث.' : 'No branches match your search.'}
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredBranches.map((branch) => {
+                        const stats = branchStats.get(String(branch.id)) || { totalUnits: 0, batches: 0, lowStock: 0 };
+                        const isActive = branch.status === 'active';
+                        const isOwnBranch = currentUser?.branchId && Number(currentUser.branchId) === Number(branch.id);
+                        const healthStatus = !isActive
+                          ? 'inactive'
+                          : stats.lowStock > 0
+                            ? 'warning'
+                            : 'active';
+                        const healthLabel = !isActive
+                          ? isRtl ? 'متوقف' : 'Inactive'
+                          : stats.lowStock > 0
+                            ? isRtl ? `نواقص (${stats.lowStock})` : `Low Stock (${stats.lowStock})`
+                            : isRtl ? 'ممتاز' : 'Optimal';
+
+                        return (
+                          <tr key={branch.id}>
+                            <td>
+                              <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{branch.name}</div>
+                              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '1px' }}>
+                                {branch.code} · {branch.userCount} {isRtl ? 'موظف' : 'staff'}
+                              </div>
+                            </td>
+                            <td style={{ color: 'var(--text-secondary)' }}>
+                              <div>{branch.managerName || '—'}</div>
+                              {branch.phone && <div style={{ fontSize: '11px', color: 'var(--text-muted)' }} dir="ltr">{branch.phone}</div>}
+                            </td>
+                            <td style={{ fontVariantNumeric: 'tabular-nums' }}>
+                              <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                                {stats.totalUnits.toLocaleString()} {isRtl ? 'وحدة' : 'units'}
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                                {stats.batches} {isRtl ? 'تشغيلة' : 'batches'}
+                              </div>
+                            </td>
+                            <td>
+                              <StatusBadge status={healthStatus} label={healthLabel} />
+                            </td>
+                            {isAdmin && (
+                              <td style={{ textAlign: 'end', whiteSpace: 'nowrap' }}>
+                                <div style={{ display: 'inline-flex', gap: '6px' }}>
+                                  <button
+                                    type="button"
+                                    disabled={togglingId === branch.id}
+                                    onClick={() => handleToggleStatus(branch)}
+                                    className="btn-pill btn-pill-soft"
+                                    style={{ padding: '4px 10px', fontSize: '11.5px' }}
+                                  >
+                                    <Power size={12} />
+                                    {isActive ? (isRtl ? 'تعطيل' : 'Disable') : (isRtl ? 'تفعيل' : 'Enable')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isOwnBranch}
+                                    title={isOwnBranch ? (isRtl ? 'لا يمكنك حذف فرعك الحالي' : 'Cannot delete your own assigned branch') : (isRtl ? 'حذف الفرع' : 'Delete branch')}
+                                    onClick={() => setDeleteTarget(branch)}
+                                    className="btn-pill"
+                                    style={{
+                                      padding: '4px 9px',
+                                      fontSize: '11.5px',
+                                      backgroundColor: isOwnBranch ? 'transparent' : 'rgba(244, 63, 94, 0.12)',
+                                      borderColor: isOwnBranch ? 'var(--border-soft)' : 'rgba(244, 63, 94, 0.28)',
+                                      color: isOwnBranch ? 'var(--text-muted)' : '#fb7185',
+                                      cursor: isOwnBranch ? 'not-allowed' : 'pointer',
+                                    }}
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          </div>
+
+          {/* Right Column: Integrated Capacity & Branch Alerts Panel */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', minWidth: 0 }}>
+            <Card>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {isRtl ? 'كفاءة التشغيل والسعة' : 'Capacity Utilization'}
+                </h3>
+                <span style={{ fontSize: '11.5px', fontWeight: 600, padding: '3px 8px', borderRadius: '6px', backgroundColor: 'var(--bg-soft)', border: '1px solid var(--border-soft)', color: 'var(--text-secondary)' }}>
+                  {branches.length} {isRtl ? 'فروع' : 'Locations'}
+                </span>
+              </div>
+
+              {/* Semi-circular Cobalt Gauge */}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '6px 0 12px' }}>
+                <svg viewBox="0 0 180 100" style={{ width: '170px', height: '94px', overflow: 'visible' }}>
+                  <path
+                    d="M 20 88 A 70 70 0 0 1 160 88"
+                    fill="none"
+                    stroke="var(--bg-soft)"
+                    strokeWidth="14"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M 20 88 A 70 70 0 0 1 160 88"
+                    fill="none"
+                    stroke="#3b5bff"
+                    strokeWidth="14"
+                    strokeLinecap="round"
+                    strokeDasharray={`${Math.round((networkTotals.avgHealthPct / 100) * 220)} 220`}
+                  />
+                </svg>
+                <div style={{ marginTop: '-34px', textAlign: 'center' }}>
+                  <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                    {networkTotals.avgHealthPct}%
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    {networkTotals.totalUnits.toLocaleString()} {isRtl ? 'وحدة بالشبكة' : 'total units'}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px', marginBottom: '14px' }}>
+                {branches.slice(0, 5).map((branch) => {
+                  const stats = branchStats.get(String(branch.id)) || { totalUnits: 0, lowStock: 0 };
+                  const dotColor = branch.status !== 'active' ? '#71717a' : stats.lowStock > 0 ? '#f59e0b' : '#22c55e';
+                  const sharePct = networkTotals.totalUnits > 0 ? Math.round((stats.totalUnits / networkTotals.totalUnits) * 100) : 0;
+                  return (
+                    <div key={branch.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12.5px' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)', minWidth: 0 }}>
+                        <span style={{ width: '7px', height: '7px', borderRadius: '999px', backgroundColor: dotColor, flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{branch.name}</span>
+                      </span>
+                      <span style={{ fontWeight: 700, color: 'var(--text-primary)', fontVariantNumeric: 'tabular-nums' }}>
+                        {sharePct}% {isRtl ? 'حصة' : 'share'}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <Link
+                to="/operations"
+                className="btn-pill btn-pill-dark"
+                style={{ width: '100%', justifyContent: 'center', borderRadius: '999px' }}
+              >
+                {isRtl ? 'إدارة التحويلات بين الفروع' : 'Optimize Transfers'} <ArrowRight size={14} />
+              </Link>
+            </Card>
+
+            <Card>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                  {isRtl ? 'تنبيهات وحالة الفروع' : 'Branch Alerts & Status'}
+                </h3>
+                <span
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: 600,
+                    padding: '3px 8px',
+                    borderRadius: '6px',
+                    backgroundColor: alertBranches.length > 0 ? 'rgba(244, 63, 94, 0.14)' : 'rgba(16, 185, 129, 0.12)',
+                    border: alertBranches.length > 0 ? '1px solid rgba(244, 63, 94, 0.28)' : '1px solid rgba(16, 185, 129, 0.28)',
+                    color: alertBranches.length > 0 ? '#fb7185' : '#34d399',
+                  }}
+                >
+                  {alertBranches.length} {isRtl ? 'تنبيه' : 'attention'}
+                </span>
+              </div>
+
+              {alertBranches.length === 0 ? (
+                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', padding: '12px', borderRadius: '8px', backgroundColor: 'var(--bg-soft)', border: '1px solid var(--border-soft)' }}>
+                  {isRtl ? 'جميع الفروع تعمل بكفاءة ولا توجد نواقص حرجة.' : 'All branches are active with zero low-stock alerts.'}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {alertBranches.slice(0, 4).map((branch) => {
+                    const stats = branchStats.get(String(branch.id)) || { lowStock: 0 };
+                    return (
+                      <div
+                        key={branch.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          backgroundColor: 'var(--bg-soft)',
+                          border: '1px solid var(--border-soft)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                          <span
+                            style={{
+                              width: '28px',
+                              height: '28px',
+                              borderRadius: '8px',
+                              backgroundColor: 'rgba(244, 63, 94, 0.12)',
+                              color: '#fb7185',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            <AlertTriangle size={14} />
+                          </span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {branch.name}
+                            </div>
+                            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                              {branch.status !== 'active'
+                                ? isRtl ? 'الفرع متوقف حالياً' : 'Branch inactive'
+                                : isRtl ? `${stats.lowStock} أصناف ناقصة` : `${stats.lowStock} low-stock SKUs`}
+                            </div>
+                          </div>
+                        </div>
+                        <Link
+                          to="/recommendations"
+                          className="btn-pill btn-pill-soft"
+                          style={{ padding: '5px 10px', fontSize: '11.5px', flexShrink: 0 }}
+                        >
+                          {isRtl ? 'موازنة' : 'Rebalance'}
+                        </Link>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </Card>
+          </div>
         </div>
       </AsyncState>
 
@@ -803,10 +945,10 @@ export default function Branches() {
             style={{
               width: '100%',
               maxWidth: '460px',
-              borderRadius: '20px',
-              background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.96) 0%, rgba(10, 16, 30, 0.98) 100%)',
+              borderRadius: '14px',
+              backgroundColor: 'var(--bg-surface)',
               border: '1px solid rgba(244, 63, 94, 0.35)',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.75)',
+              boxShadow: '0 20px 50px rgba(0, 0, 0, 0.7)',
               padding: '24px',
             }}
           >

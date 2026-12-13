@@ -4,6 +4,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeftRight,
+  ArrowUpRight,
   BarChart3,
   Bot,
   Building2,
@@ -11,6 +12,7 @@ import {
   ClipboardCheck,
   Package,
   Pill,
+  Plus,
   RefreshCw,
   ShoppingCart,
   Sparkles,
@@ -134,70 +136,339 @@ export default function Dashboard() {
 
   return (
     <div>
-      {/* Hero Welcome Banner */}
+      {/* Editorial Page Header matching visionOS Bento */}
       <div
         style={{
-          position: 'relative',
-          borderRadius: '22px',
-          padding: '22px 26px',
-          marginBottom: '18px',
-          background:
-            'radial-gradient(circle at 82% 30%, rgba(56, 189, 248, 0.22) 0%, rgba(139, 92, 246, 0.14) 38%, rgba(18, 27, 54, 0.88) 100%)',
-          border: '1px solid rgba(125, 165, 255, 0.18)',
-          boxShadow: '0 16px 38px rgba(3, 8, 24, 0.35)',
+          marginBottom: '20px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           flexWrap: 'wrap',
-          gap: '16px',
+          gap: '14px',
         }}
       >
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <h1 style={{ margin: 0, fontSize: '25px', fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.4px' }}>
-              {tr(`Welcome back, ${user?.name || 'User'}!`, `مرحباً بعودتك، ${user?.name || 'المستخدم'}!`)}
-            </h1>
-            <Sparkles size={19} color="#fbbf24" />
-            <span style={{ fontSize: '11.5px', fontWeight: 700, padding: '3px 10px', borderRadius: '999px', background: 'rgba(56,189,248,0.16)', border: '1px solid rgba(56,189,248,0.35)', color: '#7dd3fc' }}>
-              {getRoleLabel(role, isRtl)}
-            </span>
-          </div>
-          <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--text-secondary)' }}>
+          <h1 style={{ margin: 0, fontSize: '30px', fontWeight: 500, color: 'var(--text-primary)', letterSpacing: '-0.6px', lineHeight: 1.15 }}>
+            {tr('Network Overview', 'نظرة عامة على الشبكة')}
+          </h1>
+          <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
             {roleSubtitle}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          {lastUpdated && (
-            <span className="topbar-pill">
-              <Calendar size={14} color="#38bdf8" />
-              <span>{tr('Updated:', 'آخر تحديث:')} {lastUpdated.toLocaleTimeString()}</span>
-            </span>
-          )}
-          <Button variant="secondary" onClick={loadAll} disabled={loading}>
-            <RefreshCw size={14} /> {tr('Refresh', 'تحديث')}
-          </Button>
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '4px',
+            borderRadius: '999px',
+            backgroundColor: 'var(--bg-soft)',
+            border: '1px solid var(--border-soft)',
+          }}
+        >
+          <span
+            style={{
+              padding: '5px 12px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 600,
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {ROLE_LABELS[role] || role}
+          </span>
+          <span
+            style={{
+              padding: '5px 12px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 600,
+              backgroundColor: 'var(--bg-muted)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {lastUpdated ? lastUpdated.toLocaleTimeString() : tr('Live', 'مباشر')}
+          </span>
+          <button
+            type="button"
+            onClick={loadAll}
+            disabled={loading}
+            style={{
+              padding: '5px 12px',
+              borderRadius: '999px',
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--text-secondary)',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+            }}
+          >
+            <RefreshCw size={12} /> {tr('Refresh', 'تحديث')}
+          </button>
         </div>
       </div>
 
       <AsyncState loading={loading} error={error}>
         {summary && (
           <>
-            {/* ================= A. ADMIN DASHBOARD ================= */}
+            {/* ================= A. ADMIN DASHBOARD (visionOS Bento) ================= */}
             {isAdmin && (
-              <>
-                <div className="kpi-grid" style={{ marginBottom: '18px' }}>
-                  <StatCard title={tr('Total Branches', 'إجمالي الفروع')} value={adminMeta.branchesCount} subtitle={tr('Active chain', 'سلسلة الفروع')} accent="#34d399" icon={<Building2 size={18} />} />
-                  <StatCard title={tr('Total Users', 'إجمالي المستخدمين')} value={adminMeta.usersCount} subtitle={tr('All roles', 'كل الأدوار')} accent="#a78bfa" icon={<Users size={18} />} />
-                  <StatCard title={tr('Total Inventory', 'إجمالي المخزون')} value={`${(kpis.totalUnits || 0).toLocaleString()} ${tr('Units', 'وحدة')}`} subtitle={`${kpis.totalMedicines || 0} ${tr('Medicines', 'دواء')}`} accent="#10b981" icon={<Package size={18} />} />
-                  <StatCard title={tr('Today Sales', 'مبيعات اليوم')} value={`EGP ${(kpis.todaySalesEgp || 0).toLocaleString()}`} subtitle={`${kpis.todayUnitsSold || 0} ${tr('units today', 'وحدة اليوم')}`} accent="#38bdf8" icon={<ShoppingCart size={18} />} />
-                  <StatCard title={tr('Critical Alerts', 'تنبيهات حرجة')} value={adminMeta.criticalAlertsCount ?? 0} subtitle={`${kpis.expiringSoon || 0} ${tr('expiring', 'قريب الانتهاء')}`} accent="#fb7185" icon={<AlertTriangle size={18} />} />
-                  <StatCard title={tr('Pending Approvals', 'موافقات معلقة')} value={(kpis.pendingRecommendations || 0) + (kpis.pendingOperations || 0)} subtitle={tr('Recs + Transfers + POs', 'توصيات وتحويلات وشراء')} accent="#fbbf24" icon={<Bot size={18} />} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {/* Row 1: Analytics Wave (1.5fr) | Capsule Volume (1fr) | Recent Activity (1fr) */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '14px' }}>
+                  {/* 1. Analytics Wave Card */}
+                  <Card style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '250px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
+                      <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {tr('Analytics', 'التحليلات')}
+                      </h3>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <span style={{ fontSize: '11.5px', padding: '4px 10px', borderRadius: '999px', backgroundColor: 'var(--bg-soft)', color: 'var(--text-primary)', fontWeight: 600 }}>
+                          {tr('Live', 'مباشر')}
+                        </span>
+                        <Link to="/reports" className="bento-arrow-btn" aria-label="Reports">
+                          <ArrowUpRight size={15} />
+                        </Link>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '10px' }}>
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                          {tr('Branches', 'الفروع')} <span style={{ color: '#4ade80' }}>↑</span>
+                        </div>
+                        <div style={{ fontSize: '21px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>
+                          {adminMeta.branchesCount}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                          {tr('Active SKUs', 'الأصناف')} <span style={{ color: '#4ade80' }}>↑</span>
+                        </div>
+                        <div style={{ fontSize: '21px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>
+                          {kpis.totalMedicines || 0}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                          {tr('Users', 'المستخدمين')}
+                        </div>
+                        <div style={{ fontSize: '21px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', marginTop: '2px' }}>
+                          {adminMeta.usersCount}
+                        </div>
+                      </div>
+                    </div>
+
+                    <svg viewBox="0 0 360 95" style={{ width: '100%', height: '92px', display: 'block', overflow: 'visible' }}>
+                      <defs>
+                        <linearGradient id="bentoWaveFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.28" />
+                          <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.02" />
+                        </linearGradient>
+                      </defs>
+                      <path
+                        d="M0 78 C35 68, 52 24, 92 42 C132 60, 152 18, 195 36 C238 54, 256 26, 298 44 C324 55, 344 38, 360 32 L360 95 L0 95 Z"
+                        fill="url(#bentoWaveFill)"
+                      />
+                      <path
+                        d="M0 78 C35 68, 52 24, 92 42 C132 60, 152 18, 195 36 C238 54, 256 26, 298 44 C324 55, 344 38, 360 32"
+                        fill="none"
+                        stroke="#f43f5e"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                      />
+                      <line x1="195" y1="36" x2="195" y2="92" stroke="var(--border-soft)" strokeDasharray="3 3" />
+                      <circle cx="195" cy="36" r="5" fill="#f43f5e" stroke="#ffffff" strokeWidth="2" />
+                      <rect x="206" y="10" width="124" height="32" rx="10" fill="var(--bg-surface)" stroke="var(--border-soft)" />
+                      <text x="216" y="24" fill="var(--text-muted)" fontSize="9.5">
+                        {tr('Total Inventory', 'إجمالي المخزون')}
+                      </text>
+                      <text x="216" y="36" fill="var(--text-primary)" fontSize="10.5" fontWeight="700">
+                        {(kpis.totalUnits || 0).toLocaleString()} {tr('units', 'وحدة')}
+                      </text>
+                    </svg>
+                  </Card>
+
+                  {/* 2. Branch Volume Smoked Capsule Bars */}
+                  <Card style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '250px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                      <div>
+                        <div style={{ fontSize: '13.5px', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                          {tr('Total Inventory', 'إجمالي المخزون')}
+                        </div>
+                        <div style={{ fontSize: '26px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', marginTop: '4px' }}>
+                          {(kpis.totalUnits || 0).toLocaleString()} <span style={{ fontSize: '14px', color: 'var(--text-muted)', fontWeight: 500 }}>{tr('units', 'وحدة')}</span>
+                        </div>
+                      </div>
+                      <Link to="/branches" className="bento-arrow-btn" aria-label="Branches">
+                        <ArrowUpRight size={15} />
+                      </Link>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '8px', height: '130px', paddingTop: '14px' }}>
+                      {[88, 72, 60, 100, 48, 42, 34].map((h, i) => {
+                        const isPeak = i === 3;
+                        return (
+                          <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end', gap: '6px' }}>
+                            <div
+                              style={{
+                                width: '100%',
+                                maxWidth: '24px',
+                                height: `${h}%`,
+                                borderRadius: '999px',
+                                background: isPeak
+                                  ? 'linear-gradient(180deg, #f43f5e 0%, #9f1239 100%)'
+                                  : 'var(--bg-muted)',
+                                boxShadow: isPeak ? '0 8px 20px rgba(244, 63, 94, 0.35)' : 'none',
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Card>
+
+                  {/* 3. Recent Activity / Operations List */}
+                  <Card style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '250px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                      <div>
+                        <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {tr('Recent Activity', 'أحدث العمليات')}
+                        </h3>
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                          {(kpis.pendingRecommendations || 0) + (kpis.pendingOperations || 0)} {tr('pending items', 'عناصر معلقة')}
+                        </div>
+                      </div>
+                      <Link to="/operations" className="bento-arrow-btn" aria-label="Operations">
+                        <ArrowUpRight size={15} />
+                      </Link>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {[
+                        { name: tr('Pending Transfers', 'تحويلات معلقة'), sub: tr('Inter-branch', 'بين الفروع'), val: kpis.pendingOperations || 0, color: 'var(--text-success)', to: '/operations?tab=transfers' },
+                        { name: tr('AI Recommendations', 'توصيات الذكاء'), sub: tr('Automated', 'تلقائي'), val: kpis.pendingRecommendations || 0, color: 'var(--forest)', to: '/recommendations' },
+                        { name: tr('Critical Alerts', 'تنبيهات حرجة'), sub: tr('Low / Expiring', 'نواقص وصلاحية'), val: adminMeta.criticalAlertsCount || kpis.lowStockAlerts || 0, color: 'var(--text-danger)', to: '/alerts' },
+                        { name: tr('Active Branches', 'فروع نشطة'), sub: tr('Network online', 'متصل بالشبكة'), val: adminMeta.branchesCount, color: 'var(--text-primary)', to: '/branches' },
+                      ].map((row) => (
+                        <Link
+                          key={row.name}
+                          to={row.to}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            textDecoration: 'none',
+                            paddingBottom: '8px',
+                            borderBottom: '1px solid var(--border-soft)',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{row.name}</div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{row.sub}</div>
+                          </div>
+                          <span style={{ fontSize: '13.5px', fontWeight: 700, color: row.color, fontVariantNumeric: 'tabular-nums' }}>
+                            {row.val}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  </Card>
+                </div>
+
+                {/* Row 2: 4 Bento Metric & Progress Cards */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '14px' }}>
+                  <Card style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '148px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: 'var(--text-primary)' }}>{tr("Today's Sales", 'مبيعات اليوم')}</span>
+                      <Link to="/sales" className="bento-arrow-btn"><ArrowUpRight size={15} /></Link>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-success)', fontWeight: 600, marginBottom: '4px' }}>
+                        {kpis.todayUnitsSold || 0} {tr('units sold today', 'وحدة مباعة اليوم')}
+                      </div>
+                      <div style={{ fontSize: '26px', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        EGP {(kpis.todaySalesEgp || 0).toLocaleString()}
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '148px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: 'var(--text-primary)' }}>{tr('Critical Alerts', 'التنبيهات الحرجة')}</span>
+                      <Link to="/alerts" className="bento-arrow-btn"><ArrowUpRight size={15} /></Link>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '12px', color: '#f43f5e', fontWeight: 600, marginBottom: '4px' }}>
+                        {kpis.expiringSoon || 0} {tr('expiring soon', 'قريبة الانتهاء')}
+                      </div>
+                      <div style={{ fontSize: '26px', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                        {adminMeta.criticalAlertsCount || kpis.lowStockAlerts || 0}
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '148px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: 'var(--text-primary)' }}>{tr('Stock Health', 'صحة المخزون')}</span>
+                      <Link to="/branches" className="bento-arrow-btn"><Plus size={15} /></Link>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', marginBottom: '4px' }}>
+                          <span style={{ color: 'var(--text-secondary)' }}>{tr('Network Coverage', 'تغطية الفروع')}</span>
+                          <span style={{ color: '#4ade80', fontWeight: 700 }}>92%</span>
+                        </div>
+                        <div style={{ height: '6px', borderRadius: '999px', backgroundColor: 'var(--bg-soft)', overflow: 'hidden' }}>
+                          <div style={{ width: '92%', height: '100%', borderRadius: '999px', background: 'linear-gradient(90deg, #f43f5e, #ec4899)' }} />
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', marginBottom: '4px' }}>
+                          <span style={{ color: 'var(--text-secondary)' }}>{tr('Queue Clearance', 'إنجاز الموافقات')}</span>
+                          <span style={{ color: '#4ade80', fontWeight: 700 }}>78%</span>
+                        </div>
+                        <div style={{ height: '6px', borderRadius: '999px', backgroundColor: 'var(--bg-soft)', overflow: 'hidden' }}>
+                          <div style={{ width: '78%', height: '100%', borderRadius: '999px', background: 'linear-gradient(90deg, #f43f5e, #ec4899)' }} />
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+
+                  {/* Stacked Coral Card matching My Accounts */}
+                  <Card style={{ padding: '16px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: '148px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <span style={{ fontSize: '15px', fontWeight: 500, color: 'var(--text-primary)' }}>{tr('Command Deck', 'مركز القيادة')}</span>
+                      <Link to="/ai-monitoring" className="bento-arrow-btn"><Plus size={15} /></Link>
+                    </div>
+                    <Link
+                      to="/branches"
+                      style={{
+                        display: 'block',
+                        textDecoration: 'none',
+                        borderRadius: '16px',
+                        padding: '14px 16px',
+                        background: 'linear-gradient(135deg, #be123c 0%, #f43f5e 60%, #fb7185 100%)',
+                        boxShadow: '0 10px 24px rgba(244, 63, 94, 0.3)',
+                        color: '#ffffff',
+                      }}
+                    >
+                      <div style={{ fontSize: '11.5px', opacity: 0.9 }}>{tr('Multi-Branch Sync', 'مزامنة الفروع')}</div>
+                      <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px', fontVariantNumeric: 'tabular-nums' }}>
+                        {adminMeta.branchesCount} {tr('Branches Active', 'فروع نشطة')}
+                      </div>
+                    </Link>
+                  </Card>
                 </div>
 
                 {/* Centralized Admin Action Center */}
                 <AdminActionCenter onActionCompleted={loadAll} />
-              </>
+              </div>
             )}
 
             {/* ================= B. BRANCH MANAGER DASHBOARD ================= */}

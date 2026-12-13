@@ -81,7 +81,7 @@ export default function Notifications() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '16px' }}>
           <Card style={{ padding: '14px 16px' }}>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{tr('Unread Notifications', 'إشعارات غير مقروءة')}</div>
-            <div style={{ fontSize: '22px', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>{unreadCount}</div>
+            <div style={{ fontSize: '22px', fontWeight: 800, color: '#93a8ff', marginTop: '4px' }}>{unreadCount}</div>
           </Card>
           <Card style={{ padding: '14px 16px' }}>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{tr('Low Stock Alerts', 'تنبيهات نقص المخزون')}</div>
@@ -152,8 +152,8 @@ export default function Notifications() {
               key={n.notification_id}
               style={{
                 padding: '14px 18px',
-                borderColor: n.is_read ? undefined : 'rgba(56, 189, 248, 0.35)',
-                background: n.is_read ? undefined : 'rgba(56, 189, 248, 0.05)',
+                borderColor: n.is_read ? undefined : 'rgba(59, 91, 255, 0.4)',
+                background: n.is_read ? undefined : 'rgba(59, 91, 255, 0.06)',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
@@ -163,8 +163,8 @@ export default function Notifications() {
                       width: '34px',
                       height: '34px',
                       borderRadius: '10px',
-                      background: 'rgba(56, 189, 248, 0.14)',
-                      color: '#38bdf8',
+                      background: 'rgba(59, 91, 255, 0.14)',
+                      color: '#93a8ff',
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',

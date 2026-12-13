@@ -39,7 +39,7 @@ import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 
 const AGENT_STATUS_STYLES = {
   Healthy: { bg: 'rgba(16, 185, 129, 0.16)', border: 'rgba(16, 185, 129, 0.4)', color: '#6ee7b7', dot: '#10b981' },
-  Running: { bg: 'rgba(56, 189, 248, 0.16)', border: 'rgba(56, 189, 248, 0.45)', color: '#7dd3fc', dot: '#38bdf8' },
+  Running: { bg: 'rgba(59, 91, 255, 0.16)', border: 'rgba(59, 91, 255, 0.45)', color: '#93a8ff', dot: '#3b5bff' },
   Failed: { bg: 'rgba(244, 63, 94, 0.18)', border: 'rgba(244, 63, 94, 0.45)', color: '#fda4af', dot: '#f43f5e' },
   Delayed: { bg: 'rgba(245, 158, 11, 0.18)', border: 'rgba(245, 158, 11, 0.45)', color: '#fcd34d', dot: '#f59e0b' },
   Idle: { bg: 'rgba(148, 163, 184, 0.16)', border: 'rgba(148, 163, 184, 0.35)', color: '#cbd5e1', dot: '#94a3b8' },
@@ -47,8 +47,8 @@ const AGENT_STATUS_STYLES = {
 };
 
 const WORKFLOW_STATUS_STYLES = {
-  Detected: { bg: 'rgba(56, 189, 248, 0.15)', color: '#7dd3fc' },
-  Analyzing: { bg: 'rgba(139, 92, 246, 0.18)', color: '#c4b5fd' },
+  Detected: { bg: 'rgba(59, 91, 255, 0.15)', color: '#93a8ff' },
+  Analyzing: { bg: 'rgba(59, 91, 255, 0.18)', color: '#c4b5fd' },
   'Awaiting Validation': { bg: 'rgba(245, 158, 11, 0.18)', color: '#fcd34d' },
   Validated: { bg: 'rgba(16, 185, 129, 0.16)', color: '#6ee7b7' },
   'Rejected by Validation': { bg: 'rgba(244, 63, 94, 0.18)', color: '#fda4af' },
@@ -60,7 +60,7 @@ const WORKFLOW_STATUS_STYLES = {
 };
 
 const SEVERITY_STYLES = {
-  Info: { bg: 'rgba(56, 189, 248, 0.15)', color: '#7dd3fc' },
+  Info: { bg: 'rgba(59, 91, 255, 0.15)', color: '#93a8ff' },
   Warning: { bg: 'rgba(245, 158, 11, 0.18)', color: '#fcd34d' },
   Error: { bg: 'rgba(244, 63, 94, 0.18)', color: '#fda4af' },
   Critical: { bg: 'rgba(225, 29, 72, 0.28)', color: '#fecdd3' },
@@ -344,7 +344,7 @@ export default function AiMonitoringCenter() {
             <Button
               onClick={() => setActiveTab('audit')}
               style={{
-                background: 'linear-gradient(135deg, #38bdf8 0%, #2563eb 100%)',
+                background: 'linear-gradient(135deg, #3b5bff 0%, #2563eb 100%)',
                 color: '#ffffff',
                 border: 'none',
                 boxShadow: '0 6px 18px rgba(37, 99, 235, 0.3)',
@@ -366,8 +366,8 @@ export default function AiMonitoringCenter() {
             marginBottom: '16px',
             padding: '14px 16px',
             borderRadius: '16px',
-            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(56, 189, 248, 0.08))',
-            border: '1px solid rgba(56, 189, 248, 0.24)',
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(59, 91, 255, 0.08))',
+            border: '1px solid rgba(59, 91, 255, 0.24)',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
@@ -405,7 +405,7 @@ export default function AiMonitoringCenter() {
                 step: '2',
                 title: isRtl ? 'تنبيهات واقتراحات ذكية' : '2. Smart Alerts & Proposals',
                 desc: isRtl ? 'تظهر المشاكل في تبويب التنبيهات مع حسابات واضحة للسبب والحل.' : 'Issues appear in Alerts & Approvals with clear math and reasoning.',
-                color: '#38bdf8',
+                color: '#3b5bff',
               },
               {
                 step: '3',
@@ -419,7 +419,7 @@ export default function AiMonitoringCenter() {
                 style={{
                   padding: '10px 12px',
                   borderRadius: '11px',
-                  background: 'rgba(15, 23, 42, 0.55)',
+                  background: '#1f1f23',
                   border: '1px solid rgba(148, 163, 184, 0.14)',
                 }}
               >
@@ -475,8 +475,8 @@ export default function AiMonitoringCenter() {
             marginBottom: '16px',
             padding: '11px 15px',
             borderRadius: '12px',
-            background: 'rgba(56, 189, 248, 0.14)',
-            border: '1px solid rgba(56, 189, 248, 0.35)',
+            background: 'rgba(59, 91, 255, 0.14)',
+            border: '1px solid rgba(59, 91, 255, 0.35)',
             color: '#bae6fd',
             fontSize: '13px',
             fontWeight: 600,
@@ -564,10 +564,10 @@ export default function AiMonitoringCenter() {
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>
               {isRtl ? 'موافقات معلقة' : 'Pending Approvals'}
             </div>
-            <div style={{ fontSize: '19px', fontWeight: 800, color: '#38bdf8', marginTop: '3px' }}>
+            <div style={{ fontSize: '19px', fontWeight: 800, color: '#3b5bff', marginTop: '3px' }}>
               {liveStatus.pending_approvals_count}
             </div>
-            <div style={{ fontSize: '10.5px', color: '#7dd3fc' }}>
+            <div style={{ fontSize: '10.5px', color: '#93a8ff' }}>
               {isRtl ? 'مراجعة الطلبات ←' : 'Review Queue →'}
             </div>
           </Card>
@@ -601,7 +601,7 @@ export default function AiMonitoringCenter() {
             <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#f8fafc', marginTop: '5px' }}>
               {formatTime(liveStatus.last_full_audit)}
             </div>
-            <div style={{ fontSize: '10.5px', color: '#38bdf8' }}>
+            <div style={{ fontSize: '10.5px', color: '#3b5bff' }}>
               {isRtl ? 'تشغيل التدقيق ←' : 'Run Full Audit →'}
             </div>
           </Card>
@@ -648,20 +648,20 @@ export default function AiMonitoringCenter() {
                 padding: '9px 15px',
                 borderRadius: '11px',
                 border: active
-                  ? '1px solid rgba(56, 189, 248, 0.45)'
+                  ? '1px solid rgba(59, 91, 255, 0.45)'
                   : '1px solid transparent',
                 background: active
-                  ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(99, 102, 241, 0.22))'
+                  ? 'linear-gradient(135deg, rgba(59, 91, 255, 0.22), rgba(99, 102, 241, 0.22))'
                   : 'transparent',
                 color: active ? '#f8fafc' : '#94a3b8',
                 fontSize: '12.5px',
                 fontWeight: active ? 700 : 600,
                 cursor: 'pointer',
                 transition: 'all 0.2s ease',
-                boxShadow: active ? '0 4px 14px rgba(56, 189, 248, 0.18)' : 'none',
+                boxShadow: active ? '0 4px 14px rgba(59, 91, 255, 0.18)' : 'none',
               }}
             >
-              <Icon size={14} color={active ? '#38bdf8' : '#64748b'} />
+              <Icon size={14} color={active ? '#3b5bff' : '#64748b'} />
               <span>{tab.label}</span>
             </button>
           );
@@ -794,15 +794,15 @@ export default function AiMonitoringCenter() {
                 <Card>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                     <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <ShieldCheck size={17} color="#38bdf8" /> Agent Health vs Agent Quality
+                      <ShieldCheck size={17} color="#3b5bff" /> Agent Health vs Agent Quality
                     </h3>
                     <button type="button" className="topbar-pill" onClick={() => setActiveTab('analytics')}>
                       Full Analytics →
                     </button>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                    <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.24)' }}>
-                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#7dd3fc' }}>AGENT HEALTH (Technical)</div>
+                    <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(59, 91, 255, 0.08)', border: '1px solid rgba(59, 91, 255, 0.24)' }}>
+                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#93a8ff' }}>AGENT HEALTH (Technical)</div>
                       <div style={{ fontSize: '26px', fontWeight: 800, color: '#f8fafc', margin: '4px 0' }}>
                         {snapshot.analytics.availabilityPct}%
                       </div>
@@ -879,14 +879,14 @@ export default function AiMonitoringCenter() {
                         style={{
                           padding: '11px 12px',
                           borderRadius: '12px',
-                          background: i >= 4 ? 'rgba(56, 189, 248, 0.1)' : 'rgba(139, 92, 246, 0.1)',
-                          border: i >= 4 ? '1px solid rgba(56, 189, 248, 0.25)' : '1px solid rgba(139, 92, 246, 0.25)',
+                          background: i >= 4 ? 'rgba(59, 91, 255, 0.1)' : 'rgba(59, 91, 255, 0.1)',
+                          border: i >= 4 ? '1px solid rgba(59, 91, 255, 0.25)' : '1px solid rgba(59, 91, 255, 0.25)',
                           fontSize: '12px',
                           fontWeight: 700,
                           color: '#e2e8f0',
                         }}
                       >
-                        <div style={{ fontSize: '10px', color: i >= 4 ? '#7dd3fc' : '#c4b5fd', marginBottom: '3px' }}>
+                        <div style={{ fontSize: '10px', color: i >= 4 ? '#93a8ff' : '#c4b5fd', marginBottom: '3px' }}>
                           {i >= 4 ? 'HUMAN / BACKEND' : 'READ-ONLY AI'}
                         </div>
                         {step}
@@ -944,7 +944,7 @@ export default function AiMonitoringCenter() {
                                 <td>{wf.branches}</td>
                                 <td style={{ maxWidth: '200px', fontSize: '12px', color: 'var(--text-secondary)' }}>{wf.detectedIssue}</td>
                                 <td>
-                                  <span style={{ fontWeight: 700, color: wf.actionType === 'Transfer' ? '#38bdf8' : '#a78bfa' }}>
+                                  <span style={{ fontWeight: 700, color: wf.actionType === 'Transfer' ? '#3b5bff' : '#a78bfa' }}>
                                     {wf.proposedAction}
                                   </span>
                                 </td>
@@ -957,7 +957,7 @@ export default function AiMonitoringCenter() {
                                           width: '14px',
                                           height: '6px',
                                           borderRadius: '999px',
-                                          background: n <= wf.stageIndex ? '#38bdf8' : 'rgba(148,163,184,0.2)',
+                                          background: n <= wf.stageIndex ? '#3b5bff' : 'rgba(148,163,184,0.2)',
                                         }}
                                       />
                                     ))}
@@ -1057,7 +1057,7 @@ export default function AiMonitoringCenter() {
                               <td style={{ fontSize: '11.5px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{formatTime(log.timestamp)}</td>
                               <td style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{log.agentName}</td>
                               <td style={{ fontFamily: 'monospace', fontSize: '11.5px' }}>{log.eventType}</td>
-                              <td style={{ fontFamily: 'monospace', fontSize: '11.5px', color: '#7dd3fc' }}>{log.executionId}</td>
+                              <td style={{ fontFamily: 'monospace', fontSize: '11.5px', color: '#93a8ff' }}>{log.executionId}</td>
                               <td style={{ maxWidth: '280px', fontSize: '12.5px' }}>{log.message}</td>
                               <td>
                                 <span style={{ padding: '3px 9px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: sev.bg, color: sev.color }}>
@@ -1089,8 +1089,8 @@ export default function AiMonitoringCenter() {
                   style={{
                     padding: '12px 16px',
                     borderRadius: '14px',
-                    background: 'rgba(139, 92, 246, 0.1)',
-                    border: '1px solid rgba(139, 92, 246, 0.28)',
+                    background: 'rgba(59, 91, 255, 0.1)',
+                    border: '1px solid rgba(59, 91, 255, 0.28)',
                     fontSize: '12.5px',
                     color: '#ddd6fe',
                   }}
@@ -1101,7 +1101,7 @@ export default function AiMonitoringCenter() {
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
                   {[
-                    { label: 'Total Executions', value: snapshot.analytics.totalExecutions, color: '#38bdf8' },
+                    { label: 'Total Executions', value: snapshot.analytics.totalExecutions, color: '#3b5bff' },
                     { label: 'Success Rate', value: `${snapshot.analytics.successRate}%`, color: '#10b981' },
                     { label: 'Failure Rate', value: `${snapshot.analytics.failureRate}%`, color: '#f43f5e' },
                     { label: 'Avg Duration', value: `${snapshot.analytics.avgDurationMs} ms`, color: '#a78bfa' },
@@ -1127,7 +1127,7 @@ export default function AiMonitoringCenter() {
                         const decH = Math.max(8, pt.decision * 2);
                         return (
                           <g key={pt.label}>
-                            <rect x={x} y={135 - monH} width="16" height={monH} rx="4" fill="#38bdf8" opacity="0.88" />
+                            <rect x={x} y={135 - monH} width="16" height={monH} rx="4" fill="#3b5bff" opacity="0.88" />
                             <rect x={x + 20} y={135 - decH} width="16" height={decH} rx="4" fill="#a78bfa" opacity="0.88" />
                             <text x={x + 18} y="156" textAnchor="middle" fill="#94a3b8" fontSize="10">{pt.label}</text>
                           </g>
@@ -1135,7 +1135,7 @@ export default function AiMonitoringCenter() {
                       })}
                     </svg>
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '18px', fontSize: '12px', color: '#94a3b8' }}>
-                      <span><span style={{ color: '#38bdf8' }}>■</span> Monitoring Scans</span>
+                      <span><span style={{ color: '#3b5bff' }}>■</span> Monitoring Scans</span>
                       <span><span style={{ color: '#a78bfa' }}>■</span> Decision &amp; Validation Runs</span>
                     </div>
                   </Card>
@@ -1146,7 +1146,7 @@ export default function AiMonitoringCenter() {
                     </h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                       {[
-                        { label: 'Generated Recommendations', val: snapshot.analytics.generatedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#38bdf8' },
+                        { label: 'Generated Recommendations', val: snapshot.analytics.generatedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#3b5bff' },
                         { label: 'Validated by Agent 3', val: snapshot.analytics.validatedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#10b981' },
                         { label: 'Rejected by Validation / Admin', val: snapshot.analytics.rejectedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#f43f5e' },
                       ].map((row) => (
@@ -1329,7 +1329,7 @@ export default function AiMonitoringCenter() {
                               <td style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{formatTime(a.timestamp)}</td>
                               <td style={{ fontWeight: 600 }}>{a.actor}</td>
                               <td>{a.agentName}</td>
-                              <td style={{ fontFamily: 'monospace', fontSize: '11.5px', color: '#7dd3fc' }}>{a.action}</td>
+                              <td style={{ fontFamily: 'monospace', fontSize: '11.5px', color: '#93a8ff' }}>{a.action}</td>
                               <td style={{ fontSize: '12.5px', color: '#6ee7b7' }}>{a.outcome}</td>
                             </tr>
                           ))}
@@ -1353,7 +1353,6 @@ export default function AiMonitoringCenter() {
             position: 'fixed',
             inset: 0,
             background: 'rgba(2, 6, 23, 0.76)',
-            backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1370,7 +1369,7 @@ export default function AiMonitoringCenter() {
               maxHeight: '88vh',
               overflowY: 'auto',
               borderRadius: '20px',
-              background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.98), rgba(9, 14, 28, 0.99))',
+              background: 'linear-gradient(145deg, #1f1f23, rgba(9, 14, 28, 0.99))',
               border: '1px solid rgba(148, 163, 184, 0.2)',
               boxShadow: '0 24px 60px rgba(0, 0, 0, 0.8)',
               padding: '24px',
@@ -1379,7 +1378,7 @@ export default function AiMonitoringCenter() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '14px' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <Cpu size={20} color="#38bdf8" />
+                  <Cpu size={20} color="#3b5bff" />
                   <h2 style={{ margin: 0, fontSize: '19px', fontWeight: 800, color: '#f8fafc' }}>{selectedAgent.name}</h2>
                   <AgentStatusBadge status={selectedAgent.status} />
                 </div>
@@ -1393,7 +1392,7 @@ export default function AiMonitoringCenter() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '16px' }}>
               <div style={{ padding: '10px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)' }}>
                 <div style={{ fontSize: '11px', color: '#94a3b8' }}>Avg Execution Time</div>
-                <div style={{ fontSize: '18px', fontWeight: 800, color: '#38bdf8' }}>{selectedAgent.avgDurationMs} ms</div>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#3b5bff' }}>{selectedAgent.avgDurationMs} ms</div>
               </div>
               <div style={{ padding: '10px', borderRadius: '10px', background: 'rgba(255,255,255,0.04)' }}>
                 <div style={{ fontSize: '11px', color: '#94a3b8' }}>Success / Failed</div>
@@ -1417,8 +1416,8 @@ export default function AiMonitoringCenter() {
             </ul>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '16px' }}>
-              <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.2)' }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, color: '#7dd3fc', marginBottom: '4px' }}>INPUT SUMMARY</div>
+              <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(59, 91, 255, 0.08)', border: '1px solid rgba(59, 91, 255, 0.2)' }}>
+                <div style={{ fontSize: '11px', fontWeight: 700, color: '#93a8ff', marginBottom: '4px' }}>INPUT SUMMARY</div>
                 <div style={{ fontSize: '12px', color: '#e2e8f0' }}>{selectedAgent.inputSummary}</div>
               </div>
               <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
@@ -1482,16 +1481,16 @@ export default function AiMonitoringCenter() {
         <div
           role="dialog"
           aria-modal="true"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.75)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 100 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 100 }}
           onClick={() => setConfigAgent(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: '520px', borderRadius: '20px', background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.98), rgba(9, 14, 28, 0.99))', border: '1px solid rgba(148,163,184,0.2)', padding: '24px', boxShadow: '0 24px 60px rgba(0, 0, 0, 0.78)' }}
+            style={{ width: '100%', maxWidth: '520px', borderRadius: '20px', background: 'linear-gradient(145deg, #1f1f23, rgba(9, 14, 28, 0.99))', border: '1px solid rgba(148,163,184,0.2)', padding: '24px', boxShadow: '0 24px 60px rgba(0, 0, 0, 0.78)' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Settings size={18} color="#38bdf8" />
+                <Settings size={18} color="#3b5bff" />
                 <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#f8fafc' }}>
                   Configuration — {configAgent.shortName}
                 </h3>
@@ -1529,12 +1528,12 @@ export default function AiMonitoringCenter() {
         <div
           role="dialog"
           aria-modal="true"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.75)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 100 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 100 }}
           onClick={() => setSelectedLog(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            style={{ width: '100%', maxWidth: '560px', borderRadius: '20px', background: 'linear-gradient(145deg, rgba(17, 25, 45, 0.98), rgba(9, 14, 28, 0.99))', border: '1px solid rgba(148,163,184,0.22)', padding: '24px', boxShadow: '0 24px 60px rgba(0, 0, 0, 0.8)' }}
+            style={{ width: '100%', maxWidth: '560px', borderRadius: '20px', background: 'linear-gradient(145deg, #1f1f23, rgba(9, 14, 28, 0.99))', border: '1px solid rgba(148,163,184,0.22)', padding: '24px', boxShadow: '0 24px 60px rgba(0, 0, 0, 0.8)' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '14px' }}>
               <div>
@@ -1581,8 +1580,8 @@ export default function AiMonitoringCenter() {
               style={{
                 padding: '13px 15px',
                 borderRadius: '13px',
-                background: 'rgba(56, 189, 248, 0.08)',
-                border: '1px solid rgba(56, 189, 248, 0.22)',
+                background: 'rgba(59, 91, 255, 0.08)',
+                border: '1px solid rgba(59, 91, 255, 0.22)',
                 color: '#e2e8f0',
                 fontSize: '13.5px',
                 lineHeight: 1.55,
@@ -1602,7 +1601,7 @@ export default function AiMonitoringCenter() {
               </div>
               <div style={{ padding: '10px 12px', borderRadius: '11px', background: 'rgba(255,255,255,0.035)', border: '1px solid rgba(148,163,184,0.12)' }}>
                 <div style={{ fontSize: '10.5px', color: '#94a3b8', fontWeight: 600 }}>Log ID</div>
-                <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#7dd3fc', marginTop: '3px' }}>
+                <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#93a8ff', marginTop: '3px' }}>
                   {selectedLog.id}
                 </div>
               </div>
@@ -1651,7 +1650,7 @@ export default function AiMonitoringCenter() {
         <div
           role="dialog"
           aria-modal="true"
-          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.75)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 110 }}
+          style={{ position: 'fixed', inset: 0, background: 'rgba(2,6,23,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 110 }}
           onClick={() => !busyAction && setConfirmAction(null)}
         >
           <div

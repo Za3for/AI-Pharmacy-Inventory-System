@@ -206,7 +206,7 @@ export default function Chatbot() {
                     height: '32px',
                     borderRadius: '999px',
                     background: isUser
-                      ? 'linear-gradient(135deg, #38bdf8, #0284c7)'
+                      ? 'linear-gradient(135deg, #3b5bff, #0284c7)'
                       : 'linear-gradient(135deg, rgba(99, 102, 241, 0.26), rgba(168, 85, 247, 0.26))',
                     border: isUser ? 'none' : '1px solid rgba(167, 139, 250, 0.4)',
                     color: isUser ? '#ffffff' : '#c4b5fd',
@@ -225,7 +225,7 @@ export default function Chatbot() {
                     maxWidth: '76%',
                     padding: '12px 16px',
                     borderRadius: isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                    background: isUser ? 'linear-gradient(135deg, #0ea5e9, #0284c7)' : 'rgba(99, 102, 241, 0.1)',
+                    background: isUser ? 'linear-gradient(135deg, #2f4be0, #0284c7)' : 'rgba(99, 102, 241, 0.1)',
                     color: isUser ? '#ffffff' : 'var(--text-primary)',
                     border: isUser ? 'none' : '1px solid rgba(167, 139, 250, 0.28)',
                     fontSize: '13.5px',
