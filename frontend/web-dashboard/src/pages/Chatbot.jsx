@@ -184,10 +184,13 @@ export default function Chatbot() {
       .map((m) => ({ sender: m.sender, text: m.text }));
 
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const botMsgId = Date.now() + 1;
+    const stamp = Date.now();
+    const rand = Math.random().toString(36).slice(2, 7);
+    const userMsgId = `usr_${stamp}_${rand}`;
+    const botMsgId = `bot_${stamp}_${rand}`;
     setMessages((prev) => [
       ...prev,
-      { id: Date.now(), sender: 'user', text: question, time: nowTime },
+      { id: userMsgId, sender: 'user', text: question, time: nowTime },
       {
         id: botMsgId,
         sender: 'bot',
@@ -207,14 +210,16 @@ export default function Chatbot() {
         {
           onChunk: (partialText) => {
             setMessages((prev) =>
-              prev.map((m) => (m.id === botMsgId ? { ...m, text: partialText, isStreaming: true } : m)),
+              prev.map((m) =>
+                m.id === botMsgId && m.sender === 'bot' ? { ...m, text: partialText, isStreaming: true } : m,
+              ),
             );
           },
         },
       );
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === botMsgId
+          m.id === botMsgId && m.sender === 'bot'
             ? {
                 ...m,
                 text: res.reply,
@@ -229,7 +234,7 @@ export default function Chatbot() {
     } catch (err) {
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === botMsgId
+          m.id === botMsgId && m.sender === 'bot'
             ? {
                 ...m,
                 isError: true,
