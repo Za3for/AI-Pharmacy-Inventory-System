@@ -10,18 +10,20 @@ const productRepository = require("../products/product.repository");
 const purchaseService = require("../purchases/purchase.service");
 const recommendationService = require("../recommendations/recommendation.service");
 
+const isArabicQuestion = (question) => /[\u0600-\u06FF]/.test(String(question || ""));
+
 const detectIntent = (question) => {
   const q = question.toLowerCase();
-  if (/(low|shortage|out of stock|missing|نواقص|ناقص|قليل)/.test(q)) {
+  if (/(low|shortage|out of stock|missing|نواقص|ناقص|قليل|تخلص|خلص|عجز|قربت تخلص)/.test(q)) {
     return "low_stock";
   }
   if (/(surplus|excess|extra|فائض|زيادة)/.test(q)) {
     return "surplus_stock";
   }
-  if (/(expir|soon|صلاحية|منتهي|قريب)/.test(q)) {
+  if (/(expir|soon|صلاحية|منتهي|قريب|انتهاء|هتنتهي)/.test(q)) {
     return "expiring_batches";
   }
-  if (/(sale|sold|demand|revenue|مبيعات|مباع|طلب)/.test(q)) {
+  if (/(sale|sold|demand|revenue|مبيعات|مباع|طلب|إيراد|ايراد)/.test(q)) {
     return "sales_summary";
   }
   if (/(transfer|move|تحويل|نقل)/.test(q)) {
@@ -35,12 +37,21 @@ const detectIntent = (question) => {
 
 const runReadOnlyAssistant = async (question, scopedBranchId) => {
   const intent = detectIntent(question);
+  const isAr = isArabicQuestion(question);
 
   if (intent === "low_stock") {
     const data = await reportRepository.getLowStockReport(scopedBranchId);
+    const topLines = data.slice(0, 5).map((r) =>
+      isAr
+        ? `• **${r.medicine_name}** (${r.branch_name || `فرع ${r.branch_id}`}): المتاح ${r.usable_available_quantity} / الحد الأدنى ${r.minimum_stock}`
+        : `• **${r.medicine_name}** (${r.branch_name || `Branch ${r.branch_id}`}): Available ${r.usable_available_quantity} / Min ${r.minimum_stock}`,
+    );
+    const header = isAr
+      ? `تم العثور على **${data.length}** صنف يعاني من نقص المخزون ويحتاج لمتابعة:`
+      : `Found ${data.length} low-stock medicine item(s) requiring attention.`;
     return {
       intent,
-      answer: `Found ${data.length} low-stock medicine item(s) requiring attention.`,
+      answer: topLines.length > 0 ? `${header}\n${topLines.join("\n")}` : header,
       data: data.slice(0, 20),
     };
   }
@@ -49,9 +60,17 @@ const runReadOnlyAssistant = async (question, scopedBranchId) => {
     const data = await reportRepository.getSurplusStockReport({
       branchId: scopedBranchId,
     });
+    const topLines = data.slice(0, 5).map((r) =>
+      isAr
+        ? `• **${r.medicine_name}** (${r.branch_name || `فرع ${r.branch_id}`}): فائض ${r.excess_quantity ?? r.usable_available_quantity}`
+        : `• **${r.medicine_name}** (${r.branch_name || `Branch ${r.branch_id}`}): Excess ${r.excess_quantity ?? r.usable_available_quantity}`,
+    );
+    const header = isAr
+      ? `تم العثور على **${data.length}** صنف به فائض مخزون متاح للتحويل بين الفروع:`
+      : `Found ${data.length} surplus stock item(s) eligible for inter-branch transfer.`;
     return {
       intent,
-      answer: `Found ${data.length} surplus stock item(s) eligible for inter-branch transfer.`,
+      answer: topLines.length > 0 ? `${header}\n${topLines.join("\n")}` : header,
       data: data.slice(0, 20),
     };
   }
@@ -62,9 +81,17 @@ const runReadOnlyAssistant = async (question, scopedBranchId) => {
       days: 30,
       includeExpired: true,
     });
+    const topLines = data.slice(0, 5).map((r) =>
+      isAr
+        ? `• **${r.medicine_name}** (${r.branch_name || `فرع ${r.branch_id}`}) — تشغيلة ${r.batch_number}: ${r.quantity} وحدة (انتهاء ${String(r.expiry_date || "").slice(0, 10)})`
+        : `• **${r.medicine_name}** (${r.branch_name || `Branch ${r.branch_id}`}) — Batch ${r.batch_number}: ${r.quantity} units (Exp ${String(r.expiry_date || "").slice(0, 10)})`,
+    );
+    const header = isAr
+      ? `تم العثور على **${data.length}** تشغيلة منتهية أو قريبة من انتهاء الصلاحية خلال 30 يوماً:`
+      : `Found ${data.length} batch(es) expired or expiring within 30 days.`;
     return {
       intent,
-      answer: `Found ${data.length} batch(es) expired or expiring within 30 days.`,
+      answer: topLines.length > 0 ? `${header}\n${topLines.join("\n")}` : header,
       data: data.slice(0, 20),
     };
   }
@@ -76,7 +103,9 @@ const runReadOnlyAssistant = async (question, scopedBranchId) => {
     });
     return {
       intent,
-      answer: `Retrieved 30-day sales and average daily demand for ${data.length} medicine entry(ies).`,
+      answer: isAr
+        ? `تم جلب ملخص المبيعات ومعدل الطلب اليومي لآخر 30 يوماً لـ **${data.length}** صنف.`
+        : `Retrieved 30-day sales and average daily demand for ${data.length} medicine entry(ies).`,
       data: data.slice(0, 20),
     };
   }
@@ -85,7 +114,9 @@ const runReadOnlyAssistant = async (question, scopedBranchId) => {
     const data = await transferRepository.findAll({ branchId: scopedBranchId });
     return {
       intent,
-      answer: `Found ${data.length} inter-branch transfer record(s).`,
+      answer: isAr
+        ? `تم العثور على **${data.length}** سجل تحويل بين الفروع.`
+        : `Found ${data.length} inter-branch transfer record(s).`,
       data: data.slice(0, 20),
     };
   }
@@ -94,7 +125,9 @@ const runReadOnlyAssistant = async (question, scopedBranchId) => {
     const data = await purchaseRepository.findAll({ branchId: scopedBranchId });
     return {
       intent,
-      answer: `Found ${data.length} purchase order(s).`,
+      answer: isAr
+        ? `تم العثور على **${data.length}** أمر شراء.`
+        : `Found ${data.length} purchase order(s).`,
       data: data.slice(0, 20),
     };
   }
@@ -102,7 +135,9 @@ const runReadOnlyAssistant = async (question, scopedBranchId) => {
   const stats = await reportRepository.getDashboardStats(scopedBranchId);
   return {
     intent: "dashboard",
-    answer: `Current inventory summary: ${stats.total_units} total units across ${stats.tracked_medicines} medicines, ${stats.expiring_soon_batches_count} expiring soon, ${stats.pending_transfers} pending transfers, and ${stats.pending_purchases} pending purchases.`,
+    answer: isAr
+      ? `ملخص المخزون الحالي: **${stats.total_units}** وحدة عبر **${stats.tracked_medicines}** دواء متتبع، **${stats.expiring_soon_batches_count}** تشغيلة قريبة الانتهاء، **${stats.pending_transfers}** تحويلات معلقة، و**${stats.pending_purchases}** مشتريات معلقة.`
+      : `Current inventory summary: ${stats.total_units} total units across ${stats.tracked_medicines} medicines, ${stats.expiring_soon_batches_count} expiring soon, ${stats.pending_transfers} pending transfers, and ${stats.pending_purchases} pending purchases.`,
     data: stats,
   };
 };
@@ -131,7 +166,7 @@ const askChatbot = async ({ question, branch_id, history = [] }, user) => {
             branchId: scopedBranchId,
           },
         }),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(22000),
       });
 
       if (response.ok) {
