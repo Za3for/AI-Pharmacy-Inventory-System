@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bot, CheckCircle2, MessageSquare, Plus, ShieldAlert, Trash2, User, XCircle } from 'lucide-react';
-import { askChatbot, executeChatbotAction, getBranches } from '../services/pharmacyApi';
+import { askChatbotStream, executeChatbotAction, getBranches } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { PageHeader } from '../components/ui';
@@ -184,34 +184,62 @@ export default function Chatbot() {
       .map((m) => ({ sender: m.sender, text: m.text }));
 
     const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    setMessages((prev) => [...prev, { id: Date.now(), sender: 'user', text: question, time: nowTime }]);
+    const botMsgId = Date.now() + 1;
+    setMessages((prev) => [
+      ...prev,
+      { id: Date.now(), sender: 'user', text: question, time: nowTime },
+      {
+        id: botMsgId,
+        sender: 'bot',
+        text: lang === 'ar' ? 'جاري فحص بيانات المخزون الحية...' : 'Analyzing live inventory data...',
+        isStreaming: true,
+        time: nowTime,
+      },
+    ]);
     setInput('');
     setSending(true);
 
     try {
-      const res = await askChatbot(question, isAdminScoped ? selectedBranchId : null, history);
-      setMessages((prev) => [
-        ...prev,
+      const res = await askChatbotStream(
+        question,
+        isAdminScoped ? selectedBranchId : null,
+        history,
         {
-          id: Date.now() + 1,
-          sender: 'bot',
-          text: res.reply,
-          actionCard: res.action_card || null,
-          actionStatus: res.action_card ? 'pending' : null,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          onChunk: (partialText) => {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === botMsgId ? { ...m, text: partialText, isStreaming: true } : m)),
+            );
+          },
         },
-      ]);
+      );
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === botMsgId
+            ? {
+                ...m,
+                text: res.reply,
+                isStreaming: false,
+                actionCard: res.action_card || null,
+                actionStatus: res.action_card ? 'pending' : null,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              }
+            : m,
+        ),
+      );
     } catch (err) {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: Date.now() + 1,
-          sender: 'bot',
-          isError: true,
-          text: `${lang === 'ar' ? 'خطأ' : 'Error'}: ${err.message}`,
-          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === botMsgId
+            ? {
+                ...m,
+                isError: true,
+                isStreaming: false,
+                text: `${lang === 'ar' ? 'خطأ' : 'Error'}: ${err.message}`,
+                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              }
+            : m,
+        ),
+      );
     } finally {
       setSending(false);
     }

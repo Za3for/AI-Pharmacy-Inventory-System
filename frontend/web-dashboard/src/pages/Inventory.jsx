@@ -15,6 +15,7 @@ export default function Inventory() {
   const isAdmin = canManageAdmin(getUser());
   const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [branches, setBranches] = useState([]);
   const [branchId, setBranchId] = useState('');
   const [page, setPage] = useState(1);
@@ -31,36 +32,51 @@ export default function Inventory() {
 
   useEffect(() => {
     setSearch(searchParams.get('q') || '');
+    setPage(1);
   }, [searchParams]);
 
   useEffect(() => {
     let active = true;
-    setError('');
-    setLoading(true);
-    getInventory(branchId ? { branchId } : {})
-      .then((data) => {
-        if (!active) return;
-        setItems(data.items || []);
+    const delay = search.trim() ? 300 : 0;
+    const timer = setTimeout(() => {
+      setError('');
+      setLoading(true);
+      getInventory({
+        ...(branchId ? { branchId } : {}),
+        ...(search.trim() ? { search: search.trim() } : {}),
+        page,
+        limit: INV_PAGE_SIZE,
       })
-      .catch((err) => {
-        if (!active) return;
-        setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+        .then((data) => {
+          if (!active) return;
+          const list = data.items || [];
+          setItems(list);
+          setPagination(
+            data.pagination || {
+              page,
+              totalPages: Math.max(1, Math.ceil(list.length / INV_PAGE_SIZE)),
+              total: list.length,
+            },
+          );
+        })
+        .catch((err) => {
+          if (!active) return;
+          setError(err.message);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }, delay);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [branchId]);
+  }, [branchId, search, page]);
 
-  const filtered = items.filter((i) =>
-    i.medicineName.toLowerCase().includes(search.trim().toLowerCase()) ||
-    i.batchNumber.toLowerCase().includes(search.trim().toLowerCase())
-  );
-  const totalPages = Math.max(1, Math.ceil(filtered.length / INV_PAGE_SIZE));
+  const totalPages = Math.max(1, Number(pagination.totalPages || 1));
   const safePage = Math.min(page, totalPages);
-  const paged = filtered.slice((safePage - 1) * INV_PAGE_SIZE, safePage * INV_PAGE_SIZE);
+  const totalRecords = Number(pagination.total ?? items.length);
+  const paged = items;
 
   const renderExpiry = (date) => {
     const days = daysUntil(date);
@@ -126,7 +142,7 @@ export default function Inventory() {
         <AsyncState
           loading={loading}
           error={error}
-          empty={!loading && !error && filtered.length === 0}
+          empty={!loading && !error && items.length === 0}
           emptyMessage={items.length === 0 ? tr('No inventory records found.', 'لا توجد سجلات مخزون.') : tr('No medicines match your search.', 'لا توجد أدوية مطابقة للبحث.')}
         >
           <div className="table-scroll">
@@ -156,12 +172,12 @@ export default function Inventory() {
             </table>
           </div>
 
-          {filtered.length > INV_PAGE_SIZE && (
+          {totalRecords > INV_PAGE_SIZE && (
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '8px' }}>
               <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
                 {tr(
-                  `Page ${safePage} of ${totalPages} (${filtered.length} records)`,
-                  `صفحة ${safePage} من ${totalPages} (${filtered.length} سجل)`,
+                  `Page ${safePage} of ${totalPages} (${totalRecords} records)`,
+                  `صفحة ${safePage} من ${totalPages} (${totalRecords} سجل)`,
                 )}
               </span>
               <div style={{ display: 'flex', gap: '8px' }}>

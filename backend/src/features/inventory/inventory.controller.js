@@ -1,12 +1,21 @@
 const inventoryService = require("./inventory.service");
 
 const getInventory = async (req, res) => {
-  const items = await inventoryService.getInventory(req.validatedQuery, req.user);
+  const result = await inventoryService.getInventory(req.validatedQuery, req.user);
+  if (result && !Array.isArray(result) && Array.isArray(result.items)) {
+    return res.status(200).json({
+      success: true,
+      message: "Inventory retrieved successfully.",
+      count: result.items.length,
+      pagination: result.pagination,
+      data: result.items,
+    });
+  }
   return res.status(200).json({
     success: true,
     message: "Inventory retrieved successfully.",
-    count: items.length,
-    data: items,
+    count: result.length,
+    data: result,
   });
 };
 

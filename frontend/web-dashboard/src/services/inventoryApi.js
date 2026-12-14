@@ -8,13 +8,19 @@ export const getInventory = async (params = {}) => {
   if (bId) queryParams.branch_id = bId;
   const mId = params.medicine_id ?? params.medicineId;
   if (mId) queryParams.medicine_id = mId;
+  if (params.search) queryParams.search = String(params.search).trim();
+  const paginated = Boolean(params.page || params.limit);
+  if (params.page) queryParams.page = String(params.page);
+  if (params.limit) queryParams.limit = String(params.limit);
 
   const query = new URLSearchParams(queryParams).toString();
-  const data = await apiRequest(`/inventory${query ? `?${query}` : ''}`);
-  if (USE_MOCK) return data;
+  const payload = await apiRequest(`/inventory${query ? `?${query}` : ''}`, paginated ? { raw: true } : {});
+  if (USE_MOCK) return payload;
 
+  const data = paginated ? payload?.data : payload;
   const rows = Array.isArray(data) ? data : data?.items || [];
   return {
+    ...(paginated && payload?.pagination ? { pagination: payload.pagination } : {}),
     items: rows.map((row) => ({
       id: row.inventory_id,
       branchId: row.branch_id,

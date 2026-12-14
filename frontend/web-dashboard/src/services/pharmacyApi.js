@@ -1,5 +1,5 @@
 import { apiRequest } from './apiClient';
-import { canManageAdmin, getUser } from './authStore';
+import { canManageAdmin, getToken, getUser } from './authStore';
 import { getInventory } from './inventoryApi';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
@@ -662,6 +662,87 @@ export const askChatbot = async (question, branchId = null, history = []) => {
   return {
     ...data,
     reply: data?.answer ?? data?.reply ?? 'No response returned.',
+  };
+};
+
+export const askChatbotStream = async (
+  question,
+  branchId = null,
+  history = [],
+  { onStatus, onChunk } = {},
+) => {
+  if (USE_MOCK) {
+    const res = await askChatbot(question, branchId, history);
+    onChunk?.(res.reply);
+    return res;
+  }
+
+  const baseUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '';
+  const token = getToken();
+  const response = await fetch(`${baseUrl}/chatbot/ask-stream`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      question,
+      history: Array.isArray(history) ? history.slice(-10) : [],
+      ...(branchId ? { branch_id: Number(branchId) } : {}),
+    }),
+  });
+
+  if (!response.ok || !response.body) {
+    const fallback = await askChatbot(question, branchId, history);
+    onChunk?.(fallback.reply);
+    return fallback;
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let assembled = '';
+  let finalMeta = null;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() || '';
+
+    for (const frame of frames) {
+      const lines = frame.split('\n');
+      let eventName = 'message';
+      let dataStr = '';
+      for (const l of lines) {
+        if (l.startsWith('event:')) eventName = l.slice(6).trim();
+        else if (l.startsWith('data:')) dataStr += l.slice(5).trim();
+      }
+      if (!dataStr) continue;
+      let parsed = null;
+      try {
+        parsed = JSON.parse(dataStr);
+      } catch {
+        continue;
+      }
+      if (eventName === 'status') {
+        onStatus?.(parsed);
+      } else if (eventName === 'chunk' && typeof parsed.text === 'string') {
+        assembled += parsed.text;
+        onChunk?.(assembled);
+      } else if (eventName === 'done') {
+        finalMeta = parsed;
+      } else if (eventName === 'error') {
+        throw new Error(parsed.message || 'Chatbot stream failed');
+      }
+    }
+  }
+
+  const reply = finalMeta?.answer ?? assembled ?? 'No response returned.';
+  return {
+    ...(finalMeta || {}),
+    reply,
   };
 };
 

@@ -161,9 +161,41 @@ export function Button({ children, variant = 'primary', className = '', style = 
   );
 }
 
-export function AsyncState({ loading, error, empty, emptyMessage, children }) {
+export function SkeletonBlock({ rows = 5 }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '6px 0' }}>
+      <div className="skeleton-shimmer" style={{ height: '14px', width: '38%', borderRadius: '8px' }} />
+      {Array.from({ length: rows }).map((_, idx) => (
+        <div
+          key={idx}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '2fr 1.2fr 1fr 0.9fr',
+            gap: '12px',
+            alignItems: 'center',
+            padding: '10px 0',
+            borderBottom: '1px solid var(--border-soft)',
+          }}
+        >
+          <div className="skeleton-shimmer" style={{ height: '13px', width: `${72 + (idx % 3) * 8}%`, borderRadius: '6px' }} />
+          <div className="skeleton-shimmer" style={{ height: '12px', width: '68%', borderRadius: '6px' }} />
+          <div className="skeleton-shimmer" style={{ height: '12px', width: '54%', borderRadius: '6px' }} />
+          <div className="skeleton-shimmer" style={{ height: '24px', width: '78%', borderRadius: '999px' }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function AsyncState({ loading, error, empty, emptyMessage, skeletonRows = 5, children }) {
   const { tr } = usePreferences();
-  if (loading) return <p style={{ color: 'var(--text-secondary)', margin: 0 }}>{tr('Loading...', 'جاري التحميل...')}</p>;
+  if (loading) {
+    return (
+      <div role="status" aria-busy="true" aria-label={tr('Loading...', 'جاري التحميل...')}>
+        <SkeletonBlock rows={skeletonRows} />
+      </div>
+    );
+  }
   if (error) return <p role="alert" style={{ color: '#fb7185', margin: 0 }}>{error}</p>;
   if (empty) return <p style={{ color: 'var(--text-secondary)', margin: 0 }}>{emptyMessage || tr('No records found.', 'لا توجد سجلات.')}</p>;
   return children;

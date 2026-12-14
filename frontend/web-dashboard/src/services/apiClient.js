@@ -5,39 +5,101 @@ const BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_U
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 let redirectingToLogin = false;
 
+const GET_CACHE_TTL_MS = 15_000;
+const GET_CACHE_MAX_ENTRIES = 120;
+const inFlightGets = new Map();
+const getCache = new Map();
+
+const isCacheableGet = (path, options) => {
+  const method = String(options.method || 'GET').toUpperCase();
+  if (method !== 'GET' || options.noCache) return false;
+  if (
+    path.startsWith('/auth/') ||
+    path.startsWith('/health') ||
+    path.includes('/progress') ||
+    path.includes('/monitoring/status')
+  ) {
+    return false;
+  }
+  return true;
+};
+
+export function clearApiCache() {
+  getCache.clear();
+}
+
 export async function apiRequest(path, options = {}) {
   if (USE_MOCK) return mockRequest(path, options);
 
+  const method = String(options.method || 'GET').toUpperCase();
   const token = getToken();
+  const cacheable = isCacheableGet(path, options);
+  const cacheKey = cacheable ? `${token || 'anon'}|${options.raw ? 'raw' : 'data'}|${path}` : null;
+
+  if (method !== 'GET') {
+    getCache.clear();
+  }
+
+  if (cacheKey) {
+    const cached = getCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < GET_CACHE_TTL_MS) {
+      return cached.value;
+    }
+    if (inFlightGets.has(cacheKey)) {
+      return inFlightGets.get(cacheKey);
+    }
+  }
+
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
 
-  const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
-  const payload = await response.json().catch(() => null);
+  const runFetch = async () => {
+    const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+    const payload = await response.json().catch(() => null);
 
-  if (
-    response.status === 401 &&
-    !path.startsWith('/auth/login') &&
-    !path.startsWith('/auth/setup-admin') &&
-    !path.startsWith('/auth/change-password')
-  ) {
-    clearSession();
-    if (typeof window !== 'undefined' && window.location.pathname !== '/login' && !redirectingToLogin) {
-      redirectingToLogin = true;
-      window.location.assign('/login');
+    if (
+      response.status === 401 &&
+      !path.startsWith('/auth/login') &&
+      !path.startsWith('/auth/setup-admin') &&
+      !path.startsWith('/auth/change-password')
+    ) {
+      getCache.clear();
+      clearSession();
+      if (typeof window !== 'undefined' && window.location.pathname !== '/login' && !redirectingToLogin) {
+        redirectingToLogin = true;
+        window.location.assign('/login');
+      }
     }
+
+    if (!response.ok || payload?.success === false) {
+      const detail = Array.isArray(payload?.errors) && payload.errors.length > 0 ? ` (${payload.errors.join(', ')})` : '';
+      const msg = payload?.message || payload?.error?.message || `Request failed (${response.status})`;
+      const error = new Error(`${msg}${detail}`);
+      error.status = response.status;
+      throw error;
+    }
+
+    const result = options.raw ? payload : payload?.data;
+    if (cacheKey) {
+      if (getCache.size >= GET_CACHE_MAX_ENTRIES) {
+        const oldestKey = getCache.keys().next().value;
+        if (oldestKey) getCache.delete(oldestKey);
+      }
+      getCache.set(cacheKey, { ts: Date.now(), value: result });
+    }
+    return result;
+  };
+
+  if (!cacheKey) {
+    return runFetch();
   }
 
-  if (!response.ok || payload?.success === false) {
-    const detail = Array.isArray(payload?.errors) && payload.errors.length > 0 ? ` (${payload.errors.join(', ')})` : '';
-    const msg = payload?.message || payload?.error?.message || `Request failed (${response.status})`;
-    const error = new Error(`${msg}${detail}`);
-    error.status = response.status;
-    throw error;
-  }
-  if (options.raw) return payload;
-  return payload?.data;
+  const promise = runFetch().finally(() => {
+    inFlightGets.delete(cacheKey);
+  });
+  inFlightGets.set(cacheKey, promise);
+  return promise;
 }

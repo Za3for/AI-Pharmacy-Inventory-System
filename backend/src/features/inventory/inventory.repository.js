@@ -1,13 +1,57 @@
 const pool = require("../../config/db");
 
-const findInventory = async ({
+const buildInventoryWhere = ({
   branchId = null,
   medicineId = null,
   expiringWithinDays = null,
   includeExpired = true,
   lowStockOnly = false,
+  search = null,
 } = {}) => {
-  let sql = `
+  const conditions = [];
+  const params = [];
+
+  if (branchId) {
+    conditions.push(`i.branch_id = ?`);
+    params.push(branchId);
+  }
+  if (medicineId) {
+    conditions.push(`m.medicine_id = ?`);
+    params.push(medicineId);
+  }
+  if (!includeExpired) {
+    conditions.push(`b.expiry_date > CURDATE()`);
+  }
+  if (typeof expiringWithinDays === "number") {
+    conditions.push(`b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)`);
+    params.push(expiringWithinDays);
+  }
+  if (lowStockOnly) {
+    conditions.push(`(i.quantity - i.reserved_quantity) <= COALESCE(op.min_quantity, m.minimum_stock)`);
+  }
+  if (search) {
+    const like = `%${search}%`;
+    conditions.push(`(m.medicine_name LIKE ? OR b.batch_number LIKE ? OR m.barcode LIKE ?)`);
+    params.push(like, like, like);
+  }
+
+  return {
+    whereSql: conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "",
+    params,
+  };
+};
+
+const findInventory = async (filters = {}) => {
+  const { page = null, limit = null } = filters;
+  const fromSql = `
+    FROM inventory i
+    INNER JOIN branches br ON i.branch_id = br.branch_id
+    INNER JOIN batches b ON i.batch_id = b.batch_id
+    INNER JOIN medicines m ON b.medicine_id = m.medicine_id
+    LEFT JOIN branch_orderpoints op
+      ON op.branch_id = i.branch_id AND op.medicine_id = m.medicine_id AND op.is_active = 1
+  `;
+  const selectSql = `
     SELECT
       i.inventory_id,
       i.branch_id,
@@ -48,43 +92,33 @@ const findInventory = async ({
         ) <= CURDATE()
       ) AS is_past_removal_date,
       i.updated_at
-    FROM inventory i
-    INNER JOIN branches br ON i.branch_id = br.branch_id
-    INNER JOIN batches b ON i.batch_id = b.batch_id
-    INNER JOIN medicines m ON b.medicine_id = m.medicine_id
-    LEFT JOIN branch_orderpoints op
-      ON op.branch_id = i.branch_id AND op.medicine_id = m.medicine_id AND op.is_active = 1
   `;
 
-  const conditions = [];
-  const params = [];
+  const { whereSql, params } = buildInventoryWhere(filters);
+  const orderSql = ` ORDER BY i.branch_id ASC, b.expiry_date ASC, m.medicine_name ASC`;
 
-  if (branchId) {
-    conditions.push(`i.branch_id = ?`);
-    params.push(branchId);
-  }
-  if (medicineId) {
-    conditions.push(`m.medicine_id = ?`);
-    params.push(medicineId);
-  }
-  if (!includeExpired) {
-    conditions.push(`b.expiry_date > CURDATE()`);
-  }
-  if (typeof expiringWithinDays === "number") {
-    conditions.push(`b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)`);
-    params.push(expiringWithinDays);
-  }
-  if (lowStockOnly) {
-    conditions.push(`(i.quantity - i.reserved_quantity) <= COALESCE(op.min_quantity, m.minimum_stock)`);
-  }
-
-  if (conditions.length > 0) {
-    sql += ` WHERE ${conditions.join(" AND ")}`;
+  if (page || limit) {
+    const safeLimit = Math.max(1, Math.min(500, Math.trunc(Number(limit || 20))));
+    const safePage = Math.max(1, Math.trunc(Number(page || 1)));
+    const offset = (safePage - 1) * safeLimit;
+    const [[countRow]] = await pool.execute(`SELECT COUNT(*) AS total ${fromSql}${whereSql}`, params);
+    const total = Number(countRow?.total || 0);
+    const [rows] = await pool.execute(
+      `${selectSql}${fromSql}${whereSql}${orderSql} LIMIT ${safeLimit} OFFSET ${offset}`,
+      params,
+    );
+    return {
+      rows,
+      pagination: {
+        page: safePage,
+        limit: safeLimit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+      },
+    };
   }
 
-  sql += ` ORDER BY i.branch_id ASC, b.expiry_date ASC, m.medicine_name ASC`;
-
-  const [rows] = await pool.execute(sql, params);
+  const [rows] = await pool.execute(`${selectSql}${fromSql}${whereSql}${orderSql}`, params);
   return rows;
 };
 

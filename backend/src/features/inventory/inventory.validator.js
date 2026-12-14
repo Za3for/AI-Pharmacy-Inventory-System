@@ -61,6 +61,23 @@ const validateGetInventoryQuery = (req, res, next) => {
     else return next(new AppError("Invalid low_stock query parameter.", 400));
   }
 
+  const { search, page, limit } = req.query;
+  if (search !== undefined && String(search).trim() !== "") {
+    filters.search = String(search).trim().slice(0, 100);
+  }
+  if (page !== undefined && page !== "") {
+    const parsedPage = parsePositiveInt(page);
+    if (!parsedPage) return next(new AppError("Invalid page query parameter.", 400));
+    filters.page = parsedPage;
+  }
+  if (limit !== undefined && limit !== "") {
+    const parsedLimit = parsePositiveInt(limit);
+    if (!parsedLimit || parsedLimit > 500) {
+      return next(new AppError("limit must be an integer between 1 and 500.", 400));
+    }
+    filters.limit = parsedLimit;
+  }
+
   req.validatedQuery = filters;
   return next();
 };

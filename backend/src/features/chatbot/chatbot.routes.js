@@ -10,6 +10,7 @@ const router = express.Router();
 router.use(authenticateToken);
 
 router.post("/ask", aiLimiter, validateChatbotQuestion, chatbotController.ask);
+router.post("/ask-stream", aiLimiter, validateChatbotQuestion, chatbotController.askStream);
 router.post(
   "/execute-action",
   authorizeRoles("admin", "manager"),

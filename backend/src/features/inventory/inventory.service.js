@@ -31,11 +31,17 @@ const formatInventoryItem = (row) => ({
 
 const getInventory = async (filters, user) => {
   const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
-  const rows = await inventoryRepository.findInventory({
+  const res = await inventoryRepository.findInventory({
     ...filters,
     branchId: scopedBranchId,
   });
-  return rows.map(formatInventoryItem);
+  if (res && !Array.isArray(res) && Array.isArray(res.rows)) {
+    return {
+      items: res.rows.map(formatInventoryItem),
+      pagination: res.pagination,
+    };
+  }
+  return res.map(formatInventoryItem);
 };
 
 const getMovements = async (filters, user) => {
