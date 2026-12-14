@@ -222,6 +222,30 @@ const deleteBranchCascade = async (branchId) => {
       ? `branch_id = ? OR requested_by IN (${placeholders}) OR approved_by IN (${placeholders})`
       : `branch_id = ?`;
     const purchasesParams = hasUsers ? [branchId, ...userIds, ...userIds] : [branchId];
+
+    // Clean up M5 operational tables before purchases, stock_movements, and users.
+    await execOptionalTable(
+      conn,
+      hasUsers
+        ? `DELETE FROM inventory_scraps WHERE branch_id = ? OR performed_by IN (${placeholders})`
+        : `DELETE FROM inventory_scraps WHERE branch_id = ?`,
+      hasUsers ? [branchId, ...userIds] : [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      hasUsers
+        ? `DELETE FROM cycle_counts WHERE branch_id = ? OR performed_by IN (${placeholders})`
+        : `DELETE FROM cycle_counts WHERE branch_id = ?`,
+      hasUsers ? [branchId, ...userIds] : [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      hasUsers
+        ? `DELETE FROM supplier_returns WHERE branch_id = ? OR performed_by IN (${placeholders}) OR purchase_id IN (SELECT purchase_id FROM purchases WHERE ${purchasesWhere})`
+        : `DELETE FROM supplier_returns WHERE branch_id = ? OR purchase_id IN (SELECT purchase_id FROM purchases WHERE ${purchasesWhere})`,
+      hasUsers ? [branchId, ...userIds, ...purchasesParams] : [branchId, ...purchasesParams],
+    );
+
     await conn.execute(
       `DELETE FROM purchase_items WHERE purchase_id IN (SELECT purchase_id FROM purchases WHERE ${purchasesWhere})`,
       purchasesParams,
@@ -271,9 +295,41 @@ const deleteBranchCascade = async (branchId) => {
       [branchId],
     );
 
+    // Clean up M8 sub-location tables and M7 orderpoints before users & branches.
+    await execOptionalTable(
+      conn,
+      hasUsers
+        ? `DELETE FROM location_transfers WHERE branch_id = ? OR performed_by IN (${placeholders})`
+        : `DELETE FROM location_transfers WHERE branch_id = ?`,
+      hasUsers ? [branchId, ...userIds] : [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM inventory_location_stock WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM branch_locations WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM branch_orderpoints WHERE branch_id = ?`,
+      [branchId],
+    );
     if (hasUsers) {
+      await execOptionalTable(
+        conn,
+        `UPDATE branch_orderpoints SET updated_by = NULL WHERE updated_by IN (${placeholders})`,
+        userIds,
+      );
+    }
+
+    if (hasUsers) {
+      // Preserve tamper-evident audit_logs hash chain by nulling user_id instead of deleting rows.
       await conn.execute(
-        `DELETE FROM audit_logs WHERE user_id IN (${placeholders})`,
+        `UPDATE audit_logs SET user_id = NULL WHERE user_id IN (${placeholders})`,
         userIds,
       );
       await conn.execute(`DELETE FROM users WHERE branch_id = ?`, [branchId]);

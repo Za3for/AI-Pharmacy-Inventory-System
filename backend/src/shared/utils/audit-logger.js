@@ -21,12 +21,10 @@ const computeEntryHash = (prevHash, { userId, action, entityType, entityId, deta
  * @param {{ userId?: number|null, action: string, entityType: string, entityId?: number|null, details?: object|null }} entry
  * @param {import("mysql2/promise").Pool|import("mysql2/promise").PoolConnection} [executor=pool]
  */
-const logAudit = async (
-  { userId = null, action, entityType, entityId = null, details = null },
-  executor = pool,
+const writeAuditRow = async (
+  executor,
+  { userId, action, entityType, entityId, detailsJson },
 ) => {
-  const detailsJson = details ? JSON.stringify(details) : null;
-
   try {
     const [latest] = await executor.execute(
       `SELECT entry_hash FROM audit_logs ORDER BY log_id DESC LIMIT 1 FOR UPDATE`,
@@ -56,6 +54,28 @@ const logAudit = async (
     }
     throw error;
   }
+};
+
+const logAudit = async (
+  { userId = null, action, entityType, entityId = null, details = null },
+  executor = pool,
+) => {
+  const detailsJson = details ? JSON.stringify(details) : null;
+  if (executor === pool && typeof pool.getConnection === "function") {
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      await writeAuditRow(conn, { userId, action, entityType, entityId, detailsJson });
+      await conn.commit();
+    } catch (err) {
+      await conn.rollback();
+      throw err;
+    } finally {
+      conn.release();
+    }
+    return;
+  }
+  await writeAuditRow(executor, { userId, action, entityType, entityId, detailsJson });
 };
 
 module.exports = {

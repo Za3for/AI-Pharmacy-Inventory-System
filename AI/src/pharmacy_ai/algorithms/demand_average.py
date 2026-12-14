@@ -274,7 +274,8 @@ def _compute_demand_from_records(
                 target_stock = min(target_stock, float(orderpoint.max_quantity))
                 if orderpoint.min_quantity > 0:
                     target_stock = max(target_stock, float(orderpoint.min_quantity))
-        retention_stock: float | None = max(add * retention_days, safety_stock)
+        op_min = float(orderpoint.min_quantity) if (orderpoint is not None and orderpoint.min_quantity > 0) else 0.0
+        retention_stock: float | None = max(add * retention_days, safety_stock, op_min)
     else:
         lead_time_stock = None
         safety_stock = None

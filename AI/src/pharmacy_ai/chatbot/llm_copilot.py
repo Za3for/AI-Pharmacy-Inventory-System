@@ -252,6 +252,9 @@ def try_gemini_copilot(
 
     def tool_get_stock_valuation(branch_id: str | None = None) -> dict[str, Any]:
         """Get total stock valuation at purchase cost and retail price, plus usable vs expired/quarantined stock."""
+        role_name = str((context or {}).get("roleName") or "").lower()
+        if role_name and role_name not in ("admin", "manager", "agent"):
+            return {"error": "Access denied: valuation reports require manager or admin role."}
         bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
         return get_stock_valuation(repo, as_of, branch_id=bid).model_dump(mode="json")
 
@@ -292,7 +295,9 @@ def try_gemini_copilot(
         return get_branch_alerts(repo, config, bid, as_of, mid).model_dump(mode="json")
 
     def tool_get_data_quality_summary() -> dict[str, Any]:
-        """Get read-only data quality summary across the inventory database."""
+        """Get read-only data quality summary across the inventory database. Admin only."""
+        if scoped_branch_id is not None:
+            return {"error": "Access denied: chain-wide data quality reports are restricted to central admins."}
         return get_data_quality_summary(repo, as_of).model_dump(mode="json")
 
     pending_action_card: dict[str, Any] | None = None
@@ -376,8 +381,8 @@ def try_gemini_copilot(
                     "target_branch_name": str(row["target_branch_name"]),
                     "medicine_name": str(row["medicine_name"]),
                 }
-            except Exception as err:
-                return {"error": f"Could not inspect recommendation #{rec_id}: {err}"}
+            except Exception:
+                return {"error": f"Could not inspect recommendation #{rec_id}."}
 
         pending_action_card = {
             "action_type": "decide_recommendation",
@@ -413,12 +418,14 @@ def try_gemini_copilot(
     }
 
     contents: list[types.Content] = []
-    for msg in (history or [])[-10:]:
+    for msg in (history or [])[-6:]:
+        if not isinstance(msg, dict) or msg.get("isError"):
+            continue
         role = "model" if msg.get("sender") in ("bot", "assistant", "model") else "user"
-        text = str(msg.get("text") or "").strip()
+        text = str(msg.get("text") or "").strip()[:600]
         if text:
             contents.append(types.Content(role=role, parts=[types.Part.from_text(text=text)]))
-    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=question)]))
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=str(question)[:1000])]))
 
     try:
         client = genai.Client(api_key=api_key)
@@ -468,7 +475,7 @@ def try_gemini_copilot(
                     try:
                         result_obj = fn(**fn_args)
                     except Exception as tool_err:
-                        result_obj = {"error": f"{type(tool_err).__name__}: {tool_err}"}
+                        result_obj = {"error": f"Tool execution failed ({type(tool_err).__name__})."}
                 last_tool_data[fn_name] = result_obj
                 fn_parts.append(
                     types.Part.from_function_response(

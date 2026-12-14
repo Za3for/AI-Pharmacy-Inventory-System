@@ -74,12 +74,21 @@ def get_branch_alerts(
     branch_id = _require_key(branch_id, "branch_id")
     if medicine_id is not None:
         medicine_id = _require_key(medicine_id, "medicine_id")
+    if medicine_id:
+        med_ids = [medicine_id]
+    else:
+        tracked_fn = getattr(repo, "get_tracked_medicine_ids", None)
+        if callable(tracked_fn):
+            med_ids = sorted(tracked_fn(branch_id=branch_id))
+        else:
+            med_ids = [
+                med.medicine_id
+                for med in sorted(repo.get_medicines(), key=lambda item: item.medicine_id)
+                if med.is_active
+            ]
     demand_results = [
-        calculate_demand_metrics(branch_id, medicine_id, repo, config, as_of)
-    ] if medicine_id else [
-        calculate_demand_metrics(branch_id, med.medicine_id, repo, config, as_of)
-        for med in sorted(repo.get_medicines(), key=lambda item: item.medicine_id)
-        if med.is_active
+        calculate_demand_metrics(branch_id, mid, repo, config, as_of)
+        for mid in med_ids
     ]
     n3_results = [calculate_surplus_deficit(result, repo, config, as_of) for result in demand_results]
     batches = repo.get_batches(branch_id=branch_id, medicine_id=medicine_id)
@@ -288,9 +297,15 @@ def get_critical_shortages_and_expiry(
     crit_fn = getattr(repo, "get_medicine_criticality_map", None)
     crit_map: dict[str, int] = crit_fn() if callable(crit_fn) else {}
 
+    tracked_fn = getattr(repo, "get_tracked_medicine_ids", None)
     shortages: list[ShortageItem] = []
     for br in branches:
-        for mid, med in meds.items():
+        if callable(tracked_fn):
+            candidate_ids = sorted(tracked_fn(branch_id=br.branch_id))
+            med_pairs = [(mid, meds[mid]) for mid in candidate_ids if mid in meds]
+        else:
+            med_pairs = list(meds.items())
+        for mid, med in med_pairs:
             demand = calculate_demand_metrics(br.branch_id, mid, repo, config, as_of)
             stock = calculate_surplus_deficit(demand, repo, config, as_of)
             is_stockout = demand.available_stock <= 0 or stock.base_available_stock <= 0

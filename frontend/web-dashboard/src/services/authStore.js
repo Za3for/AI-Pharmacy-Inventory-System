@@ -27,10 +27,15 @@ export const getToken = () => accessToken;
 export const getUser = () => user;
 
 export const clearSession = () => {
+  const prevUserId = user?.id || user?.userId;
   accessToken = null;
   user = null;
   try {
     sessionStorage.removeItem(STORAGE_KEY);
+    if (prevUserId) {
+      localStorage.removeItem(`pharmacy_chatbot_threads_${prevUserId}`);
+    }
+    localStorage.removeItem('pharmacy_chatbot_threads_guest');
   } catch {
     // ignore storage errors
   }

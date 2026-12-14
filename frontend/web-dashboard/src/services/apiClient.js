@@ -18,7 +18,12 @@ export async function apiRequest(path, options = {}) {
   const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
   const payload = await response.json().catch(() => null);
 
-  if (response.status === 401 && !path.startsWith('/auth/login') && !path.startsWith('/auth/setup-admin')) {
+  if (
+    response.status === 401 &&
+    !path.startsWith('/auth/login') &&
+    !path.startsWith('/auth/setup-admin') &&
+    !path.startsWith('/auth/change-password')
+  ) {
     clearSession();
     if (typeof window !== 'undefined' && window.location.pathname !== '/login' && !redirectingToLogin) {
       redirectingToLogin = true;

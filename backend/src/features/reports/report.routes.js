@@ -15,6 +15,14 @@ const authorizeRoles = require("../../shared/middleware/authorize.middleware");
 
 const router = express.Router();
 
+const authorizeRolesOrAgent = (...roles) => {
+  const roleGuard = authorizeRoles(...roles);
+  return (req, res, next) => {
+    if (req.user?.roleName === "agent") return next();
+    return roleGuard(req, res, next);
+  };
+};
+
 router.get(
   "/dashboard",
   authenticateReadOnlyOrAgent,
@@ -46,6 +54,7 @@ router.get(
 router.get(
   "/sales-summary",
   authenticateReadOnlyOrAgent,
+  authorizeRolesOrAgent("admin", "manager"),
   validateSalesSummaryQuery,
   reportController.getSalesSummary,
 );
@@ -53,6 +62,7 @@ router.get(
 router.get(
   "/valuation",
   authenticateReadOnlyOrAgent,
+  authorizeRolesOrAgent("admin", "manager"),
   validateBranchOnlyQuery,
   reportController.getInventoryValuation,
 );

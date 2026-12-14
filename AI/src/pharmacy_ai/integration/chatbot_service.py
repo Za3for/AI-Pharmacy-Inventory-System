@@ -15,14 +15,10 @@ from __future__ import annotations
 
 import hmac
 import json
-
-import re
-from datetime import date, timedelta
-
 import os
 import re
-from datetime import date
-
+import threading
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable
 
@@ -126,12 +122,6 @@ def _is_arabic(question: str, context: dict[str, Any] | None = None) -> bool:
     if context and str(context.get("language", "")).lower().startswith("ar"):
         return True
     return False
-
-
-_ALERT_WORDS = ("alert", "تنبيه", "low stock", "shortage", "نقص", "expir", "منتهي", "انتهاء", "surplus", "فائض")
-_BATCH_WORDS = ("batch", "دفعة", "تشغيلة", "باتش")
-_QUALITY_WORDS = ("data quality", "جودة البيانات", "quality")
-_STATUS_WORDS = ("stock", "inventory", "status", "demand", "مخزون", "رصيد", "كمية", "طلب", "عجز", "deficit")
 
 
 def _find_branch(question: str, context_branch: Any, repo: InventoryReadRepository) -> str | None:
@@ -543,11 +533,30 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
     if not api_key:
         raise ValueError("AI_AGENT_API_KEY must be set (and match backend/.env) before starting the AI HTTP service.")
 
+    concurrency_guard = threading.BoundedSemaphore(16)
+
+    class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
     class Handler(BaseHTTPRequestHandler):
+        timeout = 15
+        server_version = "pharmacy-ai"
+        sys_version = ""
+
         def _send(self, code: int, body: dict[str, Any]) -> None:
             raw = json.dumps(body, default=str).encode("utf-8")
-            self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(raw)))
-            self.end_headers(); self.wfile.write(raw)
+            try:
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(raw)
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                return
 
         def do_GET(self) -> None:  # noqa: N802
             self._send(200, {"status": "ok"}) if self.path == "/health" else self._send(404, {"error": "not found"})
@@ -564,8 +573,12 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                 return self._send(413, {"error": "payload too large"})
             try:
                 payload = json.loads(self.rfile.read(content_len) or b"{}")
-            except (ValueError, json.JSONDecodeError):
+            except (ValueError, json.JSONDecodeError, OSError):
                 return self._send(400, {"error": "invalid JSON"})
+            if not isinstance(payload, dict):
+                return self._send(400, {"error": "JSON body must be an object"})
+            if not concurrency_guard.acquire(blocking=True, timeout=5):
+                return self._send(503, {"error": "service busy"})
             route = self.path.split("?", 1)[0].rstrip("/")
             close: Callable[[], None] | None = None
             try:
@@ -599,9 +612,13 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                 self._send(500, {"error": type(error).__name__})
             finally:
                 if close is not None:
-                    close()
+                    try:
+                        close()
+                    except Exception:
+                        pass
+                concurrency_guard.release()
 
         def log_message(self, *args: Any) -> None:
             return
 
-    return ThreadingHTTPServer((host, port), Handler)
+    return BoundedThreadingHTTPServer((host, port), Handler)

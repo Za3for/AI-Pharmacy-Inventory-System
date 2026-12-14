@@ -86,6 +86,14 @@ const adjustInventory = async ({ branch_id, batch_id, delta, reason }, user) => 
       batch_id,
       delta,
     );
+    if (delta < 0) {
+      await inventoryRepository.reconcileSellableLocationsTx?.(
+        conn,
+        targetBranchId,
+        batch_id,
+        newQty,
+      );
+    }
 
     const movementId = await inventoryRepository.insertStockMovement(conn, {
       branch_id: targetBranchId,
@@ -183,6 +191,12 @@ const createScrap = async ({ branch_id, batch_id, quantity, reason, notes }, use
       targetBranchId,
       batch_id,
       -quantity,
+    );
+    await inventoryRepository.reconcileSellableLocationsTx?.(
+      conn,
+      targetBranchId,
+      batch_id,
+      currentQty - quantity,
     );
 
     const scrapId = await inventoryRepository.insertScrap(conn, {
@@ -337,6 +351,14 @@ const createCycleCount = async ({ branch_id, items, notes }, user) => {
           row.batch_id,
           row.variance_quantity,
         );
+        if (row.variance_quantity < 0) {
+          await inventoryRepository.reconcileSellableLocationsTx?.(
+            conn,
+            targetBranchId,
+            row.batch_id,
+            row.counted_quantity,
+          );
+        }
 
         movementId = await inventoryRepository.insertStockMovement(conn, {
           branch_id: targetBranchId,

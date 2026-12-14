@@ -34,6 +34,7 @@ export default function Medicines() {
   const user = getUser();
   const isAdmin = canManageAdmin(user);
   const canEditCatalog = isAdmin || ['manager', 'branch_manager', 'inventory_staff'].includes(user?.role);
+  const canDeleteUom = isAdmin || ['manager', 'branch_manager'].includes(user?.role);
   const reqSeqRef = useRef(0);
 
   const fetchCatalog = (targetPage = page, targetSearch = search, targetCategory = category) => {
@@ -54,7 +55,11 @@ export default function Medicines() {
   };
 
   useEffect(() => {
-    fetchCatalog(page, search, category);
+    const delay = search ? 300 : 0;
+    const timer = setTimeout(() => {
+      fetchCatalog(page, search, category);
+    }, delay);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, search, category]);
 
@@ -256,11 +261,10 @@ export default function Medicines() {
               <thead>
                 <tr>
                   <th>{tr('Medicine', 'الدواء')}</th>
-                  <th>{tr('Generic', 'الاسم العلمي')}</th>
                   <th>{tr('Barcode (EAN-13)', 'الباركود')}</th>
                   <th>{tr('Category', 'التصنيف')}</th>
                   <th>{tr('Unit Price', 'سعر الوحدة')}</th>
-                  <th>{tr('Min Threshold', 'الحد الأدنى')}</th>
+                  <th>{tr('Min', 'الحد الأدنى')}</th>
                   <th>{isAdmin ? tr('Network Stock', 'رصيد الشبكة') : tr('Branch Stock', 'رصيد الفرع')}</th>
                   {canEditCatalog && <th>{tr('Action', 'إجراء')}</th>}
                 </tr>
@@ -268,8 +272,14 @@ export default function Medicines() {
               <tbody>
                 {items.map((m) => (
                   <tr key={m.id}>
-                    <td style={{ fontWeight: 600 }}>{m.name}</td>
-                    <td style={{ color: 'var(--text-secondary)' }}>{m.genericName}</td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{m.name}</div>
+                      {m.genericName && (
+                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                          {m.genericName}
+                        </div>
+                      )}
+                    </td>
                     <td style={{ fontFamily: 'monospace', fontSize: '12px', color: 'var(--text-secondary)' }}>{m.barcode || '—'}</td>
                     <td>{m.category}</td>
                     <td>{m.unitPrice > 0 ? `EGP ${m.unitPrice.toLocaleString()}` : '—'}</td>
@@ -549,14 +559,16 @@ export default function Medicines() {
                               .join(' · ') || '—'}
                           </td>
                           <td>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteUom(u.uom_id)}
-                              style={{ background: 'none', border: 'none', color: '#fb7185', cursor: 'pointer' }}
-                              aria-label={tr('Delete UoM', 'حذف الوحدة')}
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {canDeleteUom && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUom(u.uom_id)}
+                                style={{ background: 'none', border: 'none', color: '#fb7185', cursor: 'pointer' }}
+                                aria-label={tr('Delete UoM', 'حذف الوحدة')}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </td>
                         </tr>
                       ))}

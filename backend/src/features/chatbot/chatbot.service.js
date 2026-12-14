@@ -166,7 +166,7 @@ const executeChatbotAction = async ({ action_type, payload }, user) => {
     const result =
       payload.decision === "reject"
         ? await recommendationService.rejectRecommendation(recId, user)
-        : await recommendationService.approveRecommendation(recId, user);
+        : await recommendationService.approveRecommendation(recId, {}, user);
 
     await auditLogger.logAudit({
       userId: user.userId,

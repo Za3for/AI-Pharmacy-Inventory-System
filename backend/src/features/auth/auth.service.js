@@ -147,7 +147,12 @@ const forgotPassword = async (email) => {
     details: { email: user.email },
   });
 
-  if (env.nodeEnv !== "production") {
+  // Fail-closed: only expose reset_token in automated tests or explicit local dev opt-in.
+  if (
+    env.nodeEnv === "test" ||
+    process.env.NODE_TEST_CONTEXT !== undefined ||
+    (env.nodeEnv === "development" && process.env.ALLOW_DEV_RESET_TOKEN === "true")
+  ) {
     return { message: genericMessage, reset_token: resetToken };
   }
 

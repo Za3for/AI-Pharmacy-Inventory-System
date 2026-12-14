@@ -492,6 +492,7 @@ export default function Sales() {
 
   const handleRegisterSale = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     const lines =
       cart.length > 0
         ? cart
@@ -568,7 +569,7 @@ export default function Sales() {
   };
 
   const handleQuickReturn = async (sale) => {
-    if (!sale.batchId) return;
+    if (!sale.batchId || submitting) return;
     setSubmitting(true);
     setError('');
     setNotice('');

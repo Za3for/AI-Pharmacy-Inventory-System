@@ -101,6 +101,12 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
           batchInv.inventory_id,
           item.quantity,
         );
+        await inventoryRepository.reconcileSellableLocationsTx?.(
+          conn,
+          targetBranchId,
+          batchInv.batch_id,
+          Number(batchInv.quantity) - item.quantity,
+        );
         const movementId = await inventoryRepository.insertStockMovement(conn, {
           branch_id: targetBranchId,
           batch_id: batchInv.batch_id,
@@ -159,6 +165,12 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
           );
 
           await saleRepository.deductInventoryQuantity(conn, batchInv.inventory_id, take);
+          await inventoryRepository.reconcileSellableLocationsTx?.(
+            conn,
+            targetBranchId,
+            batchInv.batch_id,
+            Number(batchInv.quantity) - take,
+          );
           const movementId = await inventoryRepository.insertStockMovement(conn, {
             branch_id: targetBranchId,
             batch_id: batchInv.batch_id,

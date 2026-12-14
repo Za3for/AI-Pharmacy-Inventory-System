@@ -139,7 +139,18 @@ const lockSourceInventoryForTransfer = async (conn, branchId, batchId) => {
        i.inventory_id,
        i.quantity,
        i.reserved_quantity,
-       (i.quantity - i.reserved_quantity) AS available_quantity,
+       GREATEST(
+         0,
+         (i.quantity - i.reserved_quantity) - COALESCE((
+           SELECT SUM(ils.quantity)
+           FROM inventory_location_stock ils
+           INNER JOIN branch_locations bl
+             ON bl.branch_id = ils.branch_id AND bl.location_id = ils.location_id
+           WHERE ils.branch_id = i.branch_id
+             AND ils.batch_id = i.batch_id
+             AND bl.is_sellable = 0
+         ), 0)
+       ) AS available_quantity,
        b.batch_number,
        (b.expiry_date <= CURDATE()) AS is_expired
      FROM inventory i

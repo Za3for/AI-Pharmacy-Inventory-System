@@ -3,6 +3,7 @@
 
   --bg-shell: #141216;
   --bg-surface: rgba(18, 18, 22, 0.76);
+  --surface-1: #18181f;
   --bg-soft: rgba(255, 255, 255, 0.08);
   --bg-muted: rgba(255, 255, 255, 0.12);
   --bg-sidebar: rgba(24, 22, 26, 0.78);
@@ -21,6 +22,7 @@
   --text-success: #4ade80;
   --text-danger: #fb7185;
   --border-soft: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
   --scrollbar-thumb: rgba(255, 255, 255, 0.22);
   --scrollbar-track: transparent;
 
@@ -36,6 +38,7 @@
   color-scheme: dark;
   --bg-shell: #090d1a;
   --bg-surface: rgba(12, 18, 34, 0.74);
+  --surface-1: #0e1629;
   --bg-soft: rgba(147, 197, 253, 0.09);
   --bg-muted: rgba(147, 197, 253, 0.14);
   --bg-sidebar: rgba(14, 21, 38, 0.78);
@@ -54,6 +57,7 @@
   --text-success: #4ade80;
   --text-danger: #fb7185;
   --border-soft: rgba(147, 197, 253, 0.16);
+  --border-strong: rgba(147, 197, 253, 0.28);
 }
 
 [data-theme='blue'] body {
@@ -548,7 +552,7 @@ a:focus-visible {
   bottom: 16px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 60;
+  z-index: 40;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -561,6 +565,7 @@ a:focus-visible {
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.12);
   max-width: calc(100vw - 24px);
   overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .floating-dock-link {
@@ -1155,18 +1160,38 @@ a:focus-visible {
     margin-inline-start: 0;
   }
 
+  .app-shell {
+    padding: 12px 12px 96px;
+  }
+
+  .floating-dock {
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .floating-dock-link {
+    padding: 6px 10px;
+    font-size: 11.5px;
+    gap: 5px;
+  }
+
   .app-sidebar {
     position: fixed;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     bottom: 0;
-    z-index: 45;
+    z-index: 50;
     width: 268px;
     transform: translateX(-100%);
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .app-sidebar.is-open {
+  [dir='rtl'] .app-sidebar {
+    transform: translateX(100%);
+  }
+
+  .app-sidebar.is-open,
+  [dir='rtl'] .app-sidebar.is-open {
     transform: translateX(0);
   }
 

@@ -716,6 +716,55 @@ const insertLocationTransferTx = async (
   return result.insertId;
 };
 
+const reconcileSellableLocationsTx = async (conn, branchId, batchId, newTotalQty = null) => {
+  if (!conn || typeof conn.execute !== "function") return;
+  try {
+    let targetTotal = newTotalQty;
+    if (targetTotal === null || targetTotal === undefined) {
+      const [invRows] = await conn.execute(
+        `SELECT quantity FROM inventory WHERE branch_id = ? AND batch_id = ? LIMIT 1`,
+        [branchId, batchId],
+      );
+      targetTotal = Number(invRows?.[0]?.quantity ?? 0);
+    }
+    targetTotal = Math.max(0, Number(targetTotal));
+
+    const [locRows] = await conn.execute(
+      `SELECT ils.loc_stock_id, ils.location_id, ils.quantity, bl.is_sellable, bl.is_default
+       FROM inventory_location_stock ils
+       INNER JOIN branch_locations bl
+         ON bl.branch_id = ils.branch_id AND bl.location_id = ils.location_id
+       WHERE ils.branch_id = ? AND ils.batch_id = ? AND ils.quantity > 0
+       ORDER BY bl.is_sellable DESC, bl.is_default DESC, ils.quantity DESC, ils.location_id ASC
+       FOR UPDATE`,
+      [branchId, batchId],
+    );
+    if (!Array.isArray(locRows) || locRows.length === 0) return;
+
+    const totalAllocated = locRows.reduce((sum, r) => sum + Number(r.quantity || 0), 0);
+    let excess = totalAllocated - targetTotal;
+    if (excess <= 0) return;
+
+    // Only deduct from sellable locations; never silently drain Quarantine (is_sellable = 0).
+    for (const row of locRows) {
+      if (excess <= 0) break;
+      if (!row.is_sellable) continue;
+      const take = Math.min(excess, Number(row.quantity || 0));
+      if (take <= 0) continue;
+      await conn.execute(
+        `UPDATE inventory_location_stock
+         SET quantity = quantity - ?
+         WHERE loc_stock_id = ?`,
+        [take, row.loc_stock_id],
+      );
+      excess -= take;
+    }
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) return;
+    throw err;
+  }
+};
+
 module.exports = {
   findInventory,
   findMovements,
@@ -742,4 +791,5 @@ module.exports = {
   getAllocatedSumForBatchTx,
   upsertLocationStockDeltaTx,
   insertLocationTransferTx,
+  reconcileSellableLocationsTx,
 };

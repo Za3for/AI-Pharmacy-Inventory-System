@@ -80,8 +80,9 @@ const createTransfer = async (
     throw new AppError("Destination branch not found or inactive", 400);
   }
 
+  const sortedItems = [...items].sort((a, b) => Number(a.batch_id) - Number(b.batch_id));
   const transferId = await withTransaction(pool, async (conn) => {
-    for (const item of items) {
+    for (const item of sortedItems) {
       const inv = await transferRepository.lockSourceInventoryForTransfer(
         conn,
         source_branch_id,
@@ -337,6 +338,12 @@ const dispatchTransfer = async (transferId, user) => {
         transfer.source_branch_id,
         item.batch_id,
         qty,
+      );
+      await inventoryRepository.reconcileSellableLocationsTx?.(
+        conn,
+        transfer.source_branch_id,
+        item.batch_id,
+        Number(inv.quantity) - qty,
       );
       await inventoryRepository.insertStockMovement(conn, {
         branch_id: transfer.source_branch_id,

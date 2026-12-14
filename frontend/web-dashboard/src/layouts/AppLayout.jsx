@@ -12,15 +12,21 @@ export default function AppLayout() {
   const { t, tr } = usePreferences();
   const user = getUser();
   const isAdmin = canManageAdmin(user);
+  const canSeeSales = isAdmin || ['manager', 'branch_manager', 'pharmacist'].includes(user?.role);
+  const canSeeOps = isAdmin || ['manager', 'branch_manager', 'inventory_staff'].includes(user?.role);
 
   const dockItems = [
     { to: '/', label: t('dashboard'), icon: LayoutDashboard, end: true },
     ...(isAdmin ? [{ to: '/branches', label: t('branches'), icon: Building2 }] : []),
     { to: '/inventory', label: t('inventory'), icon: Pill },
-    { to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp },
-    { to: '/operations', label: tr('Operations', 'العمليات'), icon: ArrowLeftRight },
+    ...(canSeeSales ? [{ to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp }] : []),
+    ...(canSeeOps ? [{ to: '/operations', label: tr('Operations', 'العمليات'), icon: ArrowLeftRight }] : []),
     ...(isAdmin ? [{ to: '/ai-monitoring', label: tr('AI Center', 'الذكاء'), icon: Activity }] : []),
   ];
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [location.pathname]);
 
   useEffect(() => {
     if (!sidebarOpen) return undefined;
@@ -51,7 +57,7 @@ export default function AppLayout() {
       )}
       <div className="app-main-wrap">
         <Navbar onToggleMenu={() => setSidebarOpen((v) => !v)} />
-        <main className="app-content">
+        <main id="main-content" className="app-content">
           <div key={`${location.pathname}${location.search}`} className="page-transition">
             <Outlet />
           </div>

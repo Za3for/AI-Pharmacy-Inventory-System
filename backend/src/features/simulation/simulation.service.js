@@ -230,18 +230,15 @@ const runDumpIntegrityCheck = async () => {
   }
 
   const tmpDump = path.join(ROOT_DIR, "reports", "system-simulation", `.tmp-schema-check-${Date.now()}.sql`);
-  const tmpCnf = path.join(ROOT_DIR, "reports", "system-simulation", `.tmp-my-${Date.now()}.cnf`);
   fs.mkdirSync(path.dirname(tmpDump), { recursive: true });
   let schemaDumpOk = false;
   let dumpBytes = 0;
   let errorMsg = null;
 
   try {
-    fs.writeFileSync(tmpCnf, `[client]\npassword=${env.db.password || ""}\n`, { mode: 0o600 });
     const { stdout } = await execFileAsync(
       MYSQLDUMP_FALLBACK,
       [
-        `--defaults-extra-file=${tmpCnf}`,
         `--host=${env.db.host}`,
         `--port=${env.db.port}`,
         `--user=${env.db.user}`,
@@ -250,7 +247,11 @@ const runDumpIntegrityCheck = async () => {
         "--no-tablespaces",
         env.db.name,
       ],
-      { timeout: 15000, maxBuffer: 4 * 1024 * 1024 }
+      {
+        timeout: 15000,
+        maxBuffer: 4 * 1024 * 1024,
+        env: { ...process.env, MYSQL_PWD: env.db.password || "" },
+      }
     );
     fs.writeFileSync(tmpDump, stdout, "utf8");
     dumpBytes = fs.statSync(tmpDump).size;
@@ -259,7 +260,6 @@ const runDumpIntegrityCheck = async () => {
     errorMsg = err.message;
   } finally {
     if (fs.existsSync(tmpDump)) fs.unlinkSync(tmpDump);
-    if (fs.existsSync(tmpCnf)) fs.unlinkSync(tmpCnf);
   }
 
   return {

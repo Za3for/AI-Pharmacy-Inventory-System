@@ -54,13 +54,22 @@ def run_audit_pipeline(
     all_pipelines = run_inventory_pipeline_batch(n2, n3, repo, config, as_of)
 
     scope_map = {
-        "STOCK_SHORTAGE": {"LOW_STOCK", "CRITICAL_LOW_STOCK"},
+        "STOCK_SHORTAGE": {"LOW_STOCK", "CRITICAL_LOW_STOCK", "SHORTAGE", "STOCKOUT"},
         "SURPLUS_INVENTORY": {"SURPLUS"},
         "EXPIRATION_RISK": {"NEAR_EXPIRY", "EXPIRED_STOCK"},
-        "STOCK_DISTRIBUTION": {"LOW_STOCK", "CRITICAL_LOW_STOCK", "SURPLUS"},
+        "STOCK_DISTRIBUTION": {"LOW_STOCK", "CRITICAL_LOW_STOCK", "SHORTAGE", "STOCKOUT", "SURPLUS"},
     }
     allowed_types = scope_map.get(scope)
 
+    op_fn = getattr(repo, "get_branch_orderpoints", None)
+    op_min_lookup: dict[tuple[str, str], float] = {}
+    if callable(op_fn):
+        try:
+            for op in op_fn():
+                if getattr(op, "is_active", True) and getattr(op, "min_quantity", 0) > 0:
+                    op_min_lookup[(str(op.branch_id), str(op.medicine_id))] = float(op.min_quantity)
+        except Exception:
+            pass
     med_min_stock = {
         str(m.medicine_id): float(getattr(m, "minimum_stock", None) or 20)
         for m in medicines
@@ -76,7 +85,7 @@ def run_audit_pipeline(
             continue
 
         cat = "DATA_INCONSISTENCY"
-        if a_type in ("LOW_STOCK", "CRITICAL_LOW_STOCK"):
+        if a_type in ("LOW_STOCK", "CRITICAL_LOW_STOCK", "SHORTAGE", "STOCKOUT"):
             cat = "STOCK_SHORTAGE"
         elif a_type == "SURPLUS":
             cat = "SURPLUS_INVENTORY"
@@ -87,7 +96,7 @@ def run_audit_pipeline(
 
         n3_row = n3_lookup.get((b_id, str(alert.medicine_id)))
         curr_qty = round(float(n3_row.base_available_stock or 0)) if n3_row else 0
-        min_req = round(med_min_stock.get(str(alert.medicine_id), 20))
+        min_req = round(op_min_lookup.get((b_id, str(alert.medicine_id)), med_min_stock.get(str(alert.medicine_id), 20)))
         if n3_row and n3_row.target_stock is not None and float(n3_row.target_stock) > 0:
             req_qty = max(min_req, round(float(n3_row.target_stock)))
         else:
@@ -123,7 +132,7 @@ def run_audit_pipeline(
             continue
 
         val_status_raw = val.status.value.upper() if hasattr(val.status, "value") else str(val.status).upper()
-        is_valid = val_status_raw in ("APPROVED", "VALID", "VALIDATED", "ACCEPTED")
+        is_valid = val_status_raw in ("APPROVED", "VALID", "VALIDATED", "ACCEPTED", "MANUAL_REVIEW_REQUIRED")
         val_status = "VALIDATED" if is_valid else "REJECTED"
         violations = [str(v) for v in (getattr(val, "violations", None) or [])]
         val_reason = getattr(val, "reason", None)

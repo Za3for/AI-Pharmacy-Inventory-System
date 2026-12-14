@@ -296,11 +296,23 @@ export default function AuthPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
               {mode === 'setup' && <ShieldCheck size={22} color="#3b5bff" />}
               <h2 style={{ margin: 0, fontSize: '23px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                {mode === 'setup' ? t('setupTitle') : t('signInTitle')}
+                {mode === 'setup'
+                  ? t('setupTitle')
+                  : mode === 'forgot'
+                    ? tr('Reset Password', 'إعادة تعيين كلمة المرور')
+                    : mode === 'reset'
+                      ? tr('Set New Password', 'تعيين كلمة مرور جديدة')
+                      : t('signInTitle')}
               </h2>
             </div>
             <p style={{ margin: '0 0 20px', fontSize: '13px', color: 'var(--text-muted)' }}>
-              {mode === 'setup' ? t('setupSubtitle') : t('signInSubtitle')}
+              {mode === 'setup'
+                ? t('setupSubtitle')
+                : mode === 'forgot'
+                  ? tr('Enter your account email to request a password reset token.', 'أدخل بريدك الإلكتروني لطلب رمز إعادة تعيين كلمة المرور.')
+                  : mode === 'reset'
+                    ? tr('Enter your reset token and choose a strong new password.', 'أدخل رمز إعادة التعيين واختر كلمة مرور جديدة قوية.')
+                    : t('signInSubtitle')}
             </p>
 
             {error && (

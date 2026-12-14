@@ -70,7 +70,7 @@ export default function Chatbot() {
     messages: [makeGreetingMessage()],
   });
 
-  const threadsStorageKey = `pharmacy_chatbot_threads_${user?.userId || 'guest'}`;
+  const threadsStorageKey = `pharmacy_chatbot_threads_${user?.id || user?.userId || 'guest'}`;
   const [branches, setBranches] = useState([]);
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [threads, setThreads] = useState(() => {
@@ -187,6 +187,7 @@ export default function Chatbot() {
         {
           id: Date.now() + 1,
           sender: 'bot',
+          isError: true,
           text: `${lang === 'ar' ? 'خطأ' : 'Error'}: ${err.message}`,
           time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         },

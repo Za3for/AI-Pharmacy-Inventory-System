@@ -53,7 +53,25 @@ export default function AdminActionCenter({ onActionCompleted }) {
         getAiAlerts({ severity: 'Critical', status: 'Open', limit: 20 }).catch(() => []),
         getLiveAgentsTelemetry().catch(() => []),
       ]);
-      setNotifications((notifRes.items || []).filter((n) => !n.is_read));
+      const unreadNotifs = (notifRes.items || []).filter((n) => !n.is_read);
+      // Group duplicate Periodic AI Monitoring Report entries so they don't flood the Branch Shortages tab
+      const groupedNotifs = [];
+      let monitoringGroup = null;
+      for (const n of unreadNotifs) {
+        const isPeriodic = /Periodic AI Monitoring Report/i.test(String(n.title || ''));
+        if (isPeriodic) {
+          if (!monitoringGroup) {
+            monitoringGroup = { ...n, _groupCount: 1 };
+            groupedNotifs.push(monitoringGroup);
+          } else {
+            monitoringGroup._groupCount += 1;
+            monitoringGroup.title = `${n.title} (×${monitoringGroup._groupCount})`;
+          }
+        } else {
+          groupedNotifs.push(n);
+        }
+      }
+      setNotifications(groupedNotifs);
       setTransfers((trRes.items || []).filter((t) => t.status === 'pending'));
       setPurchases((puRes.items || []).filter((p) => p.status === 'pending'));
       setRecommendations((recRes.items || []).filter((r) => r.status === 'pending'));

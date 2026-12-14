@@ -86,7 +86,11 @@ const markRead = async (notificationId) => {
 const markAllRead = async ({ userId, branchId, roleName }) => {
   if (roleName === "admin") {
     const [result] = await pool.execute(
-      `UPDATE notifications SET is_read = TRUE WHERE is_read = FALSE`,
+      `UPDATE notifications
+       SET is_read = TRUE
+       WHERE is_read = FALSE
+         AND (user_id = ? OR role_name = 'admin' OR (user_id IS NULL AND role_name IS NULL))`,
+      [userId],
     );
     return result.affectedRows;
   }

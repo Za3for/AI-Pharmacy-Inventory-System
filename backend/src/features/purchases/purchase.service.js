@@ -381,6 +381,11 @@ const createSupplierReturn = async (
         row.batch_id,
         -row.quantity,
       );
+      await inventoryRepository.reconcileSellableLocationsTx?.(
+        conn,
+        targetBranchId,
+        row.batch_id,
+      );
 
       const movementId = await inventoryRepository.insertStockMovement(conn, {
         branch_id: targetBranchId,

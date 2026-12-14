@@ -55,6 +55,10 @@ def main() -> int:
         user=db_user,
         password=db_pass,
         database=db_name,
+        charset="utf8mb4",
+        connect_timeout=5,
+        read_timeout=15,
+        write_timeout=15,
     )
     try:
         repo = SqlInventoryRepository(conn)

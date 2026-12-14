@@ -459,7 +459,17 @@ def run_test_5_db_security(backend_db_user: str | None = None) -> dict[str, Any]
     db_name = env_vals.get("DB_NAME") or os.getenv("DB_NAME", "pharmacy_inventory")
     backend_user = (backend_db_user or backend_env.get("DB_USER") or os.getenv("BACKEND_DB_USER", "")).strip()
 
-    conn = pymysql.connect(host=db_host, port=db_port, user=db_user, password=db_pass, database=db_name)
+    conn = pymysql.connect(
+        host=db_host,
+        port=db_port,
+        user=db_user,
+        password=db_pass,
+        database=db_name,
+        charset="utf8mb4",
+        connect_timeout=5,
+        read_timeout=15,
+        write_timeout=15,
+    )
     grants: list[str] = []
     write_attempts: dict[str, dict[str, Any]] = {}
     any_write_succeeded = False

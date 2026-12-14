@@ -63,6 +63,16 @@ const getDashboardStats = async (branchId = null) => {
  */
 const getLowStockReport = async (branchId = null) => {
   const params = [];
+  const invBranchClause = branchId ? `WHERE i2.branch_id = ?` : ``;
+  const opBranchClause = branchId ? `AND op2.branch_id = ?` : ``;
+  const stockBranchClause = branchId ? `WHERE i.branch_id = ?` : ``;
+  const qBranchClause = branchId ? `AND ils.branch_id = ?` : ``;
+
+  if (branchId) params.push(branchId);
+  if (branchId) params.push(branchId);
+  if (branchId) params.push(branchId);
+  if (branchId) params.push(branchId);
+
   let branchWhere = `br.is_active = TRUE`;
   if (branchId) {
     branchWhere += ` AND br.branch_id = ?`;
@@ -77,32 +87,58 @@ const getLowStockReport = async (branchId = null) => {
        m.medicine_name,
        m.unit,
        COALESCE(op.min_quantity, m.minimum_stock) AS minimum_stock,
-       COALESCE(SUM(
-         CASE
-           WHEN b.expiry_date > CURDATE() THEN (i.quantity - i.reserved_quantity)
-           ELSE 0
-         END
-       ), 0) AS usable_available_quantity
+       COALESCE(stock_agg.usable_available_quantity, 0) AS usable_available_quantity
      FROM (
        SELECT DISTINCT i2.branch_id, b2.medicine_id
        FROM inventory i2
        INNER JOIN batches b2 ON b2.batch_id = i2.batch_id
+       ${invBranchClause}
        UNION
        SELECT op2.branch_id, op2.medicine_id
        FROM branch_orderpoints op2
        WHERE op2.is_active = 1
+       ${opBranchClause}
      ) tracked
      INNER JOIN branches br ON br.branch_id = tracked.branch_id
      INNER JOIN medicines m ON m.medicine_id = tracked.medicine_id
      LEFT JOIN branch_orderpoints op
        ON op.branch_id = br.branch_id AND op.medicine_id = m.medicine_id AND op.is_active = 1
-     LEFT JOIN batches b ON b.medicine_id = m.medicine_id
-     LEFT JOIN inventory i ON i.branch_id = br.branch_id AND i.batch_id = b.batch_id
+     LEFT JOIN (
+       SELECT
+         i.branch_id,
+         b.medicine_id,
+         SUM(
+           CASE
+             WHEN b.expiry_date > CURDATE()
+               AND COALESCE(
+                 b.removal_date,
+                 DATE_SUB(b.expiry_date, INTERVAL COALESCE(m2.removal_days_before_expiry, 0) DAY)
+               ) > CURDATE()
+             THEN GREATEST(0, (i.quantity - i.reserved_quantity) - COALESCE(q.quarantined_qty, 0))
+             ELSE 0
+           END
+         ) AS usable_available_quantity
+       FROM inventory i
+       INNER JOIN batches b ON b.batch_id = i.batch_id
+       INNER JOIN medicines m2 ON m2.medicine_id = b.medicine_id
+       LEFT JOIN (
+         SELECT ils.branch_id, ils.batch_id, SUM(ils.quantity) AS quarantined_qty
+         FROM inventory_location_stock ils
+         INNER JOIN branch_locations bl
+           ON bl.branch_id = ils.branch_id AND bl.location_id = ils.location_id
+         WHERE bl.is_sellable = 0
+         ${qBranchClause}
+         GROUP BY ils.branch_id, ils.batch_id
+       ) q ON q.branch_id = i.branch_id AND q.batch_id = i.batch_id
+       ${stockBranchClause}
+       GROUP BY i.branch_id, b.medicine_id
+     ) stock_agg
+       ON stock_agg.branch_id = br.branch_id AND stock_agg.medicine_id = m.medicine_id
      WHERE ${branchWhere}
        AND m.is_active = TRUE
-     GROUP BY br.branch_id, br.branch_name, m.medicine_id, m.medicine_name, m.unit, COALESCE(op.min_quantity, m.minimum_stock)
      HAVING usable_available_quantity <= minimum_stock
-     ORDER BY br.branch_id ASC, usable_available_quantity ASC, m.medicine_name ASC`,
+     ORDER BY br.branch_id ASC, usable_available_quantity ASC, m.medicine_name ASC
+     LIMIT 500`,
     params,
   );
 

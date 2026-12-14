@@ -156,23 +156,35 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
     const status = activeDetails?.report?.status;
     if (!activeAuditId || (status !== 'RUNNING' && status !== 'PENDING')) return undefined;
 
+    let cancelled = false;
+    let inFlight = false;
+
     const timer = setInterval(async () => {
+      if (inFlight || cancelled) return;
+      inFlight = true;
       try {
         const prog = await getAuditProgressOnly(activeAuditId);
+        if (cancelled) return;
         setProgressEvents(prog.events || []);
         if (prog.audit?.status && prog.audit.status !== 'RUNNING' && prog.audit.status !== 'PENDING') {
           const full = await getAuditFullDetails(activeAuditId);
+          if (cancelled) return;
           setActiveDetails(full);
           setProgressEvents(full.events || []);
           await loadHistory(false);
-          onAuditCompleted?.();
+          if (!cancelled) onAuditCompleted?.();
         }
       } catch {
         // Ignore transient poll errors
+      } finally {
+        inFlight = false;
       }
     }, 1000);
 
-    return () => clearInterval(timer);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeAuditId, activeDetails?.report?.status]);
 

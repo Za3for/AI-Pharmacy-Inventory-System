@@ -71,12 +71,18 @@ def run_historical_backtest(
     for d in demand_results:
         key = (d.branch_id, d.medicine_id)
         pipe = pipeline_by_key.get(key)
-        rec = pipe.decision.recommendation if pipe else None
+        is_blocked = (
+            pipe is not None
+            and getattr(pipe.validation, "status", None) is not None
+            and str(getattr(pipe.validation.status, "value", pipe.validation.status)).upper() == "BLOCKED"
+        )
+        rec = None if (pipe is None or is_blocked) else pipe.decision.recommendation
         rec_qty = float(rec.requested_quantity) if rec is not None else 0.0
         pred_daily = float(d.average_daily_demand or 0.0)
         pred_holdout = pred_daily * holdout_days
         actual = float(actual_by_key.get(key, 0.0))
-        stock_cutoff = float(d.available_stock)
+        # Reconstruct approximate pre-holdout stock by adding back holdout sales consumed after cutoff
+        stock_cutoff = float(d.available_stock) + actual
         exp_units = float(expired_by_key.get(key, 0.0))
 
         items.append(

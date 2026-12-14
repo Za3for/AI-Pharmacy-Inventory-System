@@ -307,7 +307,7 @@ const updateAlertStatus = async (alertId, fields) =>
   tryDb(
     async () => {
       const keys = Object.keys(fields || {}).filter((k) => ALLOWED_ALERT_UPDATE_FIELDS.has(k));
-      if (keys.length === 0) return findAlertById(alertId);
+      if (keys.length === 0) return getAlertById(alertId);
       const sets = keys.map((k) => `${k} = ?`).join(", ");
       const vals = keys.map((k) => fields[k]);
       try {

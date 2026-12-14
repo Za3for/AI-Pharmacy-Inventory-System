@@ -102,6 +102,8 @@ const authenticateToken = async (req, res, next) => {
     roleId: user.role_id,
     roleName: user.role_name,
     branchId: user.branch_id,
+    ...(user.full_name !== undefined ? { fullName: user.full_name } : {}),
+    ...(user.email !== undefined ? { email: user.email } : {}),
   };
 
   return next();

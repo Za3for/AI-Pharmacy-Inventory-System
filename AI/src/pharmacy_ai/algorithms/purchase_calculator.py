@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, timedelta
-from math import ceil
+from math import ceil, lcm
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -108,7 +108,7 @@ def calculate_purchase_recommendation(
         if ops and ops[0].order_multiple > 1:
             order_multiple = int(ops[0].order_multiple)
             flags.append("M7_ORDER_MULTIPLE_APPLIED")
-    effective_pack = max(pack_size, order_multiple)
+    effective_pack = lcm(max(1, int(pack_size)), max(1, int(order_multiple)))
     purchase_quantity = _round_up_pack(quantity_before_pack, effective_pack, rounding.pack_size_rounding_mode.value)
     if purchase_quantity < net_need:
         purchase_quantity = _round_up_pack(net_need, effective_pack, "round_up_to_pack")

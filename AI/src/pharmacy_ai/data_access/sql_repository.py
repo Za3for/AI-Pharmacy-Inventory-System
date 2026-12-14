@@ -204,12 +204,24 @@ class SqlInventoryRepository:
         # M8: Exclude units stored in quarantine / non-sellable sub-locations
         quarantine_by_branch_batch: dict[tuple[str, str], float] = {}
         try:
+            q_where = ["ils.quantity > 0", "(bl.location_type = 'quarantine' OR bl.is_sellable = FALSE)"]
+            q_params: list[Any] = []
+            q_join = ""
+            if branch_id is not None:
+                q_where.append("ils.branch_id = %s")
+                q_params.append(self._int_or_none(branch_id))
+            if medicine_id is not None:
+                q_join = "JOIN batches qb ON qb.batch_id = ils.batch_id "
+                q_where.append("qb.medicine_id = %s")
+                q_params.append(self._int_or_none(medicine_id))
             q_rows = self._query(
                 "SELECT ils.branch_id, ils.batch_id, COALESCE(SUM(ils.quantity), 0) AS q_qty "
                 "FROM inventory_location_stock ils "
                 "JOIN branch_locations bl ON bl.location_id = ils.location_id AND bl.branch_id = ils.branch_id "
-                "WHERE ils.quantity > 0 AND (bl.location_type = 'quarantine' OR bl.is_sellable = FALSE) "
-                "GROUP BY ils.branch_id, ils.batch_id"
+                f"{q_join}"
+                f"WHERE {' AND '.join(q_where)} "
+                "GROUP BY ils.branch_id, ils.batch_id",
+                q_params,
             )
             quarantine_by_branch_batch = {
                 (str(qr["branch_id"]), str(qr["batch_id"])): float(qr["q_qty"] or 0.0)
@@ -281,9 +293,18 @@ class SqlInventoryRepository:
             f"WHERE {' AND '.join(where)} ORDER BY sm.created_at, sm.movement_id",
             params,
         )
+        stock_where, stock_params = ["1=1"], []
+        if branch_id is not None:
+            stock_where.append("i.branch_id = %s")
+            stock_params.append(self._int_or_none(branch_id))
+        if medicine_id is not None:
+            stock_where.append("b.medicine_id = %s")
+            stock_params.append(self._int_or_none(medicine_id))
         stock = self._query(
             "SELECT i.branch_id, b.medicine_id, SUM(i.quantity) AS qty FROM inventory i "
-            "JOIN batches b ON b.batch_id = i.batch_id GROUP BY i.branch_id, b.medicine_id"
+            "JOIN batches b ON b.batch_id = i.batch_id "
+            f"WHERE {' AND '.join(stock_where)} GROUP BY i.branch_id, b.medicine_id",
+            stock_params,
         )
         current = {(str(r["branch_id"]), str(r["medicine_id"])): float(r["qty"] or 0) for r in stock}
         groups: dict[tuple[str, str], list[dict[str, Any]]] = defaultdict(list)
@@ -456,7 +477,7 @@ class SqlInventoryRepository:
             params.append(self._int_or_none(branch_id))
         try:
             rows = self._query(
-                "SELECT i.quantity, i.reserved_quantity, b.expiry_date, b.removal_date, "
+                "SELECT i.branch_id, i.batch_id, i.quantity, i.reserved_quantity, b.expiry_date, b.removal_date, "
                 "m.removal_days_before_expiry, b.purchase_price, b.selling_price "
                 "FROM inventory i "
                 "JOIN batches b ON b.batch_id = i.batch_id "
@@ -466,13 +487,37 @@ class SqlInventoryRepository:
             )
         except Exception:
             rows = self._query(
-                "SELECT i.quantity, i.reserved_quantity, b.expiry_date, "
+                "SELECT i.branch_id, i.batch_id, i.quantity, i.reserved_quantity, b.expiry_date, "
                 "b.purchase_price, b.selling_price "
                 "FROM inventory i "
                 "JOIN batches b ON b.batch_id = i.batch_id "
                 f"WHERE {' AND '.join(where)}",
                 params,
             )
+
+        # M8: Include quarantined sub-location units as quarantined/at-risk instead of usable
+        m8_quarantine: dict[tuple[str, str], float] = {}
+        try:
+            q_where = ["ils.quantity > 0", "(bl.location_type = 'quarantine' OR bl.is_sellable = FALSE)"]
+            q_params: list[Any] = []
+            if branch_id is not None:
+                q_where.append("ils.branch_id = %s")
+                q_params.append(self._int_or_none(branch_id))
+            q_rows = self._query(
+                "SELECT ils.branch_id, ils.batch_id, COALESCE(SUM(ils.quantity), 0) AS q_qty "
+                "FROM inventory_location_stock ils "
+                "JOIN branch_locations bl ON bl.location_id = ils.location_id AND bl.branch_id = ils.branch_id "
+                f"WHERE {' AND '.join(q_where)} "
+                "GROUP BY ils.branch_id, ils.batch_id",
+                q_params,
+            )
+            m8_quarantine = {
+                (str(qr["branch_id"]), str(qr["batch_id"])): float(qr["q_qty"] or 0.0)
+                for qr in q_rows
+            }
+        except Exception:
+            m8_quarantine = {}
+
         total_units = usable_units = expired_units = quarantined_units = 0.0
         total_cost = usable_cost = at_risk_cost = total_retail = 0.0
         for r in rows:
@@ -497,8 +542,12 @@ class SqlInventoryRepository:
                 quarantined_units += qty
                 at_risk_cost += cost_val
             else:
-                usable_units += qty
-                usable_cost += cost_val
+                q_m8 = min(qty, m8_quarantine.get((str(r.get("branch_id")), str(r.get("batch_id"))), 0.0))
+                usable_q = max(0.0, qty - q_m8)
+                quarantined_units += q_m8
+                at_risk_cost += q_m8 * p_price
+                usable_units += usable_q
+                usable_cost += usable_q * p_price
         return {
             "total_units": round(total_units, 2),
             "usable_units": round(usable_units, 2),
@@ -545,3 +594,37 @@ class SqlInventoryRepository:
             ]
         except Exception:
             return []
+
+    def get_tracked_medicine_ids(self, branch_id: str | None = None) -> set[str]:
+        """Return only active medicine IDs stocked in inventory or configured in branch_orderpoints,
+        avoiding 27.6k-catalog N+1 explosions in chatbot & monitoring loops."""
+        ids: set[str] = set()
+        b_int = self._int_or_none(branch_id) if branch_id is not None else None
+        inv_sql = (
+            "SELECT DISTINCT b.medicine_id FROM inventory i "
+            "JOIN batches b ON b.batch_id = i.batch_id "
+            "JOIN medicines m ON m.medicine_id = b.medicine_id "
+            "WHERE m.is_active = TRUE"
+        )
+        inv_params: list[Any] = []
+        if b_int is not None:
+            inv_sql += " AND i.branch_id = %s"
+            inv_params.append(b_int)
+        for r in self._query(inv_sql, inv_params):
+            ids.add(str(r["medicine_id"]))
+
+        try:
+            op_sql = (
+                "SELECT DISTINCT op.medicine_id FROM branch_orderpoints op "
+                "JOIN medicines m ON m.medicine_id = op.medicine_id "
+                "WHERE op.is_active = 1 AND m.is_active = TRUE"
+            )
+            op_params: list[Any] = []
+            if b_int is not None:
+                op_sql += " AND op.branch_id = %s"
+                op_params.append(b_int)
+            for r in self._query(op_sql, op_params):
+                ids.add(str(r["medicine_id"]))
+        except Exception:
+            pass
+        return ids
