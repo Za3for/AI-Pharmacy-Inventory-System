@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Activity, ArrowLeftRight, Building2, LayoutDashboard, Pill, TrendingUp } from 'lucide-react';
+import { Activity, ArrowLeftRight, Building2, LayoutDashboard, MessageSquare, Pill, TrendingUp } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
 import { canManageAdmin, getUser } from '../services/authStore';
@@ -22,6 +22,7 @@ export default function AppLayout() {
     ...(canSeeSales ? [{ to: '/sales', label: tr('Sales', 'المبيعات'), icon: TrendingUp }] : []),
     ...(canSeeOps ? [{ to: '/operations', label: tr('Operations', 'العمليات'), icon: ArrowLeftRight }] : []),
     ...(isAdmin ? [{ to: '/ai-monitoring', label: tr('AI Center', 'الذكاء'), icon: Activity }] : []),
+    { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
   ];
 
   useEffect(() => {
