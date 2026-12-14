@@ -97,6 +97,9 @@ export const lookupBarcode = async (code) => {
   return apiRequest(`/products/barcode/${clean}`);
 };
 
+let _medMetaCache = { ts: 0, role: '', rawCats: null, rawInv: null, rawSales: null };
+const MED_META_TTL_MS = 60_000;
+
 export const getMedicines = async (params = {}) => {
   if (USE_MOCK) {
     const query = new URLSearchParams(params).toString();
@@ -111,12 +114,27 @@ export const getMedicines = async (params = {}) => {
   if (params.search) qs.set('search', String(params.search));
   if (params.category) qs.set('category_name', String(params.category));
 
+  const now = Date.now();
+  const cacheValid =
+    !params.forceRefresh &&
+    _medMetaCache.rawCats !== null &&
+    _medMetaCache.role === userRole &&
+    now - _medMetaCache.ts < MED_META_TTL_MS;
+
   const [medPayload, rawCats, rawInv, rawSales] = await Promise.all([
     apiRequest(`/products/medicines?${qs.toString()}`, { raw: true }),
-    apiRequest('/products/categories').catch(() => []),
-    apiRequest('/inventory').catch(() => []),
-    canReadSalesPrice ? apiRequest('/sales?type=sale&limit=200').catch(() => []) : Promise.resolve([]),
+    cacheValid ? Promise.resolve(_medMetaCache.rawCats) : apiRequest('/products/categories').catch(() => []),
+    cacheValid ? Promise.resolve(_medMetaCache.rawInv) : apiRequest('/inventory').catch(() => []),
+    cacheValid
+      ? Promise.resolve(_medMetaCache.rawSales)
+      : canReadSalesPrice
+        ? apiRequest('/sales?type=sale&limit=200').catch(() => [])
+        : Promise.resolve([]),
   ]);
+
+  if (!cacheValid) {
+    _medMetaCache = { ts: now, role: userRole, rawCats, rawInv, rawSales };
+  }
 
   const rawMeds = medPayload?.data ?? medPayload;
   const serverPagination = medPayload?.pagination || null;

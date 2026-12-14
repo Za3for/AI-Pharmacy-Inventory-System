@@ -43,7 +43,12 @@ export default function Medicines() {
       .then((res) => {
         if (seq !== reqSeqRef.current) return;
         setItems(res.items || []);
-        setCategories(res.categories || []);
+        setCategories((prev) => {
+          if (prev.length > 0) return prev;
+          return (res.categories || [])
+            .filter((c) => typeof c === 'string' && /^[A-Za-z0-9\u0600-\u06FF]/.test(c.trim()) && c.trim().length >= 3)
+            .slice(0, 150);
+        });
         setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
       })
       .catch((err) => {

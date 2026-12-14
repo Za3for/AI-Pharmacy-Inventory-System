@@ -153,7 +153,31 @@ export default function App() {
                   </RoleGuard>
                 }
               />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route
+                path="*"
+                element={
+                  <div style={{ padding: '48px 24px', textAlign: 'center', maxWidth: '520px', margin: '0 auto' }}>
+                    <h1 style={{ fontSize: '42px', fontWeight: 800, margin: '0 0 8px', color: 'var(--text-primary)' }}>404</h1>
+                    <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
+                      The page you requested could not be found / الصفحة المطلوبة غير موجودة.
+                    </p>
+                    <a
+                      href="/"
+                      style={{
+                        display: 'inline-block',
+                        padding: '10px 20px',
+                        borderRadius: '10px',
+                        background: 'var(--accent-gradient)',
+                        color: '#fff',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      Back to Dashboard / العودة للرئيسية
+                    </a>
+                  </div>
+                }
+              />
             </Route>
           </Route>
             </Routes>

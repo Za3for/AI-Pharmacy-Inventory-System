@@ -308,7 +308,7 @@ def get_critical_shortages_and_expiry(
         for mid, med in med_pairs:
             demand = calculate_demand_metrics(br.branch_id, mid, repo, config, as_of)
             stock = calculate_surplus_deficit(demand, repo, config, as_of)
-            is_stockout = demand.available_stock <= 0 or stock.base_available_stock <= 0
+            is_stockout = stock.effective_available_stock <= 0
             deficit = float(stock.deficit or 0.0)
             if deficit > 0 or is_stockout:
                 shortages.append(

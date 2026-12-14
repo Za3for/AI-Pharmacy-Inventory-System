@@ -20,6 +20,19 @@ const QUICK_PROMPTS_AR = [
   'ملخص جودة البيانات',
 ];
 
+function renderInlineBold(str) {
+  const parts = String(str || '').split(/\*\*(.+?)\*\*/g);
+  return parts.map((part, i) =>
+    i % 2 === 1 ? (
+      <strong key={i} style={{ fontWeight: 700, color: '#f8fafc' }}>
+        {part}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
 function FormattedMessage({ text }) {
   const lines = String(text || '').split('\n');
   return (
@@ -27,23 +40,30 @@ function FormattedMessage({ text }) {
       {lines.map((line, idx) => {
         const trimmed = line.trim();
         if (!trimmed) return <div key={idx} style={{ height: '4px' }} />;
-        if (trimmed.startsWith('•') || trimmed.startsWith('- ')) {
-          const content = trimmed.replace(/^[•-]\s*/, '');
+        if (/^#{1,4}\s+/.test(trimmed)) {
+          return (
+            <div key={idx} style={{ fontWeight: 800, color: '#c4b5fd', marginTop: idx > 0 ? '6px' : 0 }}>
+              {renderInlineBold(trimmed.replace(/^#{1,4}\s+/, ''))}
+            </div>
+          );
+        }
+        if (trimmed.startsWith('•') || trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+          const content = trimmed.replace(/^[•*-]\s*/, '');
           return (
             <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', paddingInlineStart: '4px' }}>
               <span style={{ color: '#a78bfa', fontWeight: 800 }}>•</span>
-              <span>{content}</span>
+              <span>{renderInlineBold(content)}</span>
             </div>
           );
         }
         if (trimmed.endsWith(':')) {
           return (
             <div key={idx} style={{ fontWeight: 700, color: '#c4b5fd', marginTop: idx > 0 ? '4px' : 0 }}>
-              {trimmed}
+              {renderInlineBold(trimmed)}
             </div>
           );
         }
-        return <div key={idx}>{trimmed}</div>;
+        return <div key={idx}>{renderInlineBold(trimmed)}</div>;
       })}
     </div>
   );

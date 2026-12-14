@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../services/apiClient';
 import { usePreferences } from '../services/preferences';
-import { Button, Card } from './ui';
+import { Button, Card, ModalPortal } from './ui';
 
 export default function SystemSimulationPanel() {
   const { tr } = usePreferences();
@@ -331,6 +331,7 @@ export default function SystemSimulationPanel() {
 
       {/* Live Inspect Run Modal */}
       {inspectedRun && (
+        <ModalPortal>
         <div
           role="dialog"
           aria-modal="true"
@@ -502,6 +503,7 @@ export default function SystemSimulationPanel() {
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
     </div>
   );
