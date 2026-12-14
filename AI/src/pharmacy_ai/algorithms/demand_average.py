@@ -551,10 +551,22 @@ def calculate_all_demand_metrics(
     all_ops = op_fn() if callable(op_fn) else []
     ops_by_pair = {(op.branch_id, op.medicine_id): op for op in all_ops}
 
+    tracked_fn = getattr(repo, "get_tracked_medicine_ids", None)
+    use_tracked_filter = callable(tracked_fn) and len(medicines) > 500
+    tracked_ids = tracked_fn() if use_tracked_filter else None
+
     results: list[DemandAverageResult] = []
     for branch in sorted(branches, key=lambda x: x.branch_id):
         for med in sorted(medicines, key=lambda x: x.medicine_id):
             key = (branch.branch_id, med.medicine_id)
+            if use_tracked_filter and (
+                med.medicine_id not in tracked_ids
+                and key not in batches_by_pair
+                and key not in sales_by_pair
+                and key not in txs_by_pair
+                and key not in ops_by_pair
+            ):
+                continue
             results.append(
                 _compute_demand_from_records(
                     branch_id=branch.branch_id,
