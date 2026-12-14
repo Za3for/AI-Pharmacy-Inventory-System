@@ -1,8 +1,8 @@
 # AI Pharmacy Inventory System — Master Roadmap
 
-> **Last Updated:** 2026-12-13  
-> **Live Production Baseline:** Commit `5d70e4c` (`M1`–`M8` Live on Vercel + Railway)  
-> **Audit Health Score:** `91 / 100` (0 Critical, 84/84 Backend Tests, 76 AI Tests, 0 Production npm vulnerabilities, 0 Frontend API keys)
+> **Last Updated:** 2026-12-14  
+> **Live Production Baseline:** Commit `e132a0f` (`M1`–`M8` + Gemini Copilot + 27.6k Egyptian Catalog + `H1`–`H3` + `R1`–`R4` Live on Vercel + Railway)  
+> **Audit Health Score:** `96 / 100` (0 Critical, 0 High, 0 Medium, 90/90 Backend Tests, 80 AI Tests + 1 xfail, 0 Production npm vulnerabilities, 0 Live HTTP 5xx, 0 Console Errors)
 
 ---
 
@@ -21,19 +21,17 @@
 
 ---
 
-## Phase 1: Post-Audit Hardening & UI Polish (0 DB Migrations)
+## Phase 1: Post-Audit Hardening & UI Polish (0 DB Migrations) ✅
 
-- [ ] **`H1` — Sync `inventory_location_stock` on Outbound Stock Deductions (`AUD-001` — High)**
-  - Add `reconcileSellableLocationsTx` inside transactions in `sale.service.js`, `inventory.service.js`, `purchase.service.js`, and `transfer.service.js` so `SUM(inventory_location_stock.quantity) <= inventory.quantity` is always preserved without touching `Quarantine`.
-- [ ] **`H2` — Security Headers & Dependency Hardening (`AUD-002` CSP + `AUD-007`)**
-  - Tighten `Content-Security-Policy` in `frontend/web-dashboard/vercel.json` (remove `'unsafe-inline'` from `script-src`, remove `*.up.railway.app` & `localhost` from production `connect-src`).
-  - Add `X-Content-Type-Options: nosniff` & `X-Frame-Options: DENY` middleware on the Railway AI service.
-  - Clean/upgrade vulnerable `devDependencies` (`newman`) in `backend/package.json` for `0` total `npm audit` alerts.
-- [ ] **`H3` — Quick Dock Overlap, Table Responsiveness & UX Polish (`AUD-004`, `AUD-005`, `AUD-006`, `AUD-008`)**
-  - Increase bottom padding of main container + refine mobile Quick Dock (`390px`) so bottom controls are never occluded.
-  - Merge `Generic Name` under `Brand Name` in `Medicines.jsx` so `Edit` and `UoM` actions are visible on desktop without horizontal scrolling.
-  - Reuse `Periodic AI Monitoring Report` grouping in `AdminActionCenter.jsx`.
-  - Add `<ScrollToTop />` on route change in `App.jsx`.
+- [x] **`H1` — Sync `inventory_location_stock` on Outbound Stock Deductions (`AUD-001` — High)** (`972f325` / `0be36d4`)
+  - Added `reconcileSellableLocationsTx` inside transactions in `sale.service.js`, `inventory.service.js`, `purchase.service.js`, and `transfer.service.js` so `SUM(inventory_location_stock.quantity) <= inventory.quantity` is always preserved without touching `Quarantine`, plus Quarantine transfer guard & lock ordering.
+- [x] **`H2` — Security Headers & Dependency Hardening (`AUD-002` CSP + `AUD-007`)** (`972f325` / `0be36d4`)
+  - Tightened `Content-Security-Policy` & added `HSTS` in `frontend/web-dashboard/vercel.json` (removed `'unsafe-inline'` from `script-src`, removed `*.up.railway.app` & `localhost` from production `connect-src`, moved inline lang script to `public/lang-init.js`).
+  - Added `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store`, socket timeout & concurrency guard on the Railway AI service (`chatbot_service.py`).
+  - Removed vulnerable `newman` from `backend/package.json` (`0` Production/Critical/High vulnerabilities), fail-closed `forgot-password`, RBAC on `/valuation` & `/sales-summary`, and allowlist validation on `POST /api/audits`.
+- [x] **`H3` — Quick Dock Overlap, Table Responsiveness, AI 27.6k Performance & UX Polish** (`0be36d4`, `3c567e6`, `51e30c6`, `e132a0f`)
+  - Eliminated AI N+1 & 165k-pair GIL freeze on 27.6k catalog (`SqlInventoryRepository` per-request snapshot caching + `get_tracked_medicine_ids` in `demand_average.py` & `tools.py`), restoring live `Gemini Copilot` Arabic/English responses (`~6–7s`) and `low-stock` (`168ms`).
+  - Merged `Generic Name` under `Brand Name` in `Medicines.jsx`, cached medicines metadata for instant Page 2+ pagination (`FA-01`), cleaned Category dropdown to 150 items, grouped `Periodic AI Monitoring Report` in `AdminActionCenter.jsx`, fixed Mobile RTL Sidebar (`FA-02`), safe `**bold**` rendering in `Chatbot.jsx` (`FA-03`), dedicated bilingual `404` page, `<ScrollToTop />`, `#main-content`, and `--surface-1`/`--border-strong` modal tokens.
 
 ---
 
