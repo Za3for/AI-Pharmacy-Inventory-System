@@ -66,71 +66,8 @@ const updateCategory = async (categoryId, fields) => {
 
 // --- Medicines ---
 
-const buildMedicineWhere = ({ search = null, categoryId = null, categoryName = null, barcode = null, isActive = null } = {}) => {
-  const conditions = [];
-  const params = [];
-
-  if (barcode) {
-    conditions.push(`m.barcode = ?`);
-    params.push(barcode);
-  }
-  if (search) {
-    conditions.push(`(m.medicine_name LIKE ? OR m.generic_name LIKE ? OR m.barcode LIKE ?)`);
-    const like = `%${search}%`;
-    params.push(like, like, like);
-  }
-  if (categoryId) {
-    conditions.push(`m.category_id = ?`);
-    params.push(categoryId);
-  }
-  if (categoryName) {
-    conditions.push(`c.category_name = ?`);
-    params.push(categoryName);
-  }
-  if (typeof isActive === "boolean") {
-    conditions.push(`m.is_active = ?`);
-    params.push(isActive ? 1 : 0);
-  }
-
-  return {
-    whereSql: conditions.length > 0 ? ` WHERE ${conditions.join(" AND ")}` : "",
-    params,
-  };
-};
-
-const countMedicines = async (filters = {}) => {
-  const { whereSql, params } = buildMedicineWhere(filters);
-  const [rows] = await pool.execute(
-    `SELECT COUNT(*) AS total
-     FROM medicines m
-     LEFT JOIN categories c ON m.category_id = c.category_id
-     ${whereSql}`,
-    params,
-  );
-  return Number(rows?.[0]?.total || 0);
-};
-
-const findAllMedicines = async ({
-  search = null,
-  categoryId = null,
-  categoryName = null,
-  barcode = null,
-  isActive = null,
-  page = 1,
-  limit = 100,
-} = {}) => {
-  const { whereSql, params } = buildMedicineWhere({
-    search,
-    categoryId,
-    categoryName,
-    barcode,
-    isActive,
-  });
-  const safeLimit = Math.max(1, Math.min(500, Math.trunc(Number(limit) || 100)));
-  const safePage = Math.max(1, Math.trunc(Number(page) || 1));
-  const safeOffset = (safePage - 1) * safeLimit;
-
-  const sql = `
+const findAllMedicines = async ({ search = null, categoryId = null, isActive = null } = {}) => {
+  let sql = `
     SELECT
       m.medicine_id,
       m.category_id,
@@ -146,36 +83,32 @@ const findAllMedicines = async ({
       m.created_at
     FROM medicines m
     LEFT JOIN categories c ON m.category_id = c.category_id
-    ${whereSql}
-    ORDER BY m.medicine_name ASC
-    LIMIT ${safeLimit} OFFSET ${safeOffset}
   `;
+  const conditions = [];
+  const params = [];
+
+  if (search) {
+    conditions.push(`(m.medicine_name LIKE ? OR m.generic_name LIKE ? OR m.barcode LIKE ?)`);
+    const like = `%${search}%`;
+    params.push(like, like, like);
+  }
+  if (categoryId) {
+    conditions.push(`m.category_id = ?`);
+    params.push(categoryId);
+  }
+  if (typeof isActive === "boolean") {
+    conditions.push(`m.is_active = ?`);
+    params.push(isActive ? 1 : 0);
+  }
+
+  if (conditions.length > 0) {
+    sql += ` WHERE ${conditions.join(" AND ")}`;
+  }
+
+  sql += ` ORDER BY m.medicine_name ASC`;
 
   const [rows] = await pool.execute(sql, params);
   return rows;
-};
-
-const findMedicineFullByBarcode = async (barcode) => {
-  const [rows] = await pool.execute(
-    `SELECT
-       m.medicine_id,
-       m.category_id,
-       c.category_name,
-       m.medicine_name,
-       m.generic_name,
-       m.barcode,
-       m.manufacturer,
-       m.unit,
-       m.minimum_stock,
-       m.removal_days_before_expiry,
-       m.is_active
-     FROM medicines m
-     LEFT JOIN categories c ON m.category_id = c.category_id
-     WHERE m.barcode = ?
-     LIMIT 1`,
-    [barcode],
-  );
-  return rows[0] || null;
 };
 
 const findMedicineById = async (medicineId) => {
@@ -474,10 +407,8 @@ module.exports = {
   createCategory,
   updateCategory,
   findAllMedicines,
-  countMedicines,
   findMedicineById,
   findMedicineByBarcode,
-  findMedicineFullByBarcode,
   createMedicine,
   updateMedicine,
   findAllBatches,

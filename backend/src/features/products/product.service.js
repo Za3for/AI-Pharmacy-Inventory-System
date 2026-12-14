@@ -71,49 +71,9 @@ const updateCategory = async (categoryId, updates, actorUserId) => {
 
 // --- Medicines ---
 
-const getMedicines = async (filters = {}) => {
+const getMedicines = async (filters) => {
   const rows = await productRepository.findAllMedicines(filters);
-  const formatted = rows.map(formatMedicine);
-  const hasCountFn = typeof productRepository.countMedicines === "function";
-  const page = Number(filters.page || 1);
-  const limit = Number(filters.limit || 100);
-  const total = hasCountFn ? await productRepository.countMedicines(filters) : formatted.length;
-  return {
-    items: formatted,
-    pagination: {
-      page,
-      limit,
-      total,
-      totalPages: Math.max(1, Math.ceil(total / limit)),
-    },
-  };
-};
-
-const lookupBarcode = async (rawCode) => {
-  const code = String(rawCode || "").trim();
-  if (!code || code.length > 100) {
-    throw new AppError("Invalid barcode parameter.", 400);
-  }
-  const uom = await productRepository.findUomByBarcode(code);
-  if (uom) {
-    const med = await productRepository.findMedicineById(uom.medicine_id);
-    if (med) {
-      return {
-        match_type: "uom",
-        medicine: formatMedicine(med),
-        uom: formatUom(uom),
-      };
-    }
-  }
-  const med = await productRepository.findMedicineFullByBarcode(code);
-  if (med) {
-    return {
-      match_type: "medicine",
-      medicine: formatMedicine(med),
-      uom: null,
-    };
-  }
-  throw new AppError("No medicine or pack UoM matched this barcode.", 404);
+  return rows.map(formatMedicine);
 };
 
 const getMedicineById = async (medicineId) => {
@@ -328,7 +288,6 @@ module.exports = {
   createCategory,
   updateCategory,
   getMedicines,
-  lookupBarcode,
   getMedicineById,
   createMedicine,
   updateMedicine,

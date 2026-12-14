@@ -7,7 +7,6 @@ import {
   getReturnsHistory,
   getSalesAnalytics,
   getSalesHistory,
-  lookupBarcode,
   returnSale,
 } from '../services/pharmacyApi';
 import { getUser } from '../services/authStore';
@@ -179,7 +178,7 @@ export default function Sales() {
     setSelectedBatchId('');
   };
 
-  const processScannedCode = async (rawValue) => {
+  const processScannedCode = (rawValue) => {
     const trimmed = String(rawValue || '').trim();
     if (!trimmed) return;
 
@@ -242,38 +241,6 @@ export default function Sales() {
         setLastScanTime(new Date());
         setNotice(tr(`Scanned & added "${invMatch.medicineName}" to cart.`, `تمت قراءة وإضافة "${invMatch.medicineName}" للسلة.`));
         return;
-      }
-    }
-
-    // Fallback: query full 27,600+ Egyptian drug catalog via indexed exact barcode API
-    for (const candidate of candidates) {
-      try {
-        const hit = await lookupBarcode(candidate);
-        const med = hit?.medicine;
-        if (med) {
-          const factor = hit.match_type === 'uom' ? Math.max(1, Math.round(Number(hit.uom?.conversion_factor || 1))) : 1;
-          const invRow = inventory.find((i) => Number(i.medicineId) === Number(med.medicine_id));
-          setBarcodeInput('');
-          setLastScanTime(new Date());
-          if (invRow) {
-            addLineToCart({ medId: med.medicine_id, qty: factor });
-            setNotice(
-              hit.match_type === 'uom'
-                ? tr(`Scanned ${hit.uom.uom_name} (×${factor}) of "${med.medicine_name}" to cart.`, `تمت قراءة ${hit.uom.uom_name} (×${factor}) من "${med.medicine_name}" للسلة.`)
-                : tr(`Scanned & added "${med.medicine_name}" to cart.`, `تمت قراءة وإضافة "${med.medicine_name}" للسلة.`),
-            );
-          } else {
-            setError(
-              tr(
-                `Found "${med.medicine_name}" (${med.barcode || candidate}) in Egyptian Drug Catalog, but currently out of stock in this branch.`,
-                `تم التعرف على "${med.medicine_name}" في كتالوج الأدوية المصري، لكنه غير متوفر حالياً في مخزون هذا الفرع.`,
-              ),
-            );
-          }
-          return;
-        }
-      } catch {
-        // Not found via exact barcode API
       }
     }
 

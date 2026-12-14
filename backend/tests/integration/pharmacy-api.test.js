@@ -163,7 +163,6 @@ describe("Pharmacy Operations Integration Tests (Products, Suppliers, Inventory,
       medicines.find((m) => m.medicine_id === id) || null,
     );
     mock.method(productRepository, "findAllMedicines", async () => medicines);
-    mock.method(productRepository, "countMedicines", async () => medicines.length);
     mock.method(productRepository, "findAllBatches", async () => batches);
     mock.method(productRepository, "findBatchById", async (id) =>
       batches.find((b) => b.batch_id === id) || null,
