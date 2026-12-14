@@ -70,11 +70,19 @@ const validateCategoryPayload = (isUpdate) => (req, res, next) => {
 };
 
 const validateGetMedicinesQuery = (req, res, next) => {
-  const { search, category_id, is_active } = req.query;
-  const filters = {};
+  const { search, category_id, category_name, barcode, is_active, page, limit } = req.query;
+  const filters = { page: 1, limit: 100 };
 
   if (typeof search === "string" && search.trim()) {
     filters.search = search.trim();
+  }
+
+  if (typeof barcode === "string" && barcode.trim()) {
+    filters.barcode = barcode.trim();
+  }
+
+  if (typeof category_name === "string" && category_name.trim()) {
+    filters.categoryName = category_name.trim();
   }
 
   if (category_id !== undefined && category_id !== "") {
@@ -93,6 +101,22 @@ const validateGetMedicinesQuery = (req, res, next) => {
     if (norm === "true" || norm === "1") filters.isActive = true;
     else if (norm === "false" || norm === "0") filters.isActive = false;
     else return next(new AppError("Invalid is_active query parameter.", 400));
+  }
+
+  if (page !== undefined && page !== "") {
+    const parsedPage = parsePositiveInt(page);
+    if (!parsedPage) {
+      return next(new AppError("page must be a positive integer.", 400));
+    }
+    filters.page = parsedPage;
+  }
+
+  if (limit !== undefined && limit !== "") {
+    const parsedLimit = parsePositiveInt(limit);
+    if (!parsedLimit || parsedLimit > 500) {
+      return next(new AppError("limit must be an integer between 1 and 500.", 400));
+    }
+    filters.limit = parsedLimit;
   }
 
   req.validatedQuery = filters;

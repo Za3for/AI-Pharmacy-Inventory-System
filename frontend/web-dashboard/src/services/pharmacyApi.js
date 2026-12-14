@@ -91,6 +91,12 @@ export const deleteBranch = async (id) =>
     method: 'DELETE',
   });
 
+export const lookupBarcode = async (code) => {
+  const clean = encodeURIComponent(String(code || '').trim());
+  if (!clean) return null;
+  return apiRequest(`/products/barcode/${clean}`);
+};
+
 export const getMedicines = async (params = {}) => {
   if (USE_MOCK) {
     const query = new URLSearchParams(params).toString();
@@ -99,13 +105,21 @@ export const getMedicines = async (params = {}) => {
 
   const userRole = getUser()?.role || '';
   const canReadSalesPrice = ['admin', 'central_management', 'system_admin', 'manager', 'branch_manager', 'pharmacist'].includes(userRole);
+  const page = Math.max(1, Number(params.page || 1));
+  const limit = Math.max(1, Math.min(500, Number(params.limit || 20)));
+  const qs = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (params.search) qs.set('search', String(params.search));
+  if (params.category) qs.set('category_name', String(params.category));
 
-  const [rawMeds, rawCats, rawInv, rawSales] = await Promise.all([
-    apiRequest('/products/medicines'),
+  const [medPayload, rawCats, rawInv, rawSales] = await Promise.all([
+    apiRequest(`/products/medicines?${qs.toString()}`, { raw: true }),
     apiRequest('/products/categories').catch(() => []),
     apiRequest('/inventory').catch(() => []),
     canReadSalesPrice ? apiRequest('/sales?type=sale&limit=200').catch(() => []) : Promise.resolve([]),
   ]);
+
+  const rawMeds = medPayload?.data ?? medPayload;
+  const serverPagination = medPayload?.pagination || null;
 
   const stockMap = new Map();
   for (const inv of normalizeArray(rawInv)) {
@@ -131,7 +145,7 @@ export const getMedicines = async (params = {}) => {
   }
 
   const categories = normalizeArray(rawCats).map((c) => c.category_name || c.name).filter(Boolean);
-  let items = normalizeArray(rawMeds).map((m) => {
+  const items = normalizeArray(rawMeds).map((m) => {
     const stockInfo = stockMap.get(m.medicine_id);
     const medPrice = Number(m.unit_price || m.selling_price || 0);
     return {
@@ -151,29 +165,13 @@ export const getMedicines = async (params = {}) => {
     };
   });
 
-  if (params.search) {
-    const q = params.search.toLowerCase();
-    items = items.filter(
-      (m) =>
-        m.name.toLowerCase().includes(q) ||
-        m.genericName.toLowerCase().includes(q) ||
-        String(m.barcode || '').toLowerCase().includes(q),
-    );
-  }
-  if (params.category) {
-    items = items.filter((m) => m.category === params.category);
-  }
-
-  const page = Number(params.page || 1);
-  const limit = Number(params.limit || 20);
-  const total = items.length;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
-  const paged = items.slice((page - 1) * limit, page * limit);
+  const total = serverPagination?.total ?? items.length;
+  const totalPages = serverPagination?.totalPages ?? Math.max(1, Math.ceil(total / limit));
 
   return {
-    items: paged,
+    items,
     categories,
-    pagination: { page, totalPages, total },
+    pagination: { page: serverPagination?.page ?? page, totalPages, total },
   };
 };
 

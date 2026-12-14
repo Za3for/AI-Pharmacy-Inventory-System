@@ -33,12 +33,22 @@ const updateCategory = async (req, res) => {
 };
 
 const getMedicines = async (req, res) => {
-  const medicines = await productService.getMedicines(req.validatedQuery);
+  const result = await productService.getMedicines(req.validatedQuery);
   return res.status(200).json({
     success: true,
     message: "Medicines retrieved successfully.",
-    count: medicines.length,
-    data: medicines,
+    count: result.items.length,
+    pagination: result.pagination,
+    data: result.items,
+  });
+};
+
+const lookupBarcode = async (req, res) => {
+  const match = await productService.lookupBarcode(req.params.code);
+  return res.status(200).json({
+    success: true,
+    message: "Barcode matched successfully.",
+    data: match,
   });
 };
 
@@ -170,6 +180,7 @@ module.exports = {
   createCategory,
   updateCategory,
   getMedicines,
+  lookupBarcode,
   getMedicineById,
   createMedicine,
   updateMedicine,

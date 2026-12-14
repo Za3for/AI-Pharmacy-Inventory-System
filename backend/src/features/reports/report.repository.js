@@ -57,8 +57,9 @@ const getDashboardStats = async (branchId = null) => {
 };
 
 /**
- * Finds branch + medicine pairs where usable non-expired available stock <= minimum_stock.
- * Includes branches with 0 stock for active medicines when branchId is filtered or across active branches.
+ * Finds branch + medicine pairs where usable non-expired available stock <= effective minimum stock.
+ * Scoped to medicines stocked in the branch (inventory) or configured with a branch_orderpoint,
+ * avoiding expensive Cartesian CROSS JOINs across a 27k+ national drug catalog.
  */
 const getLowStockReport = async (branchId = null) => {
   const params = [];
@@ -75,21 +76,32 @@ const getLowStockReport = async (branchId = null) => {
        m.medicine_id,
        m.medicine_name,
        m.unit,
-       m.minimum_stock,
+       COALESCE(op.min_quantity, m.minimum_stock) AS minimum_stock,
        COALESCE(SUM(
          CASE
            WHEN b.expiry_date > CURDATE() THEN (i.quantity - i.reserved_quantity)
            ELSE 0
          END
        ), 0) AS usable_available_quantity
-     FROM branches br
-     CROSS JOIN medicines m
+     FROM (
+       SELECT DISTINCT i2.branch_id, b2.medicine_id
+       FROM inventory i2
+       INNER JOIN batches b2 ON b2.batch_id = i2.batch_id
+       UNION
+       SELECT op2.branch_id, op2.medicine_id
+       FROM branch_orderpoints op2
+       WHERE op2.is_active = 1
+     ) tracked
+     INNER JOIN branches br ON br.branch_id = tracked.branch_id
+     INNER JOIN medicines m ON m.medicine_id = tracked.medicine_id
+     LEFT JOIN branch_orderpoints op
+       ON op.branch_id = br.branch_id AND op.medicine_id = m.medicine_id AND op.is_active = 1
      LEFT JOIN batches b ON b.medicine_id = m.medicine_id
      LEFT JOIN inventory i ON i.branch_id = br.branch_id AND i.batch_id = b.batch_id
      WHERE ${branchWhere}
        AND m.is_active = TRUE
-     GROUP BY br.branch_id, br.branch_name, m.medicine_id, m.medicine_name, m.unit, m.minimum_stock
-     HAVING usable_available_quantity <= m.minimum_stock
+     GROUP BY br.branch_id, br.branch_name, m.medicine_id, m.medicine_name, m.unit, COALESCE(op.min_quantity, m.minimum_stock)
+     HAVING usable_available_quantity <= minimum_stock
      ORDER BY br.branch_id ASC, usable_available_quantity ASC, m.medicine_name ASC`,
     params,
   );

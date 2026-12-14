@@ -45,6 +45,11 @@ router.patch(
 
 // Medicines
 router.get(
+  "/barcode/:code",
+  authenticateReadOnlyOrAgent,
+  productController.lookupBarcode,
+);
+router.get(
   "/medicines",
   authenticateReadOnlyOrAgent,
   validateGetMedicinesQuery,

@@ -33,5 +33,6 @@ export async function apiRequest(path, options = {}) {
     error.status = response.status;
     throw error;
   }
+  if (options.raw) return payload;
   return payload?.data;
 }
