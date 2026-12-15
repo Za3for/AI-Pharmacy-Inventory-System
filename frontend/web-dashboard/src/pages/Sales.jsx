@@ -14,6 +14,7 @@ import { getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import AnalyticsBento from '../components/ui/AnalyticsBento';
+import CashierCalculatorBubble from '../components/CashierCalculatorBubble';
 import { formatDateTime } from '../utils/dateUtils';
 import { printSaleReceipt } from '../utils/printReceipt';
 
@@ -1084,6 +1085,8 @@ export default function Sales() {
           {analytics && <AnalyticsBento analytics={analytics} lang={lang} />}
         </AsyncState>
       )}
+
+      <CashierCalculatorBubble />
     </div>
   );
 }
