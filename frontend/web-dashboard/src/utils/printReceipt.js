@@ -162,7 +162,7 @@ export function printOperationDocument({
       <tr>
         <th>#</th>
         <th>${isAr ? 'الدواء' : 'Medicine'}</th>
-        <th>${isAr ? 'التشغيلة / التفاصيل' : 'Batch / Details'}</th>
+        <th>${isAr ? 'الدفعة / التفاصيل' : 'Batch / Details'}</th>
         <th style="text-align:end;">${isAr ? 'الكمية' : 'Quantity'}</th>
       </tr>
     </thead>

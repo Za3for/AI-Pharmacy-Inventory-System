@@ -167,7 +167,7 @@ export default function SystemSimulationPanel() {
             <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: '#94a3b8' }}>
               {tr(
                 'Runs synthetic 5-branch / 30-medicine / 100-batch simulation, AI Agent math & safety checks, MySQL READ-ONLY permission probes, and live infrastructure health verification.',
-                'ينفذ محاكاة كاملة (5 فروع، 30 دواء، 100 تشغيلة)، فحص حسابات الـ 3 وكلاء، اختبار صلاحيات القراءة فقط على MySQL، وفحص البنية التحتية.',
+                'ينفذ محاكاة كاملة (5 فروع، 30 دواء، 100 دفعة)، فحص حسابات الـ 3 وكلاء، اختبار صلاحيات القراءة فقط على MySQL، وفحص البنية التحتية.',
               )}
             </p>
           </div>

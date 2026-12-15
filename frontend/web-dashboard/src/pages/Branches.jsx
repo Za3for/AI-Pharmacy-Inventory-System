@@ -639,7 +639,7 @@ export default function Branches() {
                                 {stats.totalUnits.toLocaleString()} {isRtl ? 'وحدة' : 'units'}
                               </div>
                               <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                                {stats.batches} {isRtl ? 'تشغيلة' : 'batches'}
+                                {stats.batches} {isRtl ? 'دفعة' : 'batches'}
                               </div>
                             </td>
                             <td>
@@ -1026,7 +1026,7 @@ export default function Branches() {
                   سيتم حذف هذا الفرع نهائياً من قاعدة البيانات مع <strong>كل البيانات المرتبطة به</strong>:
                   <ul style={{ margin: '8px 0 0', paddingInlineStart: '18px' }}>
                     <li>جميع الموظفين والمستخدمين التابعين للفرع ({deleteTarget.userCount} مستخدم)</li>
-                    <li>المخزون، التشغيلات، المبيعات، التحويلات، المشتريات، والتنبيهات</li>
+                    <li>المخزون، الدفعات، المبيعات، التحويلات، المشتريات، والتنبيهات</li>
                   </ul>
                 </>
               ) : (

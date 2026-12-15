@@ -915,7 +915,7 @@ export default function Recommendations() {
                       {tr('Action:', 'الإجراء:')} <strong style={{ color: '#3b5bff' }}>{rec.suggestedQty} {tr('units', 'وحدة')}</strong>{' '}
                       {tr('from', 'من')} <strong style={{ color: 'var(--text-primary)' }}>{rec.fromBranchName}</strong>{' '}
                       {tr('to', 'إلى')} <strong style={{ color: 'var(--text-primary)' }}>{rec.toBranchName}</strong>
-                      {rec.batchNumber ? ` (${tr('Batch', 'تشغيلة')} ${rec.batchNumber})` : ''}
+                      {rec.batchNumber ? ` (${tr('Batch', 'دفعة')} ${rec.batchNumber})` : ''}
                     </p>
                   </div>
 

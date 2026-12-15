@@ -26,6 +26,7 @@ import {
   startFullAudit,
 } from '../services/agentMonitoringApi';
 import { Button, Card, ModalPortal } from './ui';
+import { usePreferences } from '../services/preferences';
 
 const AUDIT_SCOPES = [
   { id: 'FULL_INVENTORY', label: 'Full Inventory Audit' },
@@ -63,6 +64,7 @@ function parseJsonSafe(val, fallback) {
 }
 
 export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summary', initialKey = 0 }) {
+  const { tr } = usePreferences();
   const [branches, setBranches] = useState([]);
   const [medicines, setMedicines] = useState([]);
   const [summaryDetailView, setSummaryDetailView] = useState('branches'); // 'branches' | 'medicines' | null
@@ -279,13 +281,16 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
       >
         <div style={{ maxWidth: '660px' }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 800, color: '#3b5bff', letterSpacing: '0.08em', marginBottom: '6px' }}>
-            <Sparkles size={13} /> FULL 3-AGENT READ-ONLY AUDIT
+            <Sparkles size={13} /> {tr('FULL 3-AGENT READ-ONLY AUDIT', 'فحص شامل بالوكلاء الثلاثة (بدون تعديل المخزون)')}
           </div>
           <h3 style={{ margin: '0 0 6px', fontSize: '19px', fontWeight: 800, color: '#f8fafc' }}>
-            AI Inventory Audit &amp; Analysis
+            {tr('AI Inventory Audit & Analysis', 'فحص وتحليل المخزون بالذكاء الاصطناعي (AI Audit)')}
           </h3>
           <p style={{ margin: 0, fontSize: '13px', color: '#cbd5e1', lineHeight: 1.55 }}>
-            Analyze inventory across all branches, detect potential problems, evaluate stock distribution, and generate AI-powered recommendations.
+            {tr(
+              'Analyze inventory across all branches, detect potential problems, evaluate stock distribution, and generate AI-powered recommendations.',
+              'تحليل المخزون عبر جميع الفروع، اكتشاف المشاكل المحتملة، تقييم توزيع المخزون، وتوليد توصيات ذكية.',
+            )}
           </p>
         </div>
 
@@ -301,7 +306,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
             boxShadow: '0 10px 26px rgba(37, 99, 235, 0.38)',
           }}
         >
-          <Play size={16} /> Run Full AI Audit
+          <Play size={16} /> {tr('Run Full AI Audit', 'تشغيل تدقيق AI شامل')}
         </Button>
       </Card>
 
@@ -326,10 +331,10 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Activity size={17} color="#3b5bff" /> Active Audit Progress — {report.audit_id}
+                <Activity size={17} color="#3b5bff" /> {tr('Active Audit Progress', 'تقدم الفحص الحالي')} — {report.audit_id}
               </h3>
               <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>
-                Trace: {report.trace_id} • Scope: {report.audit_scope} • Branches: {report.selected_branches_label}
+                {tr('Trace:', 'التتبع:')} {report.trace_id} • {tr('Scope:', 'النطاق:')} {report.audit_scope} • {tr('Branches:', 'الفروع:')} {report.selected_branches_label}
               </div>
             </div>
             <span
@@ -381,12 +386,12 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
       {/* REPORT SUB-NAVIGATION */}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
         {[
-          { id: 'summary', label: 'Executive Report & Insights', icon: FileText },
-          { id: 'problems', label: `Detected Problems (${findings.length})`, icon: AlertTriangle },
-          { id: 'recommendations', label: `AI Recommendations (${recommendations.length})`, icon: Sparkles },
-          { id: 'validation', label: `Validation Results (${validations.length})`, icon: ShieldCheck },
-          { id: 'approvals', label: `Pending Approvals (${pendingApprovals.length})`, icon: ClipboardCheck },
-          { id: 'history', label: `Audit History (${history.length})`, icon: History },
+          { id: 'summary', label: tr('Executive Report & Insights', 'التقرير التنفيذي والرؤى'), icon: FileText },
+          { id: 'problems', label: `${tr('Detected Problems', 'المشاكل المكتشفة')} (${findings.length})`, icon: AlertTriangle },
+          { id: 'recommendations', label: `${tr('AI Recommendations', 'توصيات الذكاء الاصطناعي')} (${recommendations.length})`, icon: Sparkles },
+          { id: 'validation', label: `${tr('Validation Results', 'نتائج التحقق')} (${validations.length})`, icon: ShieldCheck },
+          { id: 'approvals', label: `${tr('Pending Approvals', 'موافقات معلقة')} (${pendingApprovals.length})`, icon: ClipboardCheck },
+          { id: 'history', label: `${tr('Audit History', 'سجل التدقيق')} (${history.length})`, icon: History },
         ].map((t) => {
           const Icon = t.icon;
           const active = reportSection === t.id;
@@ -421,12 +426,12 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
             {[
-              { label: 'Branches Analyzed', val: report.branches_analyzed, hint: 'Click to view branches ↓', color: '#3b5bff', active: summaryDetailView === 'branches', onClick: () => setSummaryDetailView((v) => (v === 'branches' ? null : 'branches')) },
-              { label: 'Medicines Analyzed', val: report.medicines_analyzed, hint: 'Click to view medicines ↓', color: '#a78bfa', active: summaryDetailView === 'medicines', onClick: () => setSummaryDetailView((v) => (v === 'medicines' ? null : 'medicines')) },
-              { label: 'Total Detected Issues', val: report.total_findings, hint: 'Click to inspect all →', color: '#fbbf24', onClick: () => setReportSection('problems') },
-              { label: 'Validated Recommendations', val: report.validated_count, hint: 'Passed safety checks →', color: '#10b981', onClick: () => setReportSection('recommendations') },
-              { label: 'Rejected by Validation', val: report.rejected_count, hint: 'Blocked unsafe proposals →', color: '#f43f5e', onClick: () => setReportSection('validation') },
-              { label: 'Snapshot Timestamp', val: fmtDate(report.snapshot_at), hint: `Scope: ${report.audit_scope}`, color: '#cbd5e1', small: true, onClick: null },
+              { label: tr('Branches Analyzed', 'الفروع المحللة'), val: report.branches_analyzed, hint: tr('Click to view branches ↓', 'اضغط لعرض الفروع ↓'), color: '#3b5bff', active: summaryDetailView === 'branches', onClick: () => setSummaryDetailView((v) => (v === 'branches' ? null : 'branches')) },
+              { label: tr('Medicines Analyzed', 'الأدوية المحللة'), val: report.medicines_analyzed, hint: tr('Click to view medicines ↓', 'اضغط لعرض الأدوية ↓'), color: '#a78bfa', active: summaryDetailView === 'medicines', onClick: () => setSummaryDetailView((v) => (v === 'medicines' ? null : 'medicines')) },
+              { label: tr('Total Detected Issues', 'إجمالي المشاكل المكتشفة'), val: report.total_findings, hint: tr('Click to inspect all →', 'اضغط لفحص الكل ←'), color: '#fbbf24', onClick: () => setReportSection('problems') },
+              { label: tr('Validated Recommendations', 'التوصيات المعتمدة'), val: report.validated_count, hint: tr('Passed safety checks →', 'اجتازت فحوصات الأمان ←'), color: '#10b981', onClick: () => setReportSection('recommendations') },
+              { label: tr('Rejected by Validation', 'مرفوضة من التحقق'), val: report.rejected_count, hint: tr('Blocked unsafe proposals →', 'مقترحات غير آمنة محجوبة ←'), color: '#f43f5e', onClick: () => setReportSection('validation') },
+              { label: tr('Snapshot Timestamp', 'وقت الفحص'), val: fmtDate(report.snapshot_at), hint: `${tr('Scope:', 'النطاق:')} ${report.audit_scope}`, color: '#cbd5e1', small: true, onClick: null },
             ].map((k) => (
               <Card
                 key={k.label}
@@ -458,7 +463,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                     }}
                     onClick={() => setSummaryDetailView('branches')}
                   >
-                    Branches Analyzed ({branches.length || report.branches_analyzed})
+                    {tr('Branches Analyzed', 'الفروع المحللة')} ({branches.length || report.branches_analyzed})
                   </button>
                   <button
                     type="button"
@@ -469,11 +474,11 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                     }}
                     onClick={() => setSummaryDetailView('medicines')}
                   >
-                    Medicines Analyzed ({medicines.length || report.medicines_analyzed})
+                    {tr('Medicines Analyzed', 'الأدوية المحللة')} ({medicines.length || report.medicines_analyzed})
                   </button>
                 </div>
                 <button type="button" className="topbar-pill" onClick={() => setSummaryDetailView(null)}>
-                  Hide Details
+                  {tr('Hide Details', 'إخفاء التفاصيل')}
                 </button>
               </div>
 
@@ -482,14 +487,14 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
                   <table className="clean-table">
                     <thead>
                       <tr>
-                        <th>Branch</th>
-                        <th>Code</th>
-                        <th>Manager</th>
-                        <th>Total Units</th>
-                        <th>Active Batches</th>
-                        <th>Low Stock</th>
-                        <th>Audit Issues</th>
-                        <th>Recommendations</th>
+                        <th>{tr('Branch', 'الفرع')}</th>
+                        <th>{tr('Code', 'الكود')}</th>
+                        <th>{tr('Manager', 'المدير')}</th>
+                        <th>{tr('Total Units', 'إجمالي الوحدات')}</th>
+                        <th>{tr('Active Batches', 'الدفعات النشطة')}</th>
+                        <th>{tr('Low Stock', 'نقص المخزون')}</th>
+                        <th>{tr('Audit Issues', 'مشاكل التدقيق')}</th>
+                        <th>{tr('Recommendations', 'التوصيات')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -573,15 +578,15 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '16px' }}>
             <Card>
-              <h3 style={{ margin: '0 0 12px', fontSize: '15.5px', fontWeight: 700 }}>Inventory Health Overview (Click to Filter)</h3>
+              <h3 style={{ margin: '0 0 12px', fontSize: '15.5px', fontWeight: 700 }}>{tr('Inventory Health Overview (Click to Filter)', 'نظرة عامة على صحة المخزون (اضغط للتصفية)')}</h3>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 {[
-                  { label: 'Stock Shortages', desc: 'Below minimum stock', val: summary.shortage_issues ?? 0, color: '#fb7185', onClick: () => { setFindingCatFilter('STOCK_SHORTAGE'); setReportSection('problems'); } },
-                  { label: 'Surplus Inventory', desc: 'Safe excess to share', val: summary.surplus_issues ?? 0, color: '#3b5bff', onClick: () => { setFindingCatFilter('SURPLUS_INVENTORY'); setReportSection('problems'); } },
-                  { label: 'Expiration Risks', desc: 'Expired or expiring <=30d', val: summary.expiration_risks ?? 0, color: '#fbbf24', onClick: () => { setFindingCatFilter('EXPIRATION_RISK'); setReportSection('problems'); } },
-                  { label: 'Transfer Opportunities', desc: 'Inter-branch rebalancing', val: summary.transfer_opportunities ?? 0, color: '#34d399', onClick: () => setReportSection('recommendations') },
-                  { label: 'Purchase Recommendations', desc: 'Supplier restock needed', val: summary.purchase_recommendations ?? 0, color: '#a78bfa', onClick: () => setReportSection('recommendations') },
-                  { label: 'Data Inconsistencies', desc: 'Missing demand history', val: summary.data_inconsistencies ?? 0, color: '#94a3b8', onClick: () => { setFindingCatFilter('DATA_INCONSISTENCY'); setReportSection('problems'); } },
+                  { label: tr('Stock Shortages', 'نقص المخزون'), desc: tr('Below minimum stock', 'أقل من الحد الأدنى'), val: summary.shortage_issues ?? 0, color: '#fb7185', onClick: () => { setFindingCatFilter('STOCK_SHORTAGE'); setReportSection('problems'); } },
+                  { label: tr('Surplus Inventory', 'فائض المخزون'), desc: tr('Safe excess to share', 'فائض آمن للمشاركة'), val: summary.surplus_issues ?? 0, color: '#3b5bff', onClick: () => { setFindingCatFilter('SURPLUS_INVENTORY'); setReportSection('problems'); } },
+                  { label: tr('Expiration Risks', 'مخاطر الصلاحية'), desc: tr('Expired or expiring <=30d', 'منتهي أو ينتهي خلال 30 يوم'), val: summary.expiration_risks ?? 0, color: '#fbbf24', onClick: () => { setFindingCatFilter('EXPIRATION_RISK'); setReportSection('problems'); } },
+                  { label: tr('Transfer Opportunities', 'فرص التحويل'), desc: tr('Inter-branch rebalancing', 'توازن المخزون بين الفروع'), val: summary.transfer_opportunities ?? 0, color: '#34d399', onClick: () => setReportSection('recommendations') },
+                  { label: tr('Purchase Recommendations', 'توصيات الشراء'), desc: tr('Supplier restock needed', 'إعادة طلب من المورد'), val: summary.purchase_recommendations ?? 0, color: '#a78bfa', onClick: () => setReportSection('recommendations') },
+                  { label: tr('Data Inconsistencies', 'عدم اتساق البيانات'), desc: tr('Missing demand history', 'بيانات طلب غير مكتملة'), val: summary.data_inconsistencies ?? 0, color: '#94a3b8', onClick: () => { setFindingCatFilter('DATA_INCONSISTENCY'); setReportSection('problems'); } },
                 ].map((s) => (
                   <div
                     key={s.label}
@@ -603,10 +608,10 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
             </Card>
 
             <Card>
-              <h3 style={{ margin: '0 0 12px', fontSize: '15.5px', fontWeight: 700 }}>Audit Insights (Plain-Language Summary)</h3>
+              <h3 style={{ margin: '0 0 12px', fontSize: '15.5px', fontWeight: 700 }}>{tr('Audit Insights (Plain-Language Summary)', 'ملخص نتائج الفحص')}</h3>
               {insights.length === 0 ? (
                 <div style={{ color: 'var(--text-muted)', fontSize: '13px' }}>
-                  {loadingReport ? 'Analyzing...' : 'Run an audit to generate natural-language insights.'}
+                  {loadingReport ? tr('Analyzing...', 'جاري التحليل...') : tr('Run an audit to generate natural-language insights.', 'شغّل التدقيق لتوليد ملخص تحليلي.')}
                 </div>
               ) : (
                 <ul style={{ margin: 0, paddingInlineStart: '18px', display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '13px', color: '#cbd5e1', lineHeight: 1.5 }}>

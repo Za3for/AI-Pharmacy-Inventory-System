@@ -153,11 +153,13 @@ function MiniRevenueChart({ series = [] }) {
           <div style={{ color: 'var(--text-secondary)', fontWeight: 600 }}>{active.label}</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
             <span style={{ width: '8px', height: '8px', borderRadius: '3px', backgroundColor: '#34d399' }} />
-            <span>Revenue:</span>
+            <span>{typeof document !== 'undefined' && document.documentElement.lang === 'ar' ? 'الإيرادات:' : 'Revenue:'}</span>
             <strong style={{ color: '#34d399' }}>EGP {Math.round(active.value).toLocaleString()}</strong>
           </div>
           {active.units !== undefined && (
-            <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>{active.units} units sold</div>
+            <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>
+              {active.units} {typeof document !== 'undefined' && document.documentElement.lang === 'ar' ? 'وحدة مباعة' : 'units sold'}
+            </div>
           )}
         </div>
       )}

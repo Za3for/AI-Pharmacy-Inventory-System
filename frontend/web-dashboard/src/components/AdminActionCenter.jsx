@@ -361,7 +361,7 @@ export default function AdminActionCenter({ onActionCompleted }) {
                     <StatusBadge status={ag.status === 'Healthy' ? 'active' : 'warning'} label={ag.status} />
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '6px' }}>
-                    {tr('Runs:', 'التشغيلات:')} {ag.total_executions} · {tr('Avg:', 'المتوسط:')} {ag.avg_execution_duration_ms}ms
+                    {tr('Runs:', 'الدفعات:')} {ag.total_executions} · {tr('Avg:', 'المتوسط:')} {ag.avg_execution_duration_ms}ms
                   </div>
                 </div>
               ))}

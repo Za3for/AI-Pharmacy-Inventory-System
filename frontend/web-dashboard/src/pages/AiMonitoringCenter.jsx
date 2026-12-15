@@ -75,8 +75,56 @@ const WORKFLOW_STEPS = [
   '6. Backend Executes',
 ];
 
-function AgentStatusBadge({ status }) {
+const AGENT_STATUS_LABELS_AR = {
+  Healthy: 'سليم',
+  Running: 'قيد التشغيل',
+  Failed: 'فشل',
+  Delayed: 'متأخر',
+  Idle: 'خامل',
+  Degraded: 'أداء منخفض',
+};
+
+const WORKFLOW_STATUS_LABELS_AR = {
+  Detected: 'تم الاكتشاف',
+  Analyzing: 'جاري التحليل',
+  'Awaiting Validation': 'بانتظار التحقق',
+  Validated: 'تم التحقق',
+  'Rejected by Validation': 'مرفوض من التحقق',
+  'Awaiting Human Approval': 'بانتظار موافقة بشرية',
+  Approved: 'تمت الموافقة',
+  'Rejected by Admin': 'مرفوض من الأدمن',
+  Completed: 'مكتمل',
+  Failed: 'فشل',
+};
+
+const SEVERITY_LABELS_AR = {
+  Info: 'معلومة',
+  Warning: 'تحذير',
+  Error: 'خطأ',
+  Critical: 'حرج',
+};
+
+const AGENT_INFO_AR = {
+  'agent-1': {
+    name: 'الوكيل 1: وكيل المراقبة (Monitoring)',
+    roleTag: 'مراقبة فقط (Read-Only)',
+    description: 'يفحص مستويات المخزون، نوافذ انتهاء الصلاحية، والحدود الحرجة في كل الفروع لإصدار تنبيهات مبكرة.',
+  },
+  'agent-2': {
+    name: 'الوكيل 2: وكيل القرار (Decision)',
+    roleTag: 'تحليل فقط (Read-Only)',
+    description: 'يحلل سرعة الاستهلاك، احتياجات الفروع، والفائض بين الفروع لاقتراح أفضل التحويلات أو أوامر الشراء.',
+  },
+  'agent-3': {
+    name: 'الوكيل 3: وكيل التحقق (Validation)',
+    roleTag: 'تدقيق فقط (Read-Only)',
+    description: 'يراجع مقترحات وكيل القرار مقابل المخزون الفعلي، حدود الأمان، وقواعد الصلاحية قبل المراجعة البشرية.',
+  },
+};
+
+function AgentStatusBadge({ status, isRtl = false }) {
   const s = AGENT_STATUS_STYLES[status] || AGENT_STATUS_STYLES.Idle;
+  const label = isRtl ? (AGENT_STATUS_LABELS_AR[status] || status) : status;
   return (
     <span
       style={{
@@ -94,7 +142,7 @@ function AgentStatusBadge({ status }) {
       }}
     >
       <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: s.dot, boxShadow: `0 0 8px ${s.dot}` }} />
-      {status}
+      {label}
     </span>
   );
 }
@@ -724,17 +772,17 @@ export default function AiMonitoringCenter() {
                               color: '#6ee7b7',
                             }}
                           >
-                            {agent.roleTag}
+                            {isRtl ? (AGENT_INFO_AR[agent.id]?.roleTag || agent.roleTag) : agent.roleTag}
                           </span>
                           <h3 style={{ margin: '8px 0 4px', fontSize: '16.5px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                            {agent.name}
+                            {isRtl ? (AGENT_INFO_AR[agent.id]?.name || agent.name) : agent.name}
                           </h3>
                         </div>
-                        <AgentStatusBadge status={agent.status} />
+                        <AgentStatusBadge status={agent.status} isRtl={isRtl} />
                       </div>
 
                       <p style={{ margin: '0 0 14px', fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                        {agent.description}
+                        {isRtl ? (AGENT_INFO_AR[agent.id]?.description || agent.description) : agent.description}
                       </p>
 
                       <div
@@ -746,15 +794,15 @@ export default function AiMonitoringCenter() {
                         }}
                       >
                         <div style={{ padding: '9px 10px', borderRadius: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>Total Executions</div>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>{tr('Total Executions', 'إجمالي مرات التشغيل')}</div>
                           <div style={{ fontSize: '17px', fontWeight: 800, color: '#f8fafc' }}>{agent.totalExecutions}</div>
                         </div>
                         <div style={{ padding: '9px 10px', borderRadius: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>Success Rate</div>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>{tr('Success Rate', 'نسبة النجاح')}</div>
                           <div style={{ fontSize: '17px', fontWeight: 800, color: '#34d399' }}>{agent.successRate}%</div>
                         </div>
                         <div style={{ padding: '9px 10px', borderRadius: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>Successful / Failed</div>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>{tr('Successful / Failed', 'ناجح / فاشل')}</div>
                           <div style={{ fontSize: '14px', fontWeight: 800 }}>
                             <span style={{ color: '#6ee7b7' }}>{agent.successfulExecutions}</span>
                             <span style={{ color: '#64748b' }}> / </span>
@@ -762,7 +810,7 @@ export default function AiMonitoringCenter() {
                           </div>
                         </div>
                         <div style={{ padding: '9px 10px', borderRadius: '10px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
-                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>Last Execution</div>
+                          <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>{tr('Last Execution', 'آخر تشغيل')}</div>
                           <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#cbd5e1', marginTop: '2px' }}>
                             {formatTime(agent.lastExecutionAt)}
                           </div>
@@ -772,7 +820,7 @@ export default function AiMonitoringCenter() {
 
                     <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', paddingTop: '10px', borderTop: '1px solid rgba(148,163,184,0.12)' }}>
                       <Button style={{ flex: 1, justifyContent: 'center', fontSize: '12.5px' }} onClick={() => setSelectedAgent(agent)}>
-                        <Eye size={14} /> View Details
+                        <Eye size={14} /> {tr('View Details', 'عرض التفاصيل')}
                       </Button>
                       <Button
                         variant="secondary"
@@ -780,7 +828,7 @@ export default function AiMonitoringCenter() {
                         disabled={Boolean(busyAction)}
                         onClick={() => requestConfirmOrRun(agent, 'health_check')}
                       >
-                        <Activity size={14} /> Health Check
+                        <Activity size={14} /> {tr('Health Check', 'فحص الحالة')}
                       </Button>
                     </div>
                   </Card>
@@ -794,29 +842,29 @@ export default function AiMonitoringCenter() {
                 <Card>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                     <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <ShieldCheck size={17} color="#3b5bff" /> Agent Health vs Agent Quality
+                      <ShieldCheck size={17} color="#3b5bff" /> {tr('Agent Health vs Agent Quality', 'كفاءة الوكلاء مقابل دقة القرارات')}
                     </h3>
                     <button type="button" className="topbar-pill" onClick={() => setActiveTab('analytics')}>
-                      Full Analytics →
+                      {tr('Full Analytics →', 'التحليلات الكاملة ←')}
                     </button>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                     <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(59, 91, 255, 0.08)', border: '1px solid rgba(59, 91, 255, 0.24)' }}>
-                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#93a8ff' }}>AGENT HEALTH (Technical)</div>
+                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#93a8ff' }}>{tr('AGENT HEALTH (Technical)', 'جاهزية الوكلاء (تقنياً)')}</div>
                       <div style={{ fontSize: '26px', fontWeight: 800, color: '#f8fafc', margin: '4px 0' }}>
                         {snapshot.analytics.availabilityPct}%
                       </div>
                       <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
-                        Avg latency {snapshot.analytics.avgDurationMs}ms • Service uptime
+                        {tr(`Avg latency ${snapshot.analytics.avgDurationMs}ms • Service uptime`, `متوسط الاستجابة ${snapshot.analytics.avgDurationMs}ms • وقت التشغيل`)}
                       </div>
                     </div>
                     <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(167, 139, 250, 0.09)', border: '1px solid rgba(167, 139, 250, 0.25)' }}>
-                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#c4b5fd' }}>AGENT QUALITY (Analytical)</div>
+                      <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#c4b5fd' }}>{tr('AGENT QUALITY (Analytical)', 'دقة القرارات (تحليلياً)')}</div>
                       <div style={{ fontSize: '26px', fontWeight: 800, color: '#f8fafc', margin: '4px 0' }}>
                         {snapshot.analytics.qualityScorePct}%
                       </div>
                       <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
-                        {snapshot.analytics.validatedRecommendations} validated / {snapshot.analytics.rejectedRecommendations} rejected
+                        {tr(`${snapshot.analytics.validatedRecommendations} validated / ${snapshot.analytics.rejectedRecommendations} rejected`, `${snapshot.analytics.validatedRecommendations} معتمدة / ${snapshot.analytics.rejectedRecommendations} مرفوضة`)}
                       </div>
                     </div>
                   </div>
@@ -825,15 +873,16 @@ export default function AiMonitoringCenter() {
                 <Card>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
                     <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <Activity size={17} color="#10b981" /> Latest AI Workflows
+                      <Activity size={17} color="#10b981" /> {tr('Latest AI Workflows', 'أحدث مسارات عمل الذكاء الاصطناعي')}
                     </h3>
                     <button type="button" className="topbar-pill" onClick={() => setActiveTab('analytics')}>
-                      Track All ({snapshot.workflows.length}) →
+                      {tr(`Track All (${snapshot.workflows.length}) →`, `تتبع الكل (${snapshot.workflows.length}) ←`)}
                     </button>
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {snapshot.workflows.slice(0, 3).map((wf) => {
                       const st = WORKFLOW_STATUS_STYLES[wf.workflowStatus] || WORKFLOW_STATUS_STYLES.Detected;
+                      const wfLabel = isRtl ? (WORKFLOW_STATUS_LABELS_AR[wf.workflowStatus] || wf.workflowStatus) : wf.workflowStatus;
                       return (
                         <div
                           key={wf.workflowId}
@@ -855,7 +904,7 @@ export default function AiMonitoringCenter() {
                             </div>
                           </div>
                           <span style={{ padding: '4px 10px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: st.bg, color: st.color, whiteSpace: 'nowrap' }}>
-                            {wf.workflowStatus}
+                            {wfLabel}
                           </span>
                         </div>
                       );
@@ -870,35 +919,45 @@ export default function AiMonitoringCenter() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <Card>
                   <h3 style={{ margin: '0 0 14px', fontSize: '16px', fontWeight: 700 }}>
-                    End-to-End AI Decision & Execution Pipeline
+                    {tr('End-to-End AI Decision & Execution Pipeline', 'مسار اتخاذ القرار والتنفيذ الكامل للذكاء الاصطناعي')}
                   </h3>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
-                    {WORKFLOW_STEPS.map((step, i) => (
+                    {WORKFLOW_STEPS.map((step, i) => {
+                      const stepAr = [
+                        '1. المراقبة تكتشف',
+                        '2. القرار يحلل',
+                        '3. التحقق يراجع',
+                        '4. يرسل للأدمن',
+                        '5. موافقة بشرية',
+                        '6. الباك إند ينفذ',
+                      ][i] || step;
+                      return (
                       <div
                         key={step}
                         style={{
                           padding: '11px 12px',
                           borderRadius: '12px',
-                          background: i >= 4 ? 'rgba(59, 91, 255, 0.1)' : 'rgba(59, 91, 255, 0.1)',
-                          border: i >= 4 ? '1px solid rgba(59, 91, 255, 0.25)' : '1px solid rgba(59, 91, 255, 0.25)',
+                          background: 'rgba(59, 91, 255, 0.1)',
+                          border: '1px solid rgba(59, 91, 255, 0.25)',
                           fontSize: '12px',
                           fontWeight: 700,
                           color: '#e2e8f0',
                         }}
                       >
                         <div style={{ fontSize: '10px', color: i >= 4 ? '#93a8ff' : '#c4b5fd', marginBottom: '3px' }}>
-                          {i >= 4 ? 'HUMAN / BACKEND' : 'READ-ONLY AI'}
+                          {i >= 4 ? tr('HUMAN / BACKEND', 'موافقة بشرية / Backend') : tr('READ-ONLY AI', 'تحليل AI فقط')}
                         </div>
-                        {step}
+                        {isRtl ? stepAr : step}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </Card>
 
                 <Card>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
                     <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
-                      Active & Historical Workflows ({filteredWorkflows.length})
+                      {tr('Active & Historical Workflows', 'المسارات النشطة والتاريخية')} ({filteredWorkflows.length})
                     </h3>
                     <select
                       value={workflowStatusFilter}
@@ -906,32 +965,32 @@ export default function AiMonitoringCenter() {
                       className="field-input"
                       style={{ width: 'auto', padding: '6px 12px', fontSize: '12.5px' }}
                     >
-                      <option value="all">All Workflow Statuses</option>
+                      <option value="all">{tr('All Workflow Statuses', 'كل الحالات')}</option>
                       {Object.keys(WORKFLOW_STATUS_STYLES).map((st) => (
-                        <option key={st} value={st}>{st}</option>
+                        <option key={st} value={st}>{isRtl ? (WORKFLOW_STATUS_LABELS_AR[st] || st) : st}</option>
                       ))}
                     </select>
                   </div>
 
                   {filteredWorkflows.length === 0 ? (
                     <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                      No workflows match the selected status filter.
+                      {tr('No workflows match the selected status filter.', 'لا توجد مسارات مطابقة للحالة المختارة.')}
                     </div>
                   ) : (
                     <div className="table-scroll">
                       <table className="clean-table">
                         <thead>
                           <tr>
-                            <th>Trace ID</th>
-                            <th>Medicine</th>
-                            <th>Branch(es)</th>
-                            <th>Detected Issue</th>
-                            <th>Proposed Action</th>
-                            <th>Pipeline Progress</th>
-                            <th>Validation</th>
-                            <th>Human Approval</th>
-                            <th>Status</th>
-                            <th>Created</th>
+                            <th>{tr('Trace ID', 'معرّف التتبع')}</th>
+                            <th>{tr('Medicine', 'الدواء')}</th>
+                            <th>{tr('Branch(es)', 'الفروع')}</th>
+                            <th>{tr('Detected Issue', 'المشكلة المكتشفة')}</th>
+                            <th>{tr('Proposed Action', 'الإجراء المقترح')}</th>
+                            <th>{tr('Pipeline Progress', 'تقدم المسار')}</th>
+                            <th>{tr('Validation', 'التحقق')}</th>
+                            <th>{tr('Human Approval', 'الموافقة البشرية')}</th>
+                            <th>{tr('Status', 'الحالة')}</th>
+                            <th>{tr('Created', 'تاريخ الإنشاء')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -999,54 +1058,54 @@ export default function AiMonitoringCenter() {
                       type="text"
                       value={logSearch}
                       onChange={(e) => setLogSearch(e.target.value)}
-                      placeholder="Search logs, ID, message..."
+                      placeholder={tr('Search logs, ID, message...', 'ابحث في السجلات، المعرّف، الرسالة...')}
                       className="field-input"
                       style={{ paddingInlineStart: '32px', fontSize: '12.5px' }}
                     />
                   </div>
                   <select value={logAgentFilter} onChange={(e) => setLogAgentFilter(e.target.value)} className="field-input" style={{ fontSize: '12.5px' }}>
-                    <option value="all">All Agents</option>
+                    <option value="all">{tr('All Agents', 'كل الوكلاء')}</option>
                     {snapshot.agents.map((a) => (
                       <option key={a.id} value={a.id}>{a.shortName}</option>
                     ))}
                   </select>
                   <select value={logDateFilter} onChange={(e) => setLogDateFilter(e.target.value)} className="field-input" style={{ fontSize: '12.5px' }}>
-                    <option value="all">All Dates</option>
-                    <option value="today">Last 24 Hours</option>
-                    <option value="7d">Last 7 Days</option>
-                    <option value="30d">Last 30 Days</option>
+                    <option value="all">{tr('All Dates', 'كل التواريخ')}</option>
+                    <option value="today">{tr('Last 24 Hours', 'آخر 24 ساعة')}</option>
+                    <option value="7d">{tr('Last 7 Days', 'آخر 7 أيام')}</option>
+                    <option value="30d">{tr('Last 30 Days', 'آخر 30 يوم')}</option>
                   </select>
                   <select value={logSeverityFilter} onChange={(e) => setLogSeverityFilter(e.target.value)} className="field-input" style={{ fontSize: '12.5px' }}>
-                    <option value="all">All Severities</option>
-                    <option value="Info">Info</option>
-                    <option value="Warning">Warning</option>
-                    <option value="Error">Error</option>
-                    <option value="Critical">Critical</option>
+                    <option value="all">{tr('All Severities', 'كل المستويات')}</option>
+                    <option value="Info">{tr('Info', 'معلومة')}</option>
+                    <option value="Warning">{tr('Warning', 'تحذير')}</option>
+                    <option value="Error">{tr('Error', 'خطأ')}</option>
+                    <option value="Critical">{tr('Critical', 'حرج')}</option>
                   </select>
                   <select value={logStatusFilter} onChange={(e) => setLogStatusFilter(e.target.value)} className="field-input" style={{ fontSize: '12.5px' }}>
-                    <option value="all">All Statuses</option>
-                    <option value="Success">Success</option>
-                    <option value="Failed">Failed</option>
+                    <option value="all">{tr('All Statuses', 'كل الحالات')}</option>
+                    <option value="Success">{tr('Success', 'ناجح')}</option>
+                    <option value="Failed">{tr('Failed', 'فاشل')}</option>
                   </select>
                 </div>
 
                 {filteredLogs.length === 0 ? (
                   <div style={{ padding: '26px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                    No log entries match your current filters.
+                    {tr('No log entries match your current filters.', 'لا توجد سجلات مطابقة للفلاتر الحالية.')}
                   </div>
                 ) : (
                   <div className="table-scroll">
                     <table className="clean-table">
                       <thead>
                         <tr>
-                          <th>Timestamp</th>
-                          <th>Agent</th>
-                          <th>Event Type</th>
-                          <th>Execution ID</th>
-                          <th>Message</th>
-                          <th>Severity</th>
-                          <th>Status</th>
-                          <th>Inspect</th>
+                          <th>{tr('Timestamp', 'الوقت')}</th>
+                          <th>{tr('Agent', 'الوكيل')}</th>
+                          <th>{tr('Event Type', 'نوع الحدث')}</th>
+                          <th>{tr('Execution ID', 'معرّف التشغيل')}</th>
+                          <th>{tr('Message', 'الرسالة')}</th>
+                          <th>{tr('Severity', 'الأهمية')}</th>
+                          <th>{tr('Status', 'الحالة')}</th>
+                          <th>{tr('Inspect', 'فحص')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1095,18 +1154,21 @@ export default function AiMonitoringCenter() {
                     color: '#ddd6fe',
                   }}
                 >
-                  <strong>Important Distinction:</strong> <strong>Agent Health</strong> measures technical liveness &amp; uptime, whereas{' '}
-                  <strong>Agent Quality</strong> measures analytical correctness (validated vs rejected recommendations). An online agent is not automatically accurate.
+                  <strong>{tr('Important Distinction:', 'توضيح مهم:')}</strong>{' '}
+                  {tr(
+                    'Agent Health measures technical liveness & uptime, whereas Agent Quality measures analytical correctness (validated vs rejected recommendations). An online agent is not automatically accurate.',
+                    'كفاءة الوكلاء تقيس الجاهزية التقنية ووقت التشغيل، بينما دقة القرارات تقيس نسبة التوصيات المعتمدة مقابل المرفوضة. جاهزية الوكيل تقنياً لا تعني تلقائياً أن توصياته دقيقة.',
+                  )}
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
                   {[
-                    { label: 'Total Executions', value: snapshot.analytics.totalExecutions, color: '#3b5bff' },
-                    { label: 'Success Rate', value: `${snapshot.analytics.successRate}%`, color: '#10b981' },
-                    { label: 'Failure Rate', value: `${snapshot.analytics.failureRate}%`, color: '#f43f5e' },
-                    { label: 'Avg Duration', value: `${snapshot.analytics.avgDurationMs} ms`, color: '#a78bfa' },
-                    { label: 'Agent Availability (Health)', value: `${snapshot.analytics.availabilityPct}%`, color: '#22d3ee' },
-                    { label: 'Recommendation Quality', value: `${snapshot.analytics.qualityScorePct}%`, color: '#fbbf24' },
+                    { label: tr('Total Executions', 'إجمالي مرات التشغيل'), value: snapshot.analytics.totalExecutions, color: '#3b5bff' },
+                    { label: tr('Success Rate', 'نسبة النجاح'), value: `${snapshot.analytics.successRate}%`, color: '#10b981' },
+                    { label: tr('Failure Rate', 'نسبة الفشل'), value: `${snapshot.analytics.failureRate}%`, color: '#f43f5e' },
+                    { label: tr('Avg Duration', 'متوسط المدة'), value: `${snapshot.analytics.avgDurationMs} ms`, color: '#a78bfa' },
+                    { label: tr('Agent Availability (Health)', 'جاهزية الوكلاء (Uptime)'), value: `${snapshot.analytics.availabilityPct}%`, color: '#22d3ee' },
+                    { label: tr('Recommendation Quality', 'دقة التوصيات'), value: `${snapshot.analytics.qualityScorePct}%`, color: '#fbbf24' },
                   ].map((m) => (
                     <Card key={m.label} style={{ padding: '16px' }}>
                       <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>{m.label}</div>
@@ -1118,7 +1180,7 @@ export default function AiMonitoringCenter() {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
                   <Card>
                     <h3 style={{ margin: '0 0 12px', fontSize: '15.5px', fontWeight: 700 }}>
-                      Execution History Over Time (Runs per 4h Window)
+                      {tr('Execution History Over Time (Runs per 4h Window)', 'سجل التشغيل عبر الزمن (لكل 4 ساعات)')}
                     </h3>
                     <svg viewBox="0 0 420 170" style={{ width: '100%', height: '190px' }}>
                       {snapshot.analytics.series.map((pt, idx) => {
@@ -1135,20 +1197,20 @@ export default function AiMonitoringCenter() {
                       })}
                     </svg>
                     <div style={{ display: 'flex', justifyContent: 'center', gap: '18px', fontSize: '12px', color: '#94a3b8' }}>
-                      <span><span style={{ color: '#3b5bff' }}>■</span> Monitoring Scans</span>
-                      <span><span style={{ color: '#a78bfa' }}>■</span> Decision &amp; Validation Runs</span>
+                      <span><span style={{ color: '#3b5bff' }}>■</span> {tr('Monitoring Scans', 'فحوصات المراقبة')}</span>
+                      <span><span style={{ color: '#a78bfa' }}>■</span> {tr('Decision & Validation Runs', 'تشغيل القرار والتحقق')}</span>
                     </div>
                   </Card>
 
                   <Card>
                     <h3 style={{ margin: '0 0 14px', fontSize: '15.5px', fontWeight: 700 }}>
-                      Recommendation Quality Breakdown
+                      {tr('Recommendation Quality Breakdown', 'تفصيل جودة التوصيات')}
                     </h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                       {[
-                        { label: 'Generated Recommendations', val: snapshot.analytics.generatedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#3b5bff' },
-                        { label: 'Validated by Agent 3', val: snapshot.analytics.validatedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#10b981' },
-                        { label: 'Rejected by Validation / Admin', val: snapshot.analytics.rejectedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#f43f5e' },
+                        { label: tr('Generated Recommendations', 'التوصيات المولّدة'), val: snapshot.analytics.generatedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#3b5bff' },
+                        { label: tr('Validated by Agent 3', 'المعتمدة من الوكيل 3'), val: snapshot.analytics.validatedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#10b981' },
+                        { label: tr('Rejected by Validation / Admin', 'المرفوضة من التحقق / الأدمن'), val: snapshot.analytics.rejectedRecommendations, max: snapshot.analytics.generatedRecommendations || 1, color: '#f43f5e' },
                       ].map((row) => (
                         <div key={row.label}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12.5px', marginBottom: '5px' }}>
@@ -1177,10 +1239,13 @@ export default function AiMonitoringCenter() {
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
                       <div>
                         <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700 }}>
-                          Branch Inventory Risk Overview &amp; Monitoring Trends
+                          {tr('Branch Inventory Risk Overview & Monitoring Trends', 'نظرة عامة على مخاطر الفروع واتجاهات المراقبة')}
                         </h3>
                         <div style={{ fontSize: '12px', color: '#94a3b8', marginTop: '2px' }}>
-                          {historyData.summary?.open_alerts ?? 0} open alerts • {historyData.summary?.resolved_alerts ?? 0} resolved • {historyData.summary?.execution_success_rate ?? 100}% execution success
+                          {tr(
+                            `${historyData.summary?.open_alerts ?? 0} open alerts • ${historyData.summary?.resolved_alerts ?? 0} resolved • ${historyData.summary?.execution_success_rate ?? 100}% execution success`,
+                            `${historyData.summary?.open_alerts ?? 0} تنبيه مفتوح • ${historyData.summary?.resolved_alerts ?? 0} تم حله • ${historyData.summary?.execution_success_rate ?? 100}% نسبة نجاح التشغيل`,
+                          )}
                         </div>
                       </div>
                       <select
@@ -1192,9 +1257,9 @@ export default function AiMonitoringCenter() {
                         className="field-input"
                         style={{ width: 'auto', fontSize: '12.5px', padding: '6px 12px' }}
                       >
-                        <option value="24h">Last 24 Hours</option>
-                        <option value="7d">Last 7 Days</option>
-                        <option value="30d">Last 30 Days</option>
+                        <option value="24h">{tr('Last 24 Hours', 'آخر 24 ساعة')}</option>
+                        <option value="7d">{tr('Last 7 Days', 'آخر 7 أيام')}</option>
+                        <option value="30d">{tr('Last 30 Days', 'آخر 30 يوم')}</option>
                       </select>
                     </div>
 

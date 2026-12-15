@@ -158,7 +158,7 @@ export default function M8LocationsPanel({ branches = [], fullInventory = [] }) 
     e.preventDefault();
     setFormError('');
     if (!moveForm.batchId || !moveForm.toLocationId) {
-      setFormError(tr('Please select both batch and destination location.', 'يرجى اختيار التشغيلة والموقع الهدف.'));
+      setFormError(tr('Please select both batch and destination location.', 'يرجى اختيار الدفعة والموقع الهدف.'));
       return;
     }
     setSubmitting(true);
@@ -333,18 +333,18 @@ export default function M8LocationsPanel({ branches = [], fullInventory = [] }) 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px' }}>
         <Card>
           <h4 style={{ margin: '0 0 12px', fontSize: '14.5px', fontWeight: 800 }}>
-            {tr('Allocated Stock by Location', 'توزيع التشغيلات على المواقع')}
+            {tr('Allocated Stock by Location', 'توزيع الدفعات على المواقع')}
           </h4>
           {stockRows.length === 0 ? (
             <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
-              {tr('No batches explicitly allocated yet. Use "Move Stock" to place batches into Fridge, Vault, or Quarantine.', 'لم يتم تسكين تشغيلات محددة بعد. استخدم "نقل داخلي" لنقل أي تشغيلة للثلاجة أو الخزنة أو الحجر الصحي.')}
+              {tr('No batches explicitly allocated yet. Use "Move Stock" to place batches into Fridge, Vault, or Quarantine.', 'لم يتم تسكين تشغيلات محددة بعد. استخدم "نقل داخلي" لنقل أي دفعة للثلاجة أو الخزنة أو الحجر الصحي.')}
             </div>
           ) : (
             <div className="table-scroll">
               <table className="clean-table">
                 <thead>
                   <tr>
-                    <th>{tr('Medicine / Batch', 'الدواء / التشغيلة')}</th>
+                    <th>{tr('Medicine / Batch', 'الدواء / الدفعة')}</th>
                     <th>{tr('Location', 'الموقع')}</th>
                     <th>{tr('Qty', 'الكمية')}</th>
                   </tr>
@@ -383,7 +383,7 @@ export default function M8LocationsPanel({ branches = [], fullInventory = [] }) 
               <table className="clean-table">
                 <thead>
                   <tr>
-                    <th>{tr('Batch', 'التشغيلة')}</th>
+                    <th>{tr('Batch', 'الدفعة')}</th>
                     <th>{tr('Route', 'المسار')}</th>
                     <th>{tr('Qty', 'الكمية')}</th>
                     <th>{tr('Date', 'التاريخ')}</th>
@@ -551,9 +551,9 @@ export default function M8LocationsPanel({ branches = [], fullInventory = [] }) 
                   </label>
                 )}
                 <label className="field-label">
-                  {tr('Batch *', 'التشغيلة *')}
+                  {tr('Batch *', 'الدفعة *')}
                   <select className="pill-input" required value={moveForm.batchId} onChange={(e) => setMoveForm((p) => ({ ...p, batchId: e.target.value }))}>
-                    <option value="">{tr('Select batch...', 'اختر التشغيلة...')}</option>
+                    <option value="">{tr('Select batch...', 'اختر الدفعة...')}</option>
                     {moveBranchBatches.map((inv) => (
                       <option key={`${inv.branchId}-${inv.batchId}`} value={inv.batchId}>
                         {inv.medicineName} — {inv.batchNumber} (Qty: {inv.quantity})

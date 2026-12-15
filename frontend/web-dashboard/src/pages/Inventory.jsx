@@ -101,7 +101,7 @@ export default function Inventory() {
         >
           <div style={{ flex: '1 1 240px', maxWidth: '320px' }}>
             <label htmlFor="search" style={{ display: 'block', marginBottom: '6px', color: 'var(--text-secondary)', fontSize: '12.5px', fontWeight: 600 }}>
-              {tr('Search medicine or batch', 'ابحث عن دواء أو تشغيلة')}
+              {tr('Search medicine or batch', 'ابحث عن دواء أو دفعة')}
             </label>
             <input
               id="search"
@@ -151,7 +151,7 @@ export default function Inventory() {
                 <tr>
                   <th>{tr('Medicine', 'الدواء')}</th>
                   <th>{tr('Branch', 'الفرع')}</th>
-                  <th>{tr('Batch', 'التشغيلة')}</th>
+                  <th>{tr('Batch', 'الدفعة')}</th>
                   <th>{tr('Expiry', 'تاريخ الانتهاء')}</th>
                   <th>{tr('Qty', 'الكمية')}</th>
                 </tr>
