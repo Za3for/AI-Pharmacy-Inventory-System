@@ -39,6 +39,19 @@ const resolveScopedBranchId = (
   return user.branchId;
 };
 
+const commitListeners = new Set();
+
+/**
+ * Registers a lightweight callback to run after any MySQL transaction commits
+ * (used e.g. to invalidate in-memory report caches without circular imports).
+ * @param {() => void} listener
+ */
+const onTransactionCommit = (listener) => {
+  if (typeof listener === "function") {
+    commitListeners.add(listener);
+  }
+};
+
 /**
  * Executes a callback inside a MySQL transaction using a dedicated pooled connection.
  * @template T
@@ -52,6 +65,13 @@ const withTransaction = async (pool, fn) => {
     await conn.beginTransaction();
     const result = await fn(conn);
     await conn.commit();
+    for (const listener of commitListeners) {
+      try {
+        listener();
+      } catch {
+        // Post-commit cache hooks must never break a committed transaction
+      }
+    }
     return result;
   } catch (error) {
     try {
@@ -68,4 +88,5 @@ const withTransaction = async (pool, fn) => {
 module.exports = {
   resolveScopedBranchId,
   withTransaction,
+  onTransactionCommit,
 };

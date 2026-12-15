@@ -1,5 +1,6 @@
 const pool = require("../../config/db");
 const { getOperationalSettings } = require("../../shared/utils/operational-settings");
+const { onTransactionCommit } = require("../../shared/utils/branch-scope");
 
 const REPORT_CACHE_TTL_MS = Math.max(0, Number(process.env.REPORT_CACHE_TTL_MS ?? 30000));
 const REPORT_CACHE_MAX_ENTRIES = 64;
@@ -17,6 +18,8 @@ const clearReportCache = () => {
   reportCache.clear();
   inFlightReportQueries.clear();
 };
+
+onTransactionCommit(clearReportCache);
 
 const setReportCacheTestMode = (enabled) => {
   reportCacheTestMode = Boolean(enabled);

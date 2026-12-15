@@ -35,20 +35,29 @@ const parsePort = (rawPort, fallback) => {
   return parsed;
 };
 
-const parseCorsOrigin = (rawOrigin) => {
-  if (!rawOrigin || rawOrigin.trim() === "*") {
+const parseCorsOrigin = (rawOrigin, nodeEnv = process.env.NODE_ENV || "development") => {
+  const trimmed = typeof rawOrigin === "string" ? rawOrigin.trim() : "";
+  if (!trimmed || trimmed === "*") {
+    if (nodeEnv === "production") {
+      throw new Error(
+        "CORS_ORIGIN must be explicitly set to an allowlisted origin in production (wildcard '*' is not allowed).",
+      );
+    }
     return "*";
   }
-  return rawOrigin
+  return trimmed
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
 };
 
+const nodeEnv = process.env.NODE_ENV || "development";
+
 const env = Object.freeze({
-  nodeEnv: process.env.NODE_ENV || "development",
+  nodeEnv,
   port: parsePort(process.env.PORT, 5000),
-  corsOrigin: parseCorsOrigin(process.env.CORS_ORIGIN),
+  corsOrigin: parseCorsOrigin(process.env.CORS_ORIGIN, nodeEnv),
+  parseCorsOrigin,
   get aiAgentApiKey() {
     return process.env.AI_AGENT_API_KEY
       ? process.env.AI_AGENT_API_KEY.trim()

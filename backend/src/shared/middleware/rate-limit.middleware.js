@@ -38,7 +38,7 @@ const registerLimiter = createLimiter({
 // Max 5 password reset/change attempts per 15 minutes per IP
 const passwordLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: 5,
   message: "Too many password management attempts. Please try again later.",
 });
 

@@ -58,14 +58,16 @@ app.use("/api/audits", auditRoutes);
 app.use("/api/monitoring", monitoringRoutes);
 app.use("/api/simulation", simulationRoutes);
 
-// Protected test route
-app.get("/api/protected", authenticateToken, (req, res) => {
-  res.status(200).json({
-    success: true,
-    message: "You accessed a protected route",
-    user: req.user,
+// Protected diagnostic route (disabled in production)
+if (env.nodeEnv !== "production") {
+  app.get("/api/protected", authenticateToken, (req, res) => {
+    res.status(200).json({
+      success: true,
+      message: "You accessed a protected route",
+      user: req.user,
+    });
   });
-});
+}
 
 // Backend liveness check
 app.get("/api/health", (req, res) => {
