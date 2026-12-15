@@ -7,9 +7,26 @@ let redirectingToLogin = false;
 
 const GET_CACHE_TTL_MS = 15_000;
 const GET_CACHE_MAX_ENTRIES = 120;
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+const LONG_REQUEST_TIMEOUT_MS = 35_000;
 const inFlightGets = new Map();
 const getCache = new Map();
 let cacheGeneration = 0;
+
+const resolveTimeoutMs = (path, options) => {
+  if (Number.isFinite(Number(options.timeoutMs)) && Number(options.timeoutMs) > 0) {
+    return Number(options.timeoutMs);
+  }
+  if (
+    path.includes('/chatbot/') ||
+    path.includes('/audits/') ||
+    path.includes('/monitoring/run') ||
+    path.includes('/ai/trigger')
+  ) {
+    return LONG_REQUEST_TIMEOUT_MS;
+  }
+  return DEFAULT_REQUEST_TIMEOUT_MS;
+};
 
 const isCacheableGet = (path, options) => {
   const method = String(options.method || 'GET').toUpperCase();
@@ -62,7 +79,48 @@ export async function apiRequest(path, options = {}) {
   };
 
   const runFetch = async () => {
-    const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+    const timeoutMs = resolveTimeoutMs(path, options);
+    const controller = new AbortController();
+    let timedOut = false;
+
+    const externalSignal = options.signal;
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+
+    let response;
+    try {
+      const fetchOptions = { ...options };
+      delete fetchOptions.timeoutMs;
+      response = await fetch(`${BASE_URL}${path}`, {
+        ...fetchOptions,
+        headers,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (timedOut) {
+        const timeoutErr = new Error('Request timed out — server took too long to respond. Please retry.');
+        timeoutErr.status = 408;
+        timeoutErr.isTimeout = true;
+        throw timeoutErr;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    }
     const payload = await response.json().catch(() => null);
 
     if (

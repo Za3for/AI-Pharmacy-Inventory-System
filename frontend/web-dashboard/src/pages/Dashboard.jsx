@@ -7,26 +7,20 @@ import {
   ArrowUpRight,
   BarChart3,
   Bot,
-  Building2,
-  Calendar,
   ClipboardCheck,
   Package,
   Pill,
   Plus,
   RefreshCw,
   ShoppingCart,
-  Sparkles,
   TrendingUp,
   Truck,
-  Users,
 } from 'lucide-react';
 import {
   getBranches,
   getDashboardSummary,
   getPurchases,
-  getRecommendations,
-  getReportsOverview,
-  getTodaySales,
+  getSalesHistory,
   getTransfers,
   getUsers,
 } from '../services/pharmacyApi';
@@ -34,7 +28,7 @@ import { getAiAlerts } from '../services/agentMonitoringApi';
 import { canManageAdmin, getRoleLabel, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import AdminActionCenter from '../components/AdminActionCenter';
-import { AsyncState, Button, Card, StatCard, StatusBadge } from '../components/ui';
+import { AsyncState, Card, StatCard, StatusBadge } from '../components/ui';
 import GlassFolder from '../components/ui/GlassFolder';
 import { DonutChart, SalesChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
@@ -46,7 +40,6 @@ export default function Dashboard() {
   const [todaySales, setTodaySales] = useState([]);
   const [transfers, setTransfers] = useState([]);
   const [purchases, setPurchases] = useState([]);
-  const [recs, setRecs] = useState([]);
   const [adminMeta, setAdminMeta] = useState({ branchesCount: 0, usersCount: 0, criticalAlertsCount: 0 });
   const [lastUpdated, setLastUpdated] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -60,32 +53,62 @@ export default function Dashboard() {
   const isInventoryStaff = !isAdmin && !isManager && !isPharmacist;
   const canViewSales = isAdmin || isManager || isPharmacist;
   const canViewOps = isAdmin || isManager || isInventoryStaff;
+  const needsBranchOpsLists = isManager || isInventoryStaff;
+
+  const toLocalDateKey = (value) => {
+    if (!value) return '';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
 
   const loadAll = () => {
     setError('');
     setLoading(true);
     return Promise.all([
       getDashboardSummary(),
-      getReportsOverview(),
-      canViewSales ? getTodaySales().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-      canViewOps ? getTransfers().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-      canViewOps ? getPurchases().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-      getRecommendations().catch(() => ({ items: [] })),
+      canViewSales ? getSalesHistory(100, 'sale').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      needsBranchOpsLists ? getTransfers().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+      needsBranchOpsLists ? getPurchases().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       isAdmin ? getBranches().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       isAdmin ? getUsers().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       isAdmin ? getAiAlerts({ severity: 'Critical', status: 'Open' }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
     ])
-      .then(([sum, rep, salesRes, trRes, puRes, recRes, brRes, usRes, critRes]) => {
+      .then(([sum, salesRes, trRes, puRes, brRes, usRes, critRes]) => {
+        const allSales = salesRes.items || [];
+        const localToday = toLocalDateKey(new Date());
+        const dayMap = new Map();
+        const todaysRows = [];
+        for (const s of allSales) {
+          const day = toLocalDateKey(s.createdAt);
+          if (day === localToday) todaysRows.push(s);
+          if (day) {
+            const entry = dayMap.get(day) || { label: day, revenueEgp: 0, units: 0 };
+            entry.revenueEgp += Number(s.totalPrice || 0);
+            entry.units += Number(s.quantity || 0);
+            dayMap.set(day, entry);
+          }
+        }
+        const salesByDay = Array.from(dayMap.values())
+          .sort((a, b) => a.label.localeCompare(b.label))
+          .slice(-7);
+
+        const branchItems = brRes.items || [];
+        const branchStock = isAdmin
+          ? branchItems
+              .filter((b) => b.status === 'active')
+              .map((b) => ({ branchName: b.name, units: Number(b.totalUnits || 0) }))
+          : [{ branchName: user?.branchName || 'Branch', units: Number(sum?.kpis?.totalUnits || 0) }];
+
         setSummary(sum);
-        setReports(rep);
-        setTodaySales(salesRes.items || []);
+        setReports({ branchStock, salesByDay });
+        setTodaySales(todaysRows);
         setTransfers(trRes.items || []);
         setPurchases(puRes.items || []);
-        setRecs(recRes.items || []);
         if (isAdmin) {
           const criticalItems = Array.isArray(critRes) ? critRes : (critRes?.items || []);
           setAdminMeta({
-            branchesCount: (brRes.items || []).length,
+            branchesCount: branchItems.length,
             usersCount: (usRes.items || []).length,
             criticalAlertsCount: criticalItems.length,
           });
@@ -124,7 +147,7 @@ export default function Dashboard() {
   );
   const pendingPurchases = purchases.filter((p) => p.status === 'pending');
   const receivingTasks = purchases.filter((p) => ['approved', 'ordered', 'partially_received'].includes(p.status));
-  const pendingRecs = recs.filter((r) => r.status === 'pending');
+  const pendingRecsCount = Number(kpis.pendingRecommendations || 0);
 
   const roleSubtitle = isAdmin
     ? tr('Central Network Command — All Branches Live Overview', 'لوحة القيادة المركزية — متابعة شاملة لجميع الفروع')
@@ -480,7 +503,7 @@ export default function Dashboard() {
                   <StatCard title={tr('Expiring Soon', 'قريب الانتهاء')} value={kpis.expiringSoon || 0} subtitle={tr('Within 30 days', 'خلال 30 يوم')} accent="#fbbf24" icon={<Pill size={18} />} />
                   <StatCard title={tr("Today's Sales", 'مبيعات اليوم')} value={`EGP ${(kpis.todaySalesEgp || 0).toLocaleString()}`} subtitle={`${kpis.todayUnitsSold || 0} ${tr('units', 'وحدة')}`} accent="#10b981" icon={<ShoppingCart size={18} />} />
                   <StatCard title={tr('Pending Transfers', 'تحويلات معلقة')} value={pendingTransfers.length} subtitle={tr('Awaiting review', 'بانتظار المراجعة')} accent="#a78bfa" icon={<ArrowLeftRight size={18} />} />
-                  <StatCard title={tr('Pending Recs & POs', 'توصيات وطلبات شراء')} value={pendingRecs.length + pendingPurchases.length} subtitle={tr('Branch queue', 'قائمة الفرع')} accent="#38bdf8" icon={<Bot size={18} />} />
+                  <StatCard title={tr('Pending Recs & POs', 'توصيات وطلبات شراء')} value={pendingRecsCount + pendingPurchases.length} subtitle={tr('Branch queue', 'قائمة الفرع')} accent="#38bdf8" icon={<Bot size={18} />} />
                 </div>
 
                 <Card style={{ marginBottom: '18px' }}>
@@ -512,7 +535,7 @@ export default function Dashboard() {
                     {[
                       { title: tr('Pending Transfers', 'تحويلات معلقة'), count: pendingTransfers.length, to: '/operations?tab=transfers', color: '#f59e0b', action: tr('Review', 'مراجعة') },
                       { title: tr('Pending Purchases', 'طلبات شراء معلقة'), count: pendingPurchases.length, to: '/operations?tab=purchases', color: '#10b981', action: tr('Review', 'مراجعة') },
-                      { title: tr('AI Recommendations', 'توصيات الذكاء الاصطناعي'), count: pendingRecs.length, to: '/recommendations', color: '#a78bfa', action: tr('Review', 'مراجعة') },
+                      { title: tr('AI Recommendations', 'توصيات الذكاء الاصطناعي'), count: pendingRecsCount, to: '/recommendations', color: '#a78bfa', action: tr('Review', 'مراجعة') },
                       { title: tr('Branch Alerts', 'تنبيهات الفرع'), count: (kpis.lowStockAlerts || 0) + (kpis.expiringSoon || 0), to: '/alerts', color: '#fb7185', action: tr('View', 'عرض') },
                     ].map((row) => (
                       <div

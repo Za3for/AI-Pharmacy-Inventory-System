@@ -1,7 +1,19 @@
 const mysql = require("mysql2/promise");
 const env = require("./env");
 
-const poolLimit = Number(process.env.DB_POOL_LIMIT) || 25;
+const poolLimit = Number(process.env.DB_POOL_LIMIT) || 10;
+
+const commonPoolOptions = {
+  waitForConnections: true,
+  connectionLimit: poolLimit,
+  maxIdle: Math.min(poolLimit, 5),
+  idleTimeout: 60000,
+  queueLimit: 0,
+  connectTimeout: 10000,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
+  allowPublicKeyRetrieval: true,
+};
 
 /**
  * Shared MySQL connection pool configured from validated environment variables.
@@ -12,11 +24,7 @@ const pool = mysql.createPool({
   user: env.db.user,
   password: env.db.password,
   database: env.db.name,
-  waitForConnections: true,
-  connectionLimit: poolLimit,
-  queueLimit: 0,
-  connectTimeout: 10000,
-  allowPublicKeyRetrieval: true,
+  ...commonPoolOptions,
 });
 
 /**
@@ -29,11 +37,7 @@ const readPool = env.db.readHost
       user: env.db.user,
       password: env.db.password,
       database: env.db.name,
-      waitForConnections: true,
-      connectionLimit: poolLimit,
-      queueLimit: 0,
-      connectTimeout: 10000,
-      allowPublicKeyRetrieval: true,
+      ...commonPoolOptions,
     })
   : pool;
 
