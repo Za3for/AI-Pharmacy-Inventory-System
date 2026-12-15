@@ -109,10 +109,44 @@ const markAllRead = async ({ userId, branchId, roleName }) => {
   return result.affectedRows;
 };
 
+const deleteById = async (notificationId) => {
+  const [result] = await pool.execute(
+    `DELETE FROM notifications WHERE notification_id = ?`,
+    [notificationId],
+  );
+  return result.affectedRows;
+};
+
+const deleteAllForUser = async ({ userId, branchId, roleName, periodicOnly = false }) => {
+  const periodicClause = periodicOnly
+    ? `(entity_type = 'ai_monitoring' OR LOWER(title) LIKE '%periodic ai monitoring report%')`
+    : `1=1`;
+
+  if (roleName === "admin") {
+    const [result] = await pool.execute(`DELETE FROM notifications WHERE ${periodicClause}`);
+    return result.affectedRows;
+  }
+
+  const conditions = [`user_id = ?`];
+  const params = [userId];
+  if (branchId) {
+    conditions.push(`(branch_id = ? AND (role_name IS NULL OR role_name = ?))`);
+    params.push(branchId, roleName);
+  }
+
+  const [result] = await pool.execute(
+    `DELETE FROM notifications WHERE (${conditions.join(" OR ")}) AND ${periodicClause}`,
+    params,
+  );
+  return result.affectedRows;
+};
+
 module.exports = {
   findForUser,
   findById,
   createNotification,
   markRead,
   markAllRead,
+  deleteById,
+  deleteAllForUser,
 };

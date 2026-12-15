@@ -1161,6 +1161,19 @@ export const markAllNotificationsRead = async () => {
   return res;
 };
 
+export const deleteNotification = async (id) => {
+  const res = await apiRequest(`/notifications/${id}`, { method: 'DELETE' });
+  emitNotificationsUpdated();
+  return res;
+};
+
+export const clearAllNotifications = async (periodicOnly = false) => {
+  const qs = periodicOnly ? '?periodic_only=true' : '';
+  const res = await apiRequest(`/notifications${qs}`, { method: 'DELETE' });
+  emitNotificationsUpdated();
+  return res;
+};
+
 export const getInventoryValuation = async () => {
   const data = await apiRequest('/reports/valuation');
   return data?.data || data || null;
