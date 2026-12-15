@@ -749,7 +749,7 @@ export default function M5OperationsPanel({
                       </label>
                     )}
                     <Button type="button" variant="secondary" size="sm" onClick={loadTopBranchBatchesForCount}>
-                      {tr('Load Top 8 Batches', 'تحميل أول 8 تشغيلات')}
+                      {tr('Load Top 8 Batches', 'تحميل أول 8 دفعات')}
                     </Button>
                   </div>
 

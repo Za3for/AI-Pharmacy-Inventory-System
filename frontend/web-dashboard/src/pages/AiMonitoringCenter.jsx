@@ -104,22 +104,29 @@ const SEVERITY_LABELS_AR = {
   Critical: 'حرج',
 };
 
+const _MON_AR = {
+  name: 'الوكيل 1: وكيل المراقبة (Monitoring)',
+  roleTag: 'مراقبة فقط (Read-Only)',
+  description: 'يفحص مستويات المخزون، نوافذ انتهاء الصلاحية، والحدود الحرجة في كل الفروع لإصدار تنبيهات مبكرة.',
+};
+const _DEC_AR = {
+  name: 'الوكيل 2: وكيل القرار (Decision)',
+  roleTag: 'تحليل فقط (Read-Only)',
+  description: 'يحلل سرعة الاستهلاك، احتياجات الفروع، والفائض بين الفروع لاقتراح أفضل التحويلات أو أوامر الشراء.',
+};
+const _VAL_AR = {
+  name: 'الوكيل 3: وكيل التحقق (Validation)',
+  roleTag: 'تدقيق فقط (Read-Only)',
+  description: 'يراجع مقترحات وكيل القرار مقابل المخزون الفعلي، حدود الأمان، وقواعد الصلاحية قبل المراجعة البشرية.',
+};
+
 const AGENT_INFO_AR = {
-  'agent-1': {
-    name: 'الوكيل 1: وكيل المراقبة (Monitoring)',
-    roleTag: 'مراقبة فقط (Read-Only)',
-    description: 'يفحص مستويات المخزون، نوافذ انتهاء الصلاحية، والحدود الحرجة في كل الفروع لإصدار تنبيهات مبكرة.',
-  },
-  'agent-2': {
-    name: 'الوكيل 2: وكيل القرار (Decision)',
-    roleTag: 'تحليل فقط (Read-Only)',
-    description: 'يحلل سرعة الاستهلاك، احتياجات الفروع، والفائض بين الفروع لاقتراح أفضل التحويلات أو أوامر الشراء.',
-  },
-  'agent-3': {
-    name: 'الوكيل 3: وكيل التحقق (Validation)',
-    roleTag: 'تدقيق فقط (Read-Only)',
-    description: 'يراجع مقترحات وكيل القرار مقابل المخزون الفعلي، حدود الأمان، وقواعد الصلاحية قبل المراجعة البشرية.',
-  },
+  'monitoring-agent': _MON_AR,
+  'agent-1': _MON_AR,
+  'decision-agent': _DEC_AR,
+  'agent-2': _DEC_AR,
+  'validation-agent': _VAL_AR,
+  'agent-3': _VAL_AR,
 };
 
 function AgentStatusBadge({ status, isRtl = false }) {

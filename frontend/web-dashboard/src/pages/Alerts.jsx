@@ -55,7 +55,7 @@ export default function Alerts() {
             icon={<Clock size={17} color="#fbbf24" />}
           />
           <StatCard
-            title={tr('Expired Batches', 'تشغيلات منتهية الصلاحية')}
+            title={tr('Expired Batches', 'دفعات منتهية الصلاحية')}
             value={summary?.expiredCount ?? 0}
             subtitle={tr('Excluded from transfers', 'مستبعدة من التحويلات')}
             tone="rgba(129, 140, 248, 0.14)"
@@ -115,7 +115,7 @@ export default function Alerts() {
           <Card>
             <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>{tr('Expiring & Expired Batches', 'الدفعات المنتهية والقريبة من الانتهاء')}</h3>
             {expRows.length === 0 ? (
-              <p style={{ color: 'var(--text-secondary)', margin: 0 }}>{tr('No expiring batches within 30 days.', 'لا توجد تشغيلات قريبة من الانتهاء خلال 30 يوماً.')}</p>
+              <p style={{ color: 'var(--text-secondary)', margin: 0 }}>{tr('No expiring batches within 30 days.', 'لا توجد دفعات قريبة من الانتهاء خلال 30 يوماً.')}</p>
             ) : (
               <>
               <div className="table-scroll">

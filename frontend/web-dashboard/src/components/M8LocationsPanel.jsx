@@ -319,7 +319,7 @@ export default function M8LocationsPanel({ branches = [], fullInventory = [] }) 
                         </span>
                       </td>
                       <td style={{ fontWeight: 800 }}>
-                        {Number(loc.total_units || 0).toLocaleString()} ({loc.batch_count} {tr('batches', 'تشغيلات')})
+                        {Number(loc.total_units || 0).toLocaleString()} ({loc.batch_count} {tr('batches', 'دفعات')})
                       </td>
                     </tr>
                   );
@@ -337,7 +337,7 @@ export default function M8LocationsPanel({ branches = [], fullInventory = [] }) 
           </h4>
           {stockRows.length === 0 ? (
             <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
-              {tr('No batches explicitly allocated yet. Use "Move Stock" to place batches into Fridge, Vault, or Quarantine.', 'لم يتم تسكين تشغيلات محددة بعد. استخدم "نقل داخلي" لنقل أي دفعة للثلاجة أو الخزنة أو الحجر الصحي.')}
+              {tr('No batches explicitly allocated yet. Use "Move Stock" to place batches into Fridge, Vault, or Quarantine.', 'لم يتم تسكين دفعات محددة بعد. استخدم "نقل داخلي" لنقل أي دفعة للثلاجة أو الخزنة أو الحجر الصحي.')}
             </div>
           ) : (
             <div className="table-scroll">
