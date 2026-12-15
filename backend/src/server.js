@@ -4,9 +4,10 @@ const pool = require("./config/db");
 const ensureM5Schema = require("./db/ensureM5Schema");
 const ensureM7Schema = require("./db/ensureM7Schema");
 const ensureM8Schema = require("./db/ensureM8Schema");
-const { startScheduler } = require("./features/monitoring/monitoring.scheduler");
+const { startScheduler, stopScheduler } = require("./features/monitoring/monitoring.scheduler");
 
 let server;
+let isShuttingDown = false;
 
 const startServer = async () => {
   try {
@@ -28,19 +29,40 @@ const startServer = async () => {
 };
 
 const shutdown = async (signal) => {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
   console.log(`${signal} received. Shutting down gracefully...`);
-  if (server) {
-    server.close(async () => {
-      await pool.end();
-      process.exit(0);
-    });
-  } else {
+  stopScheduler();
+
+  const forceTimer = setTimeout(() => {
+    console.error("Graceful shutdown timed out after 10s; forcing exit.");
+    process.exit(1);
+  }, 10000);
+  if (typeof forceTimer.unref === "function") forceTimer.unref();
+
+  try {
+    if (server) {
+      if (typeof server.closeIdleConnections === "function") {
+        server.closeIdleConnections();
+      }
+      await new Promise((resolve) => server.close(resolve));
+    }
     await pool.end();
     process.exit(0);
+  } catch (err) {
+    console.error("Error during graceful shutdown:", err?.message || err);
+    process.exit(1);
   }
 };
 
 process.on("SIGINT", () => shutdown("SIGINT"));
 process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("unhandledRejection", (reason) => {
+  console.error("[process] Unhandled Promise Rejection:", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("[process] Uncaught Exception:", err);
+  shutdown("uncaughtException");
+});
 
 startServer();

@@ -17,6 +17,8 @@ Interim mappings (each is a TODO for the team to confirm — see docs/INTEGRATIO
 from __future__ import annotations
 
 import os
+import threading
+import time as _time
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from typing import Any, Callable, Sequence
@@ -85,6 +87,18 @@ def _as_date(value: Any) -> date:
     return _as_datetime(value).date()
 
 
+_MEDICINES_PROCESS_CACHE_LOCK = threading.Lock()
+_MEDICINES_PROCESS_CACHE: dict[str, tuple[float, list[Medicine]]] = {}
+_MEDICINES_CACHE_TTL_SECONDS = 300.0
+
+
+def _default_movements_lookback_days() -> int:
+    try:
+        return max(30, int(os.getenv("AI_MOVEMENTS_LOOKBACK_DAYS", "120") or "120"))
+    except ValueError:
+        return 120
+
+
 class SqlInventoryRepository:
     """`InventoryReadRepository` implementation over a DB-API connection (MySQL in production)."""
 
@@ -99,7 +113,7 @@ class SqlInventoryRepository:
         self._orderpoints_cache: list[BranchOrderpoint] | None = None
         self._batches_cache: list[InventoryBatch] | None = None
         self._sales_cache: dict[tuple[date | None, date | None], list[SaleRecord]] = {}
-        self._tx_cache: list[InventoryTransaction] | None = None
+        self._tx_cache: dict[str, list[InventoryTransaction]] = {}
         self._transfers_cache: dict[tuple[str, ...], list[ConfirmedTransfer]] = {}
         self._pos_cache: list[OpenPurchaseOrder] | None = None
 
@@ -135,28 +149,40 @@ class SqlInventoryRepository:
 
     def get_medicines(self) -> list[Medicine]:
         if self._medicines_cache is None:
-            try:
-                rows = self._query(
-                    "SELECT medicine_id, medicine_name, barcode, unit, criticality, is_active "
-                    "FROM medicines ORDER BY medicine_id"
-                )
-            except Exception:
-                rows = self._query(
-                    "SELECT medicine_id, medicine_name, barcode, unit, is_active "
-                    "FROM medicines ORDER BY medicine_id"
-                )
-            self._medicines_cache = [
-                Medicine(
-                    medicine_id=str(r["medicine_id"]),
-                    name=r["medicine_name"],
-                    code=r["barcode"],
-                    base_unit=r["unit"] or "unit",
-                    pack_size=1,
-                    criticality=min(3, max(1, int(r.get("criticality") or 1))),
-                    is_active=bool(r["is_active"]),
-                )
-                for r in rows
-            ]
+            cache_key = None
+            if self._ph == "%s":
+                cache_key = f"{getattr(self._conn, 'host', '')}:{getattr(self._conn, 'db', '')}"
+                with _MEDICINES_PROCESS_CACHE_LOCK:
+                    hit = _MEDICINES_PROCESS_CACHE.get(cache_key)
+                    if hit is not None and (_time.monotonic() - hit[0]) < _MEDICINES_CACHE_TTL_SECONDS:
+                        self._medicines_cache = hit[1]
+            if self._medicines_cache is None:
+                try:
+                    rows = self._query(
+                        "SELECT medicine_id, medicine_name, barcode, unit, criticality, is_active "
+                        "FROM medicines ORDER BY medicine_id"
+                    )
+                except Exception:
+                    rows = self._query(
+                        "SELECT medicine_id, medicine_name, barcode, unit, is_active "
+                        "FROM medicines ORDER BY medicine_id"
+                    )
+                loaded = [
+                    Medicine(
+                        medicine_id=str(r["medicine_id"]),
+                        name=r["medicine_name"],
+                        code=r["barcode"],
+                        base_unit=r["unit"] or "unit",
+                        pack_size=1,
+                        criticality=min(3, max(1, int(r.get("criticality") or 1))),
+                        is_active=bool(r["is_active"]),
+                    )
+                    for r in rows
+                ]
+                self._medicines_cache = loaded
+                if cache_key is not None:
+                    with _MEDICINES_PROCESS_CACHE_LOCK:
+                        _MEDICINES_PROCESS_CACHE[cache_key] = (_time.monotonic(), loaded)
         return list(self._medicines_cache)
 
     def get_branch_orderpoints(
@@ -298,12 +324,21 @@ class SqlInventoryRepository:
     # ---- ledger ----------------------------------------------------------------
     def get_inventory_transactions(self, start_at: datetime | None = None, end_at: datetime | None = None,
                                    branch_id: str | None = None, medicine_id: str | None = None) -> list[InventoryTransaction]:
-        if self._tx_cache is None:
+        start_naive = start_at.replace(tzinfo=None) if start_at is not None else None
+        end_naive = end_at.replace(tzinfo=None) if end_at is not None else None
+        anchor_date = end_naive.date() if end_naive is not None else (self._status_date or date.today())
+        lookback_cutoff_date = anchor_date - timedelta(days=_default_movements_lookback_days())
+        if start_naive is not None and start_naive.date() < lookback_cutoff_date:
+            lookback_cutoff_date = start_naive.date()
+        cutoff_str = f"{lookback_cutoff_date.isoformat()} 00:00:00"
+
+        if cutoff_str not in self._tx_cache:
             moves = self._query(
                 "SELECT sm.movement_id, sm.branch_id, b.medicine_id, sm.batch_id, sm.movement_type, sm.quantity, "
                 "sm.reference_id, sm.notes, sm.created_at FROM stock_movements sm JOIN batches b ON b.batch_id = sm.batch_id "
+                "WHERE sm.created_at >= %s "
                 "ORDER BY sm.created_at, sm.movement_id",
-                (),
+                (cutoff_str,),
             )
             stock = self._query(
                 "SELECT i.branch_id, b.medicine_id, SUM(i.quantity) AS qty FROM inventory i "
@@ -332,12 +367,10 @@ class SqlInventoryRepository:
                         balance_after=max(0.0, balance), balance_scope="BRANCH_MEDICINE", reference_id=_s(m["reference_id"]),
                     ))
                     balance -= delta
-            self._tx_cache = sorted(all_txs, key=lambda t: (t.transaction_at, int(t.transaction_id)))
+            self._tx_cache[cutoff_str] = sorted(all_txs, key=lambda t: (t.transaction_at, int(t.transaction_id)))
 
-        start_naive = start_at.replace(tzinfo=None) if start_at is not None else None
-        end_naive = end_at.replace(tzinfo=None) if end_at is not None else None
         return [
-            t for t in self._tx_cache
+            t for t in self._tx_cache[cutoff_str]
             if (branch_id is None or t.branch_id == str(branch_id))
             and (medicine_id is None or t.medicine_id == str(medicine_id))
             and (start_naive is None or t.transaction_at >= start_naive)

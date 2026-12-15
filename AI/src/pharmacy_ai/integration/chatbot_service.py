@@ -24,7 +24,7 @@ from typing import Any, Callable
 
 from pharmacy_ai.chatbot import get_batch_status, get_branch_alerts, get_data_quality_summary, get_inventory_status
 from pharmacy_ai.chatbot.llm_copilot import try_gemini_copilot
-from pharmacy_ai.config import PolicyConfig, load_policy_config
+from pharmacy_ai.config import PolicyConfig, load_effective_policy_config, load_policy_config
 from pharmacy_ai.data_access.repository import InventoryReadRepository
 from pharmacy_ai.integration.audit_runner import run_audit_pipeline
 
@@ -114,6 +114,21 @@ _SEVERITY_LABELS_AR = {
 }
 
 
+_CLINICAL_SAFETY_RE = re.compile(
+    r"(?:"
+    r"جرعة|جرعات|ينفع\s+لحامل|للحامل|حامل|رضاعة|مرضع|تفاعل\s*دوائ|تفاعلات\s*دوائ|"
+    r"أعراض\s*جانبية|اعراض\s*جانبية|بديل\s*طبي|بديل\s*علاجي|تشخيص|مناسب\s*لطفل|لطفل\s*عمر|"
+    r"dosage|dose\s+for|pregnan|breastfeed|lactat|drug\s+interaction|side\s+effect|"
+    r"contraindicat|prescribe|diagnos|safe\s+for\s+(?:child|baby|infant|pregnan)"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _is_clinical_medical_query(question: str) -> bool:
+    return bool(_CLINICAL_SAFETY_RE.search(question or ""))
+
+
 def _is_arabic(question: str, context: dict[str, Any] | None = None) -> bool:
     if re.search(r"[\u0600-\u06FF]", question):
         return True
@@ -200,6 +215,16 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
         )
         return {"answer": msg, "data": {}}
 
+    if _is_clinical_medical_query(question):
+        msg = (
+            "⚠️ تنبيه سلامة طبية: أنا مساعد ذكي لإدارة المخزون وتشغيل الصيدلية فقط، ولا أقدّم نصائح طبية أو جرعات أو استشارات للحمل أو تفاعلات دوائية. "
+            "يرجى الرجوع للصيدلي المختص أو مرجع طبي معتمد."
+            if is_ar else
+            "⚠️ Clinical Safety Notice: I am a pharmacy inventory and operations assistant only. I cannot provide medical advice, "
+            "patient dosages, pregnancy/lactation guidance, or drug interaction advice. Please consult a licensed pharmacist or an approved clinical reference."
+        )
+        return {"answer": msg, "source": "clinical_safety_guard", "read_only": True, "data": {}}
+
     llm_response = try_gemini_copilot(question, context, repo, config, as_of, history=history)
     if llm_response is not None:
         return llm_response
@@ -228,60 +253,76 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
             msg = "Read-only data quality summary attached."
         return {"answer": msg, "data": summary.model_dump(mode="json")}
 
-    # 2. Specific medicine query (by name / Arabic alias / ID) — works for single branch OR all branches!
+    # 2. Specific medicine query (by name / Arabic alias / ID) — uses sellable/unexpired/non-quarantined batches only!
     if medicine is not None:
-        branch_filter = "AND i.branch_id = %s" if branch_id is not None else ""
-        params: list[Any] = [int(medicine.medicine_id)]
-        if branch_id is not None:
-            params.append(int(branch_id))
-
-        rows = _sql_query(
+        med_batches = repo.get_batches(branch_id=branch_id, medicine_id=medicine.medicine_id)
+        min_stock_rows = _sql_query(
             repo,
-            f"""
-            SELECT br.branch_name, b.batch_number, b.expiry_date, i.quantity, m.minimum_stock
-            FROM inventory i
-            JOIN batches b ON b.batch_id = i.batch_id
-            JOIN medicines m ON m.medicine_id = b.medicine_id
-            JOIN branches br ON br.branch_id = i.branch_id
-            WHERE b.medicine_id = %s {branch_filter}
-            ORDER BY b.expiry_date ASC
-            """,
-            params,
+            "SELECT minimum_stock FROM medicines WHERE medicine_id = %s LIMIT 1",
+            [int(medicine.medicine_id)],
         )
-        if rows:
-            total_qty = sum(float(r["quantity"] or 0) for r in rows)
-            reorder = float(rows[0]["minimum_stock"] or 20)
+        reorder = float((min_stock_rows[0]["minimum_stock"] if min_stock_rows else 20) or 20)
+        if branch_id is not None and hasattr(repo, "get_branch_orderpoints"):
+            ops = repo.get_branch_orderpoints(branch_id=branch_id, medicine_id=medicine.medicine_id)
+            if ops and ops[0].min_quantity > 0:
+                reorder = float(ops[0].min_quantity)
+
+        if med_batches:
+            usable_qty = sum(
+                b.unreserved_quantity
+                for b in med_batches
+                if b.status == "AVAILABLE" and b.expiry_date > as_of and b.unreserved_quantity > 0
+            )
+            serialized_batches = []
+            lines = []
+            for b in med_batches[:10]:
+                b_name = branch_names.get(str(b.branch_id), f"Branch {b.branch_id}")
+                is_usable = b.status == "AVAILABLE" and b.expiry_date > as_of and b.unreserved_quantity > 0
+                serialized_batches.append({
+                    "branch_name": b_name,
+                    "batch_number": b.batch_number,
+                    "expiry_date": b.expiry_date.isoformat(),
+                    "usable_quantity": b.unreserved_quantity if is_usable else 0.0,
+                    "status": b.status,
+                })
+                if is_ar:
+                    tag = "متاح للبيع" if is_usable else ("منتهي الصلاحية ❌" if b.status == "EXPIRED" or b.expiry_date <= as_of else "معزول/محجوز ⚠️")
+                    lines.append(f"• {b_name} | تشغيلة {b.batch_number}: {b.unreserved_quantity if is_usable else 0:g} وحدة صالحة (انتهاء: {b.expiry_date.isoformat()} — {tag})")
+                else:
+                    tag = "Sellable" if is_usable else ("EXPIRED ❌" if b.status == "EXPIRED" or b.expiry_date <= as_of else "Quarantined/Reserved ⚠️")
+                    lines.append(f"• {b_name} | Batch {b.batch_number}: {b.unreserved_quantity if is_usable else 0:g} sellable units (exp: {b.expiry_date.isoformat()} — {tag})")
+
             if is_ar:
-                lines = [
-                    f"• {r['branch_name']} | تشغيلة {r['batch_number']}: {float(r['quantity']):g} وحدة (انتهاء: {r['expiry_date']})"
-                    for r in rows[:10]
-                ]
-                status_note = "⚠️ أقل من الحد الأدنى" if total_qty <= reorder else "✅ متوفر بمخزون آمن"
+                status_note = "⚠️ أقل من الحد الأدنى" if usable_qty <= reorder else "✅ متوفر بمخزون آمن"
                 answer = (
                     f"{medicine.name} — {branch_label}:\n"
-                    f"• إجمالي الكمية المتاحة: {total_qty:g} وحدة ({status_note} | الحد الأدنى: {reorder:g})\n\n"
+                    f"• إجمالي الكمية الصالحة المتاحة للبيع: {usable_qty:g} وحدة ({status_note} | الحد الأدنى: {reorder:g})\n\n"
                     f"التشغيلات:\n" + "\n".join(lines)
                 )
             else:
-                lines = [
-                    f"• {r['branch_name']} | Batch {r['batch_number']}: {float(r['quantity']):g} units (exp: {r['expiry_date']})"
-                    for r in rows[:10]
-                ]
-                status_note = "⚠️ Below minimum stock" if total_qty <= reorder else "✅ Healthy stock"
+                status_note = "⚠️ Below minimum stock" if usable_qty <= reorder else "✅ Healthy stock"
                 answer = (
                     f"{medicine.name} — {branch_label}:\n"
-                    f"• Total on hand: {total_qty:g} units ({status_note} | Min: {reorder:g})\n\n"
+                    f"• Total sellable on hand: {usable_qty:g} units ({status_note} | Min: {reorder:g})\n\n"
                     f"Batches:\n" + "\n".join(lines)
                 )
-            return {"answer": answer, "data": {"medicine": medicine.name, "total_qty": total_qty, "batches": rows[:20]}}
+            return {
+                "answer": answer,
+                "data": {
+                    "branch_id": str(branch_id) if branch_id is not None else None,
+                    "medicine": medicine.name,
+                    "total_qty": usable_qty,
+                    "batches": serialized_batches,
+                },
+            }
 
         if branch_id is not None:
             result = get_inventory_status(repo, config, branch_id, medicine.medicine_id, as_of)
             s = result.stock
             if is_ar:
-                answer = f"{medicine.name} — {branch_label}:\n• الرصيد المتاح: {s.base_available_stock:g} وحدة"
+                answer = f"{medicine.name} — {branch_label}:\n• الرصيد الصالح المتاح: {s.base_available_stock:g} وحدة"
             else:
-                answer = f"{medicine.name} — {branch_label}:\n• On hand: {s.base_available_stock:g} units"
+                answer = f"{medicine.name} — {branch_label}:\n• Sellable on hand: {s.base_available_stock:g} units"
             return {"answer": answer, "data": result.model_dump(mode="json")}
 
     # 3. Pending AI Recommendations
@@ -314,34 +355,49 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
         ] or ["• No pending recommendations right now."]
         return {"answer": f"{branch_label} — Pending Recommendations ({len(recs)}):\n" + "\n".join(lines), "data": {"recommendations": recs}}
 
-    # 4. Low-Stock / Shortages (direct SQL + alerts)
+    # 4. Low-Stock / Shortages (sellable, unexpired, non-quarantined stock vs orderpoint/minimum_stock)
     if any(w in lowered for w in _LOW_STOCK_WORDS):
-        branch_filter = "WHERE i.branch_id = %s" if branch_id is not None else ""
-        params = [int(branch_id)] if branch_id is not None else []
-        low_rows = _sql_query(
-            repo,
-            f"""
-            SELECT m.medicine_name, br.branch_name, SUM(i.quantity) AS total_qty, m.minimum_stock
-            FROM inventory i
-            JOIN batches b ON b.batch_id = i.batch_id
-            JOIN medicines m ON m.medicine_id = b.medicine_id
-            JOIN branches br ON br.branch_id = i.branch_id
-            {branch_filter}
-            GROUP BY m.medicine_id, m.medicine_name, br.branch_id, br.branch_name, m.minimum_stock
-            HAVING total_qty <= m.minimum_stock
-            ORDER BY total_qty ASC
-            LIMIT 15
-            """,
-            params,
-        )
+        all_batches = repo.get_batches(branch_id=branch_id)
+        min_stock_map: dict[str, float] = {}
+        for r in _sql_query(repo, "SELECT medicine_id, minimum_stock FROM medicines", []):
+            min_stock_map[str(r["medicine_id"])] = float(r["minimum_stock"] or 0)
+        op_min_map: dict[tuple[str, str], float] = {}
+        if hasattr(repo, "get_branch_orderpoints"):
+            for op in repo.get_branch_orderpoints(branch_id=branch_id):
+                if op.is_active and op.min_quantity > 0:
+                    op_min_map[(str(op.branch_id), str(op.medicine_id))] = float(op.min_quantity)
+
+        pair_usable: dict[tuple[str, str], float] = {}
+        for b in all_batches:
+            pair = (str(b.branch_id), str(b.medicine_id))
+            pair_usable.setdefault(pair, 0.0)
+            if b.status == "AVAILABLE" and b.expiry_date > as_of and b.unreserved_quantity > 0:
+                pair_usable[pair] += float(b.unreserved_quantity)
+        for pair in op_min_map:
+            pair_usable.setdefault(pair, 0.0)
+
+        low_rows: list[dict[str, Any]] = []
+        for (bid_key, mid_key), usable in pair_usable.items():
+            eff_min = op_min_map.get((bid_key, mid_key), min_stock_map.get(mid_key, 20.0))
+            if usable <= eff_min:
+                low_rows.append({
+                    "medicine_id": mid_key,
+                    "medicine_name": med_names.get(mid_key, f"Medicine #{mid_key}"),
+                    "branch_id": bid_key,
+                    "branch_name": branch_names.get(bid_key, f"Branch {bid_key}"),
+                    "total_qty": round(usable, 2),
+                    "minimum_stock": eff_min,
+                })
+        low_rows.sort(key=lambda r: (r["total_qty"], r["medicine_name"]))
+        low_rows = low_rows[:15]
         if is_ar:
             lines = [
-                f"• {r['medicine_name']} ({r['branch_name']}): المتاح {float(r['total_qty']):g} (الحد الأدنى {float(r['minimum_stock']):g})"
+                f"• {r['medicine_name']} ({r['branch_name']}): المتاح الصالح {float(r['total_qty']):g} (الحد الأدنى {float(r['minimum_stock']):g})"
                 for r in low_rows
             ] or ["• لا توجد أدوية ناقصة أو قليلة الكمية حالياً."]
             return {"answer": f"{branch_label} — الأدوية الناقصة / القليلة ({len(low_rows)}):\n" + "\n".join(lines), "data": {"low_stock": low_rows}}
         lines = [
-            f"• {r['medicine_name']} ({r['branch_name']}): {float(r['total_qty']):g} left (min {float(r['minimum_stock']):g})"
+            f"• {r['medicine_name']} ({r['branch_name']}): {float(r['total_qty']):g} sellable left (min {float(r['minimum_stock']):g})"
             for r in low_rows
         ] or ["• No low-stock medicines found."]
         return {"answer": f"{branch_label} — Low Stock Medicines ({len(low_rows)}):\n" + "\n".join(lines), "data": {"low_stock": low_rows}}
@@ -533,7 +589,11 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
     if not api_key:
         raise ValueError("AI_AGENT_API_KEY must be set (and match backend/.env) before starting the AI HTTP service.")
 
-    concurrency_guard = threading.BoundedSemaphore(16)
+    try:
+        max_conc = max(1, min(16, int(os.getenv("AI_MAX_CONCURRENCY", "4") or "4")))
+    except ValueError:
+        max_conc = 4
+    concurrency_guard = threading.BoundedSemaphore(max_conc)
 
     class BoundedThreadingHTTPServer(ThreadingHTTPServer):
         allow_reuse_address = True
@@ -583,6 +643,7 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
             close: Callable[[], None] | None = None
             try:
                 repo, close = repo_factory()
+                effective_config = load_effective_policy_config(repo, config)
                 if route == "/audit/run":
                     result = run_audit_pipeline(
                         repo,
@@ -591,7 +652,7 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                         scope=str(payload.get("scope") or "FULL_INVENTORY"),
                         branch_ids=payload.get("branch_ids") or "",
                         db_user=os.getenv("DB_USER", "ai_agents_ro"),
-                        config=config,
+                        config=effective_config,
                     )
                     self._send(200, result)
                 elif route == "/simulation/run":
@@ -607,7 +668,7 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                     self._send(200, mod.run_simulation_suite(backend_db_user=str(backend_user) if backend_user else None))
                 else:
                     history = payload.get("history") if isinstance(payload.get("history"), list) else None
-                    self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, config, date.today(), history=history))
+                    self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, effective_config, date.today(), history=history))
             except Exception as error:  # the backend falls back to its built-in assistant on non-2xx
                 self._send(500, {"error": type(error).__name__})
             finally:

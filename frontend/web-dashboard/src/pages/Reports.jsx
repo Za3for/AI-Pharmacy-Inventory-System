@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download, Printer } from 'lucide-react';
-import { getInventoryValuation, getReportsOverview } from '../services/pharmacyApi';
+import { getAiRoiReport, getInventoryValuation, getReportsOverview } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import { DonutChart, SalesChart } from '../components/Charts';
@@ -35,6 +35,10 @@ export default function Reports() {
   const isAuditTab = searchParams.get('tab') === 'audit';
   const [data, setData] = useState(null);
   const [valuation, setValuation] = useState(null);
+  const [aiRoi, setAiRoi] = useState(null);
+  const [roiDays, setRoiDays] = useState(30);
+  const [roiAiOnly, setRoiAiOnly] = useState(false);
+  const [roiLoading, setRoiLoading] = useState(false);
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'medicine'
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -47,14 +51,30 @@ export default function Reports() {
     Promise.all([
       getReportsOverview(),
       getInventoryValuation().catch(() => null),
+      getAiRoiReport({ days: 30, aiOnly: false }).catch(() => null),
     ])
-      .then(([overview, valRes]) => {
+      .then(([overview, valRes, roiRes]) => {
         setData(overview);
         setValuation(valRes);
+        setAiRoi(roiRes);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  const handleRoiFilterChange = async (nextDays, nextAiOnly) => {
+    setRoiDays(nextDays);
+    setRoiAiOnly(nextAiOnly);
+    setRoiLoading(true);
+    try {
+      const roiRes = await getAiRoiReport({ days: nextDays, aiOnly: nextAiOnly });
+      setAiRoi(roiRes);
+    } catch {
+      // keep previous snapshot if request fails
+    } finally {
+      setRoiLoading(false);
+    }
+  };
 
   const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
 
@@ -369,6 +389,125 @@ export default function Reports() {
               </Card>
             )}
           </div>
+        )}
+
+        {/* Honest Anti-Double-Counting AI & Transfer ROI Card */}
+        {aiRoi && (
+          <Card style={{ marginBottom: '16px', borderInlineStart: '3px solid #10b981' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: 800 }}>
+                  {tr('Realized Financial Impact & AI ROI (No Double-Counting)', 'العائد المالي الفعلي للذكاء الاصطناعي والتحويلات (بدون احتساب مزدوج)')}
+                </h3>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                  {tr(
+                    `Last ${aiRoi.window_days} days · ${aiRoi.completed_transfer_items_analyzed ?? 0} completed transfer item(s) (${aiRoi.ai_recommended_transfer_items ?? 0} AI-recommended) · Near-expiry threshold: ${aiRoi.near_expiry_threshold_days ?? 30}d`,
+                    `آخر ${aiRoi.window_days} يوم · ${aiRoi.completed_transfer_items_analyzed ?? 0} بند تحويل مكتمل (${aiRoi.ai_recommended_transfer_items ?? 0} بتوصية AI) · حد قرب الصلاحية: ${aiRoi.near_expiry_threshold_days ?? 30} يوم`,
+                  )}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <Button
+                  variant={roiDays === 30 ? 'primary' : 'secondary'}
+                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                  disabled={roiLoading}
+                  onClick={() => handleRoiFilterChange(30, roiAiOnly)}
+                >
+                  {tr('30d', '30 يوم')}
+                </Button>
+                <Button
+                  variant={roiDays === 90 ? 'primary' : 'secondary'}
+                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                  disabled={roiLoading}
+                  onClick={() => handleRoiFilterChange(90, roiAiOnly)}
+                >
+                  {tr('90d', '90 يوم')}
+                </Button>
+                <Button
+                  variant={!roiAiOnly ? 'primary' : 'secondary'}
+                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                  disabled={roiLoading}
+                  onClick={() => handleRoiFilterChange(roiDays, false)}
+                >
+                  {tr('All Transfers', 'كل التحويلات')}
+                </Button>
+                <Button
+                  variant={roiAiOnly ? 'primary' : 'secondary'}
+                  style={{ padding: '5px 10px', fontSize: '12px' }}
+                  disabled={roiLoading}
+                  onClick={() => handleRoiFilterChange(roiDays, true)}
+                >
+                  {tr('AI Only', 'توصيات AI فقط')}
+                </Button>
+              </div>
+            </div>
+
+            <div className="kpi-grid" style={{ marginBottom: '12px', opacity: roiLoading ? 0.6 : 1 }}>
+              <div style={{ padding: '14px 16px', borderRadius: '12px', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.22)' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tr('Total Realized P&L Impact', 'إجمالي الأثر الربحي المحقق (P&L)')}
+                </div>
+                <div style={{ fontSize: '22px', fontWeight: 800, color: '#10b981', marginTop: '4px' }}>
+                  EGP {Math.round(aiRoi.total_realized_pnl_impact_egp || 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {tr('Expiry Salvage + Replenishment Margin only', 'إنقاذ الصلاحية + هامش التعويض فقط')}
+                </div>
+              </div>
+
+              <div style={{ padding: '14px 16px', borderRadius: '12px', background: 'rgba(56,189,248,0.08)', border: '1px solid rgba(56,189,248,0.22)' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tr('Realized Expiry Salvage (Term A)', 'قيمة منقذة من الهالك فعلياً')}
+                </div>
+                <div style={{ fontSize: '22px', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>
+                  EGP {Math.round(aiRoi.realized_expiry_salvage_egp || 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {tr(
+                    `${Number(aiRoi.salvaged_near_expiry_units_sold || 0).toLocaleString()} near-expiry units actually sold`,
+                    `${Number(aiRoi.salvaged_near_expiry_units_sold || 0).toLocaleString()} وحدة قريبة الانتهاء اتباعت فعلياً`,
+                  )}
+                </div>
+              </div>
+
+              <div style={{ padding: '14px 16px', borderRadius: '12px', background: 'rgba(167,139,250,0.08)', border: '1px solid rgba(167,139,250,0.22)' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tr('Replenishment Margin (Term C)', 'هامش ربح تعويض النواقص')}
+                </div>
+                <div style={{ fontSize: '22px', fontWeight: 800, color: '#a78bfa', marginTop: '4px' }}>
+                  EGP {Math.round(aiRoi.realized_stockout_margin_egp || 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {tr(
+                    `${Number(aiRoi.regular_replenishment_units_sold || 0).toLocaleString()} non-near-expiry units sold`,
+                    `${Number(aiRoi.regular_replenishment_units_sold || 0).toLocaleString()} وحدة عادية اتباعت بعد التحويل`,
+                  )}
+                </div>
+              </div>
+
+              <div style={{ padding: '14px 16px', borderRadius: '12px', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.22)' }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                  {tr('Working Capital Freed (Cashflow)', 'سيولة محررة — مؤشر كاش منفصل')}
+                </div>
+                <div style={{ fontSize: '22px', fontWeight: 800, color: '#f59e0b', marginTop: '4px' }}>
+                  EGP {Math.round(aiRoi.working_capital_freed_egp || 0).toLocaleString()}
+                </div>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                  {tr(
+                    `Cashflow only (not added to P&L) · Current expired cost: EGP ${Math.round(aiRoi.expired_writeoff_cost_egp || 0).toLocaleString()}`,
+                    `لا تُجمع مع أرباح P&L · تكلفة المنتهي حالياً: EGP ${Math.round(aiRoi.expired_writeoff_cost_egp || 0).toLocaleString()}`,
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+              {tr(
+                'Methodology: Near-expiry batches sold before expiry are counted ONLY under Expiry Salvage (at purchase cost). Non-near-expiry transferred units sold are counted ONLY under Replenishment Margin (gross margin). Working Capital Freed is reported separately as cashflow so no unit is ever double-counted.',
+                'منهجية الحساب الصادق: التشغيلات القريبة من الانتهاء تُحسب فقط في "قيمة منقذة من الهالك" عند بيعها الفعلي بسعر التكلفة، والتشغيلات العادية تُحسب فقط في "هامش ربح تعويض النواقص"، وتُعرض "السيولة المحررة" بشكل منفصل لمنع أي احتساب مزدوج.',
+              )}
+            </div>
+          </Card>
         )}
 
         <div className="dashboard-charts-grid" style={{ marginTop: 0, marginBottom: '16px' }}>

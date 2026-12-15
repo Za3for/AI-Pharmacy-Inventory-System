@@ -1,6 +1,8 @@
 const pool = require("../../config/db");
+const { getOperationalSettings } = require("../../shared/utils/operational-settings");
 
 const getDashboardStats = async (branchId = null) => {
+  const { near_expiry_days: nearExpiryDays } = await getOperationalSettings();
   const branchConditionInv = branchId ? `AND i.branch_id = ?` : ``;
   const branchParams = branchId ? [branchId] : [];
 
@@ -12,12 +14,12 @@ const getDashboardStats = async (branchId = null) => {
        COALESCE(SUM(i.quantity * b.purchase_price), 0) AS total_cost_value,
        COALESCE(SUM(i.quantity * b.selling_price), 0) AS total_retail_value,
        SUM(CASE WHEN i.quantity > 0 AND b.expiry_date <= CURDATE() THEN 1 ELSE 0 END) AS expired_batches_count,
-       SUM(CASE WHEN i.quantity > 0 AND b.expiry_date > CURDATE() AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN 1 ELSE 0 END) AS expiring_soon_batches_count
+       SUM(CASE WHEN i.quantity > 0 AND b.expiry_date > CURDATE() AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY) THEN 1 ELSE 0 END) AS expiring_soon_batches_count
      FROM inventory i
      INNER JOIN batches b ON i.batch_id = b.batch_id
      INNER JOIN medicines m ON b.medicine_id = m.medicine_id
      WHERE 1=1 ${branchConditionInv}`,
-    branchParams,
+    [Number(nearExpiryDays), ...branchParams],
   );
 
   const [[pendingCounts]] = await pool.execute(
@@ -155,16 +157,23 @@ const getLowStockReport = async (branchId = null) => {
  */
 const getSurplusStockReport = async ({
   branchId = null,
-  multiplier = 2,
+  multiplier,
   minExcess = 1,
 } = {}) => {
+  const effectiveMultiplier =
+    multiplier !== undefined && multiplier !== null
+      ? Number(multiplier)
+      : Number((await getOperationalSettings()).surplus_multiplier || 2);
   const params = [];
+  const qBranchClause = branchId ? `AND ils.branch_id = ?` : ``;
+  if (branchId) params.push(branchId);
+
   let branchWhere = `br.is_active = TRUE`;
   if (branchId) {
     branchWhere += ` AND br.branch_id = ?`;
     params.push(branchId);
   }
-  params.push(Number(multiplier), Number(minExcess));
+  params.push(effectiveMultiplier, Number(minExcess));
 
   const [rows] = await pool.execute(
     `SELECT
@@ -173,10 +182,25 @@ const getSurplusStockReport = async ({
        m.medicine_id,
        m.medicine_name,
        m.unit,
-       m.minimum_stock,
+       COALESCE(op.min_quantity, m.minimum_stock) AS minimum_stock,
        COALESCE(SUM(
          CASE
-           WHEN b.expiry_date > CURDATE() THEN (i.quantity - i.reserved_quantity)
+           WHEN b.expiry_date > CURDATE()
+             AND (
+               COALESCE(
+                 b.removal_date,
+                 CASE WHEN m.removal_days_before_expiry > 0
+                   THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+                   ELSE NULL END
+               ) IS NULL
+               OR COALESCE(
+                 b.removal_date,
+                 CASE WHEN m.removal_days_before_expiry > 0
+                   THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+                   ELSE NULL END
+               ) > CURDATE()
+             )
+           THEN GREATEST(0, (i.quantity - i.reserved_quantity) - COALESCE(q.quarantined_qty, 0))
            ELSE 0
          END
        ), 0) AS usable_available_quantity
@@ -184,12 +208,23 @@ const getSurplusStockReport = async ({
      INNER JOIN branches br ON i.branch_id = br.branch_id
      INNER JOIN batches b ON i.batch_id = b.batch_id
      INNER JOIN medicines m ON b.medicine_id = m.medicine_id
+     LEFT JOIN branch_orderpoints op
+       ON op.branch_id = br.branch_id AND op.medicine_id = m.medicine_id AND op.is_active = 1
+     LEFT JOIN (
+       SELECT ils.branch_id, ils.batch_id, SUM(ils.quantity) AS quarantined_qty
+       FROM inventory_location_stock ils
+       INNER JOIN branch_locations bl
+         ON bl.branch_id = ils.branch_id AND bl.location_id = ils.location_id
+       WHERE bl.is_sellable = 0
+       ${qBranchClause}
+       GROUP BY ils.branch_id, ils.batch_id
+     ) q ON q.branch_id = i.branch_id AND q.batch_id = i.batch_id
      WHERE ${branchWhere}
        AND m.is_active = TRUE
-     GROUP BY br.branch_id, br.branch_name, m.medicine_id, m.medicine_name, m.unit, m.minimum_stock
-     HAVING usable_available_quantity >= (GREATEST(m.minimum_stock, 1) * ?)
-        AND (usable_available_quantity - m.minimum_stock) >= ?
-     ORDER BY (usable_available_quantity - m.minimum_stock) DESC, br.branch_id ASC`,
+     GROUP BY br.branch_id, br.branch_name, m.medicine_id, m.medicine_name, m.unit, COALESCE(op.min_quantity, m.minimum_stock)
+     HAVING usable_available_quantity >= (GREATEST(minimum_stock, 1) * ?)
+        AND (usable_available_quantity - minimum_stock) >= ?
+     ORDER BY (usable_available_quantity - minimum_stock) DESC, br.branch_id ASC`,
     params,
   );
 
@@ -207,11 +242,15 @@ const getSurplusStockReport = async ({
 
 const getExpiringBatchesReport = async ({
   branchId = null,
-  days = 30,
+  days,
   includeExpired = true,
 } = {}) => {
+  const effectiveDays =
+    days !== undefined && days !== null
+      ? Number(days)
+      : Number((await getOperationalSettings()).near_expiry_days || 30);
   const conditions = [`i.quantity > 0`, `b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY)`];
-  const params = [Number(days)];
+  const params = [effectiveDays];
 
   if (!includeExpired) {
     conditions.push(`b.expiry_date > CURDATE()`);
@@ -339,6 +378,7 @@ const getAuditLogs = async ({ action = null, entityType = null, limit = 100 } = 
 };
 
 const getInventoryValuationReport = async (branchId = null) => {
+  const { near_expiry_days: nearExpiryDays } = await getOperationalSettings();
   const branchConditionInv = branchId ? `AND i.branch_id = ?` : ``;
   const branchParams = branchId ? [branchId] : [];
 
@@ -350,14 +390,14 @@ const getInventoryValuationReport = async (branchId = null) => {
        COALESCE(SUM(i.quantity * b.purchase_price), 0) AS cost_value,
        COALESCE(SUM(i.quantity * b.selling_price), 0) AS retail_value,
        COALESCE(SUM(CASE WHEN i.quantity > 0 AND b.expiry_date <= CURDATE() THEN i.quantity * b.purchase_price ELSE 0 END), 0) AS expired_cost_value,
-       COALESCE(SUM(CASE WHEN i.quantity > 0 AND b.expiry_date > CURDATE() AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL 30 DAY) THEN i.quantity * b.purchase_price ELSE 0 END), 0) AS near_expiry_cost_value
+       COALESCE(SUM(CASE WHEN i.quantity > 0 AND b.expiry_date > CURDATE() AND b.expiry_date <= DATE_ADD(CURDATE(), INTERVAL ? DAY) THEN i.quantity * b.purchase_price ELSE 0 END), 0) AS near_expiry_cost_value
      FROM branches br
      LEFT JOIN inventory i ON i.branch_id = br.branch_id
      LEFT JOIN batches b ON i.batch_id = b.batch_id
      WHERE br.is_active = TRUE ${branchId ? "AND br.branch_id = ?" : ""}
      GROUP BY br.branch_id, br.branch_name
      ORDER BY retail_value DESC, br.branch_name ASC`,
-    branchParams,
+    [Number(nearExpiryDays), ...branchParams],
   );
 
   const [[realized30d]] = await pool.execute(
@@ -423,6 +463,147 @@ const getInventoryValuationReport = async (branchId = null) => {
   };
 };
 
+/**
+ * Honest Anti-Double-Counting ROI Report over completed inter-branch transfers.
+ *
+ * Partition rules:
+ * - Term A (realized_expiry_salvage_egp): ONLY near-expiry batches (days_to_expiry_at_transfer <= near_expiry_days)
+ *   that were ACTUALLY sold before expiry -> min(sold_after_transfer, transferred_qty) * purchase_price.
+ * - Term C (realized_stockout_margin_egp): ONLY non-near-expiry batches (strictly disjoint from Term A!)
+ *   sold after transfer -> min(sold_after_transfer, transferred_qty) * max(0, selling_price - purchase_price).
+ * - total_realized_pnl_impact_egp = Term A + Term C (safe because sets are disjoint).
+ * - Term B (working_capital_freed_egp): balance-sheet cashflow metric (transferred_qty * purchase_price),
+ *   NEVER summed into P&L impact.
+ */
+const getAiRoiSummary = async ({ branchId = null, days = 30, aiOnly = false } = {}) => {
+  const { near_expiry_days: nearExpiryDays } = await getOperationalSettings();
+  const windowDays = Number(days) || 30;
+
+  const transferParams = [windowDays];
+  let branchClause = "";
+  if (branchId) {
+    branchClause = "AND (t.destination_branch_id = ? OR t.source_branch_id = ?)";
+    transferParams.push(branchId, branchId);
+  }
+  const aiClause = aiOnly ? "AND r.recommendation_id IS NOT NULL" : "";
+
+  const [transferRows] = await pool.execute(
+    `SELECT
+       t.transfer_id,
+       ti.batch_id,
+       t.destination_branch_id,
+       ti.quantity AS transferred_qty,
+       b.purchase_price,
+       b.selling_price,
+       DATEDIFF(b.expiry_date, DATE(COALESCE(t.completed_at, t.requested_at))) AS days_to_expiry_at_transfer,
+       (r.recommendation_id IS NOT NULL) AS is_ai_recommended,
+       COALESCE((
+         SELECT GREATEST(0, SUM(
+           CASE
+             WHEN sm.movement_type = 'sale' THEN sm.quantity
+             WHEN sm.movement_type = 'return' THEN -sm.quantity
+             ELSE 0
+           END
+         ))
+         FROM stock_movements sm
+         WHERE sm.branch_id = t.destination_branch_id
+           AND sm.batch_id = ti.batch_id
+           AND sm.movement_type IN ('sale', 'return')
+           AND sm.created_at >= COALESCE(t.completed_at, t.requested_at)
+           AND DATE(sm.created_at) <= b.expiry_date
+       ), 0) AS sold_after_transfer
+     FROM transfers t
+     INNER JOIN transfer_items ti ON ti.transfer_id = t.transfer_id
+     INNER JOIN batches b ON b.batch_id = ti.batch_id
+     LEFT JOIN ai_recommendations r
+       ON r.executed_entity_type = 'transfer' AND r.executed_entity_id = t.transfer_id
+     WHERE t.status = 'completed'
+       AND COALESCE(t.completed_at, t.requested_at) >= DATE_SUB(NOW(), INTERVAL ? DAY)
+       ${branchClause}
+       ${aiClause}`,
+    transferParams,
+  );
+
+  const writeOffParams = [];
+  let writeOffBranchClause = "";
+  if (branchId) {
+    writeOffBranchClause = "AND i.branch_id = ?";
+    writeOffParams.push(branchId);
+  }
+  const [[writeOffRow]] = await pool.execute(
+    `SELECT
+       COALESCE(SUM(CASE WHEN i.quantity > 0 AND b.expiry_date <= CURDATE() THEN i.quantity * b.purchase_price ELSE 0 END), 0) AS expired_writeoff_cost
+     FROM inventory i
+     INNER JOIN batches b ON b.batch_id = i.batch_id
+     WHERE 1=1 ${writeOffBranchClause}`,
+    writeOffParams,
+  );
+
+  let termAExpirySalvage = 0;
+  let termBWorkingCapitalFreed = 0;
+  let termCStockoutMargin = 0;
+  let salvagedUnits = 0;
+  let marginUnits = 0;
+  let totalTransferredUnits = 0;
+  let aiTransferItemsCount = 0;
+
+  for (const row of transferRows || []) {
+    const qty = Math.max(0, Number(row.transferred_qty || 0));
+    const purchasePrice = Math.max(0, Number(row.purchase_price || 0));
+    const sellingPrice = Math.max(0, Number(row.selling_price || 0));
+    const soldAttributed = Math.min(qty, Math.max(0, Number(row.sold_after_transfer || 0)));
+    const daysLeft = Number(row.days_to_expiry_at_transfer);
+    const isNearExpiry = Number.isFinite(daysLeft) && daysLeft <= nearExpiryDays;
+
+    totalTransferredUnits += qty;
+    if (row.is_ai_recommended) aiTransferItemsCount += 1;
+
+    // Term B: Balance-sheet cashflow metric (kept strictly separate from P&L)
+    termBWorkingCapitalFreed += qty * purchasePrice;
+
+    if (isNearExpiry) {
+      // Term A ONLY: Realized salvage of near-expiry stock actually sold before expiry
+      if (soldAttributed > 0) {
+        termAExpirySalvage += soldAttributed * purchasePrice;
+        salvagedUnits += soldAttributed;
+      }
+    } else if (soldAttributed > 0 && sellingPrice > purchasePrice) {
+      // Term C ONLY: Realized gross margin on non-near-expiry replenishment (disjoint from Term A)
+      termCStockoutMargin += soldAttributed * (sellingPrice - purchasePrice);
+      marginUnits += soldAttributed;
+    }
+  }
+
+  const realizedExpirySalvageEgp = Number(termAExpirySalvage.toFixed(2));
+  const realizedStockoutMarginEgp = Number(termCStockoutMargin.toFixed(2));
+  const totalRealizedPnlImpactEgp = Number((termAExpirySalvage + termCStockoutMargin).toFixed(2));
+  const workingCapitalFreedEgp = Number(termBWorkingCapitalFreed.toFixed(2));
+  const expiredWriteoffCostEgp = Number(Number(writeOffRow?.expired_writeoff_cost || 0).toFixed(2));
+
+  return {
+    window_days: windowDays,
+    near_expiry_threshold_days: nearExpiryDays,
+    scope_branch_id: branchId,
+    ai_only: Boolean(aiOnly),
+    completed_transfer_items_analyzed: (transferRows || []).length,
+    ai_recommended_transfer_items: aiTransferItemsCount,
+    total_transferred_units: totalTransferredUnits,
+    salvaged_near_expiry_units_sold: salvagedUnits,
+    regular_replenishment_units_sold: marginUnits,
+    realized_expiry_salvage_egp: realizedExpirySalvageEgp,
+    realized_stockout_margin_egp: realizedStockoutMarginEgp,
+    total_realized_pnl_impact_egp: totalRealizedPnlImpactEgp,
+    working_capital_freed_egp: workingCapitalFreedEgp,
+    expired_writeoff_cost_egp: expiredWriteoffCostEgp,
+    methodology: {
+      double_counting_prevented: true,
+      term_a_definition: "Realized expiry salvage: near-expiry transferred units actually sold before expiry * purchase_price.",
+      term_c_definition: "Realized replenishment margin: non-near-expiry transferred units (disjoint from Term A) sold after transfer * (selling_price - purchase_price).",
+      term_b_definition: "Working capital freed (cashflow metric, NOT summed into P&L): transferred_qty * purchase_price.",
+    },
+  };
+};
+
 module.exports = {
   getDashboardStats,
   getLowStockReport,
@@ -431,4 +612,5 @@ module.exports = {
   getSalesSummaryReport,
   getAuditLogs,
   getInventoryValuationReport,
+  getAiRoiSummary,
 };

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pause, Play, RefreshCw, Save, Settings } from 'lucide-react';
 import { getBranches } from '../services/pharmacyApi';
+import { usePreferences } from '../services/preferences';
 import {
   getMonitoringSettings,
   pauseAutomaticMonitoring,
@@ -20,6 +21,7 @@ function fmt(val) {
 }
 
 export default function MonitoringSettingsPanel({ onUpdated }) {
+  const { tr } = usePreferences();
   const [branches, setBranches] = useState([]);
   const [settings, setSettings] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -240,13 +242,104 @@ export default function MonitoringSettingsPanel({ onUpdated }) {
             />
           </div>
 
+          <div
+            style={{
+              gridColumn: '1 / -1',
+              marginTop: '6px',
+              paddingTop: '14px',
+              borderTop: '1px solid rgba(148,163,184,0.18)',
+            }}
+          >
+            <div style={{ fontSize: '13.5px', fontWeight: 700, marginBottom: '2px' }}>
+              {tr('Live AI Replenishment & Expiry Policy (No Redeploy)', 'سياسات الذكاء الاصطناعي للتعويض والصلاحية (فورية بدون إعادة نشر)')}
+            </div>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+              {tr(
+                'Applied live by Backend reports and AI Agents within 60 seconds after saving.',
+                'تُطبّق تلقائياً على تقارير النظام والـ AI Agents خلال 60 ثانية من الحفظ بدون إعادة تشغيل السيرفر.',
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '5px' }}>
+              {tr('Safety Stock Buffer (days)', 'مخزون الأمان (أيام)')}
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="90"
+              value={settings.safety_stock_days ?? 7}
+              onChange={(e) => setSettings((s) => ({ ...s, safety_stock_days: Number(e.target.value) }))}
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '5px' }}>
+              {tr('Target Cycle Cover (days)', 'تغطية دورة الطلب المستهدفة (أيام)')}
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="180"
+              value={settings.cycle_cover_days ?? 14}
+              onChange={(e) => setSettings((s) => ({ ...s, cycle_cover_days: Number(e.target.value) }))}
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '5px' }}>
+              {tr('Source Branch Retention (days)', 'حد الاحتفاظ بالفرع المُرسِل (أيام)')}
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="180"
+              value={settings.retention_stock_days ?? 14}
+              onChange={(e) => setSettings((s) => ({ ...s, retention_stock_days: Number(e.target.value) }))}
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '5px' }}>
+              {tr('Default Lead Time (days)', 'زمن التوريد الافتراضي (أيام)')}
+            </label>
+            <input
+              type="number"
+              min="0"
+              max="60"
+              value={settings.default_lead_time_days ?? 2}
+              onChange={(e) => setSettings((s) => ({ ...s, default_lead_time_days: Number(e.target.value) }))}
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '5px' }}>
+              {tr('Min Shelf Life on Arrival (days)', 'أقل صلاحية متبقية عند الوصول (أيام)')}
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="365"
+              value={settings.min_remaining_shelf_life_on_arrival_days ?? 30}
+              onChange={(e) =>
+                setSettings((s) => ({ ...s, min_remaining_shelf_life_on_arrival_days: Number(e.target.value) }))
+              }
+              className="field-input"
+            />
+          </div>
+
           <div style={{ gridColumn: '1 / -1' }}>
             <label style={{ display: 'block', fontSize: '12px', color: '#94a3b8', marginBottom: '6px' }}>
               Included Branches (leave all unchecked to monitor ALL branches)
             </label>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', padding: '10px', borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(148,163,184,0.16)' }}>
               {branches.map((b) => {
-                const list = settings.included_branch_ids || [];
+                const list = (settings.included_branch_ids || []).map(String);
                 const checked = list.includes(String(b.id));
                 return (
                   <label key={b.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', cursor: 'pointer' }}>
@@ -254,13 +347,16 @@ export default function MonitoringSettingsPanel({ onUpdated }) {
                       type="checkbox"
                       checked={checked}
                       onChange={(e) => {
-                        const idStr = String(b.id);
-                        setSettings((s) => ({
-                          ...s,
-                          included_branch_ids: e.target.checked
-                            ? [...(s.included_branch_ids || []), idStr]
-                            : (s.included_branch_ids || []).filter((x) => x !== idStr),
-                        }));
+                        const idNum = Number(b.id);
+                        setSettings((s) => {
+                          const currentNums = (s.included_branch_ids || []).map(Number).filter(Number.isFinite);
+                          return {
+                            ...s,
+                            included_branch_ids: e.target.checked
+                              ? [...new Set([...currentNums, idNum])]
+                              : currentNums.filter((x) => x !== idNum),
+                          };
+                        });
                       }}
                     />
                     {b.name}

@@ -1,4 +1,5 @@
 const env = require("../../config/env");
+const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
 const { resolveScopedBranchId } = require("../../shared/utils/branch-scope");
@@ -182,7 +183,11 @@ const askChatbot = async ({ question, branch_id, history = [] }, user) => {
         };
       }
     } catch (error) {
-      // Fallback safely to built-in read-only SQL assistant if external Agent 3 service is offline
+      console.error(
+        "[chatbot] AI service failed, falling back to built-in SQL assistant:",
+        error?.name || "Error",
+        error?.message || String(error),
+      );
     }
   }
 
@@ -218,22 +223,67 @@ const executeChatbotAction = async ({ action_type, payload }, user) => {
     const medicineId = Number(payload.medicine_id);
     const quantity = Number(payload.quantity);
 
-    const suppliers = await supplierRepository.findAll();
-    const activeSupplier = suppliers.find((s) => s.is_active) || suppliers[0];
-    if (!activeSupplier) {
-      throw new AppError("No active supplier found to create purchase order.", 400);
-    }
-
     const med = await productRepository.findMedicineById(medicineId);
     if (!med || !med.is_active) {
       throw new AppError("Medicine not found or inactive.", 400);
     }
 
+    const suppliers = await supplierRepository.findAll();
+    const activeSuppliers = suppliers.filter((s) => s.is_active);
+    let selectedSupplier = null;
+    if (payload.supplier_id) {
+      selectedSupplier = activeSuppliers.find((s) => Number(s.supplier_id) === Number(payload.supplier_id)) || null;
+      if (!selectedSupplier) {
+        throw new AppError("Selected supplier not found or inactive.", 400);
+      }
+    } else {
+      const [lastPoSupplier] = await pool.execute(
+        `SELECT p.supplier_id
+         FROM purchase_items pi
+         JOIN purchases p ON p.purchase_id = pi.purchase_id
+         JOIN suppliers s ON s.supplier_id = p.supplier_id AND s.is_active = TRUE
+         WHERE pi.medicine_id = ?
+         ORDER BY p.purchase_id DESC
+         LIMIT 1`,
+        [medicineId],
+      );
+      const lastSupId = Number(lastPoSupplier?.[0]?.supplier_id || 0);
+      selectedSupplier =
+        activeSuppliers.find((s) => Number(s.supplier_id) === lastSupId) ||
+        activeSuppliers[0] ||
+        null;
+    }
+    if (!selectedSupplier) {
+      throw new AppError("No active supplier found to create purchase order.", 400);
+    }
+
+    let resolvedUnitCost =
+      payload.unit_cost !== undefined && payload.unit_cost !== null
+        ? Number(payload.unit_cost)
+        : null;
+    if (resolvedUnitCost === null || !Number.isFinite(resolvedUnitCost) || resolvedUnitCost <= 0) {
+      const [priceRows] = await pool.execute(
+        `SELECT purchase_price
+         FROM batches
+         WHERE medicine_id = ? AND purchase_price > 0
+         ORDER BY batch_id DESC
+         LIMIT 1`,
+        [medicineId],
+      );
+      resolvedUnitCost = Number(priceRows?.[0]?.purchase_price || 0);
+    }
+    if (!Number.isFinite(resolvedUnitCost) || resolvedUnitCost <= 0) {
+      throw new AppError(
+        "Cannot create purchase order with zero unit_cost. Please provide a positive unit_cost or receive a priced batch first.",
+        400,
+      );
+    }
+
     const purchase = await purchaseService.createPurchase(
       {
         branch_id: branchId,
-        supplier_id: activeSupplier.supplier_id,
-        items: [{ medicine_id: medicineId, quantity, unit_cost: 0 }],
+        supplier_id: selectedSupplier.supplier_id,
+        items: [{ medicine_id: medicineId, quantity, unit_cost: Number(resolvedUnitCost.toFixed(2)) }],
         notes: String(payload.notes || "Created via AI Copilot confirmation").slice(0, 500),
       },
       user,
@@ -244,7 +294,14 @@ const executeChatbotAction = async ({ action_type, payload }, user) => {
       action: "CHATBOT_ACTION_EXECUTED",
       entityType: "purchase",
       entityId: purchase.purchase_id,
-      details: { action_type, branch_id: branchId, medicine_id: medicineId, quantity },
+      details: {
+        action_type,
+        branch_id: branchId,
+        supplier_id: selectedSupplier.supplier_id,
+        medicine_id: medicineId,
+        quantity,
+        unit_cost: Number(resolvedUnitCost.toFixed(2)),
+      },
     });
     return { action_type, result: purchase };
   }

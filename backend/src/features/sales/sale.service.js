@@ -96,6 +96,14 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
           );
         }
 
+        const unitPrice = Number(batchInv.selling_price);
+        if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+          throw new AppError(
+            `Batch ${batchInv.batch_number} has an invalid selling price (${unitPrice}) and cannot be sold.`,
+            400,
+          );
+        }
+
         await saleRepository.deductInventoryQuantity(
           conn,
           batchInv.inventory_id,
@@ -118,7 +126,6 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
           notes: notes ?? null,
         });
 
-        const unitPrice = Number(batchInv.selling_price);
         const lineTotal = Number((item.quantity * unitPrice).toFixed(2));
         await saleRepository.createSaleItem(conn, {
           sale_id: saleId,
@@ -164,6 +171,14 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
             Number(batchInv.available_quantity),
           );
 
+          const unitPrice = Number(batchInv.selling_price);
+          if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+            throw new AppError(
+              `Batch ${batchInv.batch_number} has an invalid selling price (${unitPrice}) and cannot be sold.`,
+              400,
+            );
+          }
+
           await saleRepository.deductInventoryQuantity(conn, batchInv.inventory_id, take);
           await inventoryRepository.reconcileSellableLocationsTx?.(
             conn,
@@ -182,7 +197,6 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
             notes: notes ?? null,
           });
 
-          const unitPrice = Number(batchInv.selling_price);
           const lineTotal = Number((take * unitPrice).toFixed(2));
           await saleRepository.createSaleItem(conn, {
             sale_id: saleId,

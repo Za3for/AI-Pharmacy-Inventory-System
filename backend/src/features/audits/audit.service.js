@@ -2,6 +2,7 @@ const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
 const { executeAiAudit } = require("../../shared/utils/ai-audit-client");
+const { syncValidatedRecommendations } = require("../../shared/utils/recommendation-sync");
 const monitoringRepo = require("../monitoring/monitoring.repository");
 const saleRepository = require("../sales/sale.repository");
 const transferRepository = require("../transfers/transfer.repository");
@@ -118,62 +119,12 @@ async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actor
       validations: parsed.validations,
     });
 
-    // Sync validated recommendations into ai_recommendations (skip if pending rec OR active in-flight transfer/PO already exists)
-    for (const r of parsed.recommendations) {
-      if (r.validation_status !== "VALIDATED") continue;
-      const [existingPending] = await pool.execute(
-        `SELECT recommendation_id FROM ai_recommendations
-         WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending' LIMIT 1`,
-        [r.destination_branch_id, r.medicine_id],
-      );
-      if (existingPending.length > 0) continue;
-
-      const [inFlightTransfer] = await pool.execute(
-        `SELECT t.transfer_id
-         FROM transfers t
-         JOIN transfer_items ti ON ti.transfer_id = t.transfer_id
-         JOIN batches b ON b.batch_id = ti.batch_id
-         WHERE t.destination_branch_id = ?
-           AND b.medicine_id = ?
-           AND t.status IN ('pending', 'approved', 'in_transit')
-         LIMIT 1`,
-        [r.destination_branch_id, r.medicine_id],
-      );
-      if (inFlightTransfer.length > 0) continue;
-
-      const [inFlightPurchase] = await pool.execute(
-        `SELECT p.purchase_id
-         FROM purchases p
-         JOIN purchase_items pi ON pi.purchase_id = p.purchase_id
-         WHERE p.branch_id = ?
-           AND pi.medicine_id = ?
-           AND p.status IN ('pending', 'approved', 'ordered')
-         LIMIT 1`,
-        [r.destination_branch_id, r.medicine_id],
-      );
-      if (inFlightPurchase.length > 0) continue;
-
-      const recQty =
-        r.recommendation_type === "TRANSFER"
-          ? r.proposed_transfer_qty
-          : r.recommended_purchase_qty;
-      await pool.execute(
-        `INSERT INTO ai_recommendations
-         (recommendation_type, target_branch_id, source_branch_id, medicine_id, recommended_quantity, estimated_daily_demand, current_stock_snapshot, confidence_score, reason, validation_notes, agent_name, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0.90, ?, ?, 'AI Audit Pipeline (Agents 1-3)', 'pending')`,
-        [
-          r.recommendation_type.toLowerCase(),
-          r.destination_branch_id,
-          r.source_branch_id || null,
-          r.medicine_id,
-          recQty || 1,
-          r.avg_daily_demand || 0,
-          r.inventory_snapshot_qty || 0,
-          r.calculation_explanation,
-          `Validated by Audit ${auditId} (${r.recommendation_id})`,
-        ],
-      );
-    }
+    // Sync validated recommendations into ai_recommendations (serialized with lock)
+    await syncValidatedRecommendations(parsed.recommendations, {
+      agentName: "AI Audit Pipeline (Agents 1-3)",
+      confidenceScore: 90,
+      validationNotes: (r) => `Validated by Audit ${auditId} (${r.recommendation_id})`,
+    });
 
     await markStep(auditId, traceId, 6, "Completed", "Audit report, findings & recommendations saved.", t6, new Date());
 
@@ -309,57 +260,71 @@ async function runAuditBackgroundJob({ auditId, traceId, scope, branchIds, actor
   }
 }
 
+let startAuditInFlight = null;
+
 const startAudit = async ({ scope = "FULL_INVENTORY", branchIds = [] }, user) => {
-  const existing = await auditRepository.findAllAudits();
-  const running = existing.find((a) => a.status === "RUNNING");
-  if (running) {
-    return running;
+  if (startAuditInFlight) {
+    return startAuditInFlight;
   }
 
-  const stamp = Date.now().toString();
-  const auditId = `AUD-${stamp.slice(-8)}`;
-  const traceId = `TRC-${stamp.slice(-8)}`;
-  const now = new Date();
+  startAuditInFlight = (async () => {
+    const existing = await auditRepository.findAllAudits();
+    const running = existing.find((a) => a.status === "RUNNING");
+    if (running) {
+      return running;
+    }
 
-  const audit = {
-    audit_id: auditId,
-    trace_id: traceId,
-    audit_scope: scope,
-    branch_ids: branchIds,
-    selected_branches_label: branchIds.length > 0 ? `${branchIds.length} Selected Branch(es)` : "All Branches",
-    status: "RUNNING",
-    current_stage: 1,
-    snapshot_at: mysqlDateTime(now),
-    branches_analyzed: 0,
-    medicines_analyzed: 0,
-    total_findings: 0,
-    total_recommendations: 0,
-    validated_count: 0,
-    rejected_count: 0,
-    summary_json: null,
-    insights_json: null,
-    triggered_by: user.userId,
-    triggered_by_name: user.fullName || user.email,
-    started_at: mysqlDateTime(now),
-    completed_at: null,
-  };
+    const stamp = Date.now().toString();
+    const auditId = `AUD-${stamp.slice(-8)}`;
+    const traceId = `TRC-${stamp.slice(-8)}`;
+    const now = new Date();
 
-  await auditRepository.createAudit(audit);
-  for (const s of AUDIT_STEPS) {
-    await markStep(auditId, traceId, s.step, "Pending", "Waiting...", null, null);
-  }
+    const audit = {
+      audit_id: auditId,
+      trace_id: traceId,
+      audit_scope: scope,
+      branch_ids: branchIds,
+      selected_branches_label: branchIds.length > 0 ? `${branchIds.length} Selected Branch(es)` : "All Branches",
+      status: "RUNNING",
+      current_stage: 1,
+      snapshot_at: mysqlDateTime(now),
+      branches_analyzed: 0,
+      medicines_analyzed: 0,
+      total_findings: 0,
+      total_recommendations: 0,
+      validated_count: 0,
+      rejected_count: 0,
+      summary_json: null,
+      insights_json: null,
+      triggered_by: user.userId,
+      triggered_by_name: user.fullName || user.email,
+      started_at: mysqlDateTime(now),
+      completed_at: null,
+    };
 
-  setImmediate(() => {
-    runAuditBackgroundJob({
-      auditId,
-      traceId,
-      scope,
-      branchIds,
-      actorUserId: user.userId,
+    await auditRepository.createAudit(audit);
+    for (const s of AUDIT_STEPS) {
+      await markStep(auditId, traceId, s.step, "Pending", "Waiting...", null, null);
+    }
+
+    setImmediate(() => {
+      runAuditBackgroundJob({
+        auditId,
+        traceId,
+        scope,
+        branchIds,
+        actorUserId: user.userId,
+      });
     });
-  });
 
-  return audit;
+    return audit;
+  })();
+
+  try {
+    return await startAuditInFlight;
+  } finally {
+    startAuditInFlight = null;
+  }
 };
 
 const getAudits = async () => auditRepository.findAllAudits();
@@ -577,12 +542,18 @@ const approveRecommendation = async (recommendationId, { note, supplier_id = nul
       }
 
       let resolvedCost = unit_cost !== null && unit_cost !== undefined ? Number(unit_cost) : null;
-      if (resolvedCost === null || !Number.isFinite(resolvedCost) || resolvedCost < 0) {
+      if (resolvedCost === null || !Number.isFinite(resolvedCost) || resolvedCost <= 0) {
         const [priceRows] = await conn.execute(
-          `SELECT purchase_price FROM batches WHERE medicine_id = ? ORDER BY batch_id DESC LIMIT 1`,
+          `SELECT purchase_price FROM batches WHERE medicine_id = ? AND purchase_price > 0 ORDER BY batch_id DESC LIMIT 1`,
           [rec.medicine_id],
         );
         resolvedCost = Number(priceRows[0]?.purchase_price || 0);
+      }
+      if (!Number.isFinite(resolvedCost) || resolvedCost <= 0) {
+        throw new AppError(
+          "A positive unit_cost is required to approve this purchase recommendation.",
+          400,
+        );
       }
 
       const qty = Number(rec.recommended_purchase_qty || 1);

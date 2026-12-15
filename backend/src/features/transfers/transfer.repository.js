@@ -151,15 +151,73 @@ const lockSourceInventoryForTransfer = async (conn, branchId, batchId) => {
              AND bl.is_sellable = 0
          ), 0)
        ) AS available_quantity,
+       COALESCE((
+         SELECT SUM(ils.quantity)
+         FROM inventory_location_stock ils
+         INNER JOIN branch_locations bl
+           ON bl.branch_id = ils.branch_id AND bl.location_id = ils.location_id
+         WHERE ils.branch_id = i.branch_id
+           AND ils.batch_id = i.batch_id
+           AND bl.location_type = 'fridge'
+       ), 0) AS fridge_quantity,
        b.batch_number,
-       (b.expiry_date <= CURDATE()) AS is_expired
+       (b.expiry_date <= CURDATE()) AS is_expired,
+       COALESCE(
+         b.removal_date,
+         CASE WHEN m.removal_days_before_expiry > 0
+           THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+           ELSE NULL END
+       ) AS effective_removal_date,
+       (
+         COALESCE(
+           b.removal_date,
+           CASE WHEN m.removal_days_before_expiry > 0
+             THEN DATE_SUB(b.expiry_date, INTERVAL m.removal_days_before_expiry DAY)
+             ELSE NULL END
+         ) <= CURDATE()
+       ) AS is_past_removal_date
      FROM inventory i
      INNER JOIN batches b ON i.batch_id = b.batch_id
+     INNER JOIN medicines m ON m.medicine_id = b.medicine_id
      WHERE i.branch_id = ? AND i.batch_id = ?
      FOR UPDATE`,
     [branchId, batchId],
   );
   return rows[0] || null;
+};
+
+const findActiveFridgeLocationTx = async (conn, branchId) => {
+  try {
+    const [rows] = await conn.execute(
+      `SELECT location_id, location_name
+       FROM branch_locations
+       WHERE branch_id = ? AND location_type = 'fridge' AND is_active = 1 AND is_sellable = 1
+       ORDER BY is_default DESC, location_id ASC
+       LIMIT 1`,
+      [branchId],
+    );
+    return rows[0] || null;
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) return null;
+    throw err;
+  }
+};
+
+const hasBatchInFridgeTx = async (conn, branchId, batchId) => {
+  try {
+    const [rows] = await conn.execute(
+      `SELECT COALESCE(SUM(ils.quantity), 0) AS fridge_qty
+       FROM inventory_location_stock ils
+       INNER JOIN branch_locations bl
+         ON bl.branch_id = ils.branch_id AND bl.location_id = ils.location_id
+       WHERE ils.branch_id = ? AND ils.batch_id = ? AND bl.location_type = 'fridge'`,
+      [branchId, batchId],
+    );
+    return Number(rows?.[0]?.fridge_qty || 0) > 0;
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) return false;
+    throw err;
+  }
 };
 
 const createTransfer = async (
@@ -235,6 +293,8 @@ module.exports = {
   lockTransferForUpdate,
   lockTransferItemsForUpdate,
   lockSourceInventoryForTransfer,
+  findActiveFridgeLocationTx,
+  hasBatchInFridgeTx,
   createTransfer,
   createTransferItem,
   updateTransferApproval,

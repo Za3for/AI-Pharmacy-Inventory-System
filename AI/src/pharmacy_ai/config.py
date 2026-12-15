@@ -245,3 +245,94 @@ def load_policy_config(path: Path | str | None = None) -> PolicyConfig:
     with config_path.open("r", encoding="utf-8") as fh:
         raw_data = json.load(fh)
     return PolicyConfig.model_validate(raw_data)
+
+
+import threading as _threading
+import time as _time
+from typing import Any as _Any
+
+_EFFECTIVE_POLICY_LOCK = _threading.Lock()
+_EFFECTIVE_POLICY_CACHE: dict[str, tuple[float, PolicyConfig]] = {}
+
+_DB_POLICY_OVERRIDES: dict[str, tuple[str, str]] = {
+    "safety_stock_days": ("inventory_policy", "safety_stock_days"),
+    "cycle_cover_days": ("inventory_policy", "cycle_cover_days"),
+    "retention_stock_days": ("inventory_policy", "retention_stock_days"),
+    "default_lead_time_days": ("inventory_policy", "default_lead_time_days"),
+    "near_expiry_days": ("expiry_and_transfer", "near_expiry_alert_days"),
+    "near_expiry_alert_days": ("expiry_and_transfer", "near_expiry_alert_days"),
+    "min_remaining_shelf_life_on_arrival_days": (
+        "expiry_and_transfer",
+        "min_remaining_shelf_life_on_arrival_days",
+    ),
+}
+
+
+def clear_effective_policy_cache() -> None:
+    """Clear the process-level TTL cache for DB-backed operational policy overrides."""
+    with _EFFECTIVE_POLICY_LOCK:
+        _EFFECTIVE_POLICY_CACHE.clear()
+
+
+def load_effective_policy_config(
+    repo: _Any,
+    base_config: PolicyConfig | None = None,
+    *,
+    ttl_seconds: float = 60.0,
+) -> PolicyConfig:
+    """Overlay live DB operational settings (`monitoring_schedules` + `operational_settings`) on top of `base_config`.
+
+    Safe fallback: if the repo is non-SQL or the tables do not exist yet, returns `base_config` unchanged.
+    """
+    base = base_config or load_policy_config()
+    query_fn = getattr(repo, "_query", None)
+    if not callable(query_fn):
+        return base
+
+    cache_key: str | None = None
+    if ttl_seconds > 0:
+        conn = getattr(repo, "_conn", None)
+        if getattr(repo, "_ph", None) == "%s" and conn is not None:
+            cache_key = f"{getattr(conn, 'host', '')}:{getattr(conn, 'db', '')}:{base.algorithm_version}"
+            with _EFFECTIVE_POLICY_LOCK:
+                hit = _EFFECTIVE_POLICY_CACHE.get(cache_key)
+                if hit is not None and (_time.monotonic() - hit[0]) < ttl_seconds:
+                    return hit[1]
+
+    raw_overrides: dict[str, int] = {}
+
+    try:
+        rows = query_fn("SELECT near_expiry_days FROM monitoring_schedules WHERE schedule_id = 1 LIMIT 1", ())
+        if rows and rows[0].get("near_expiry_days") is not None:
+            raw_overrides["near_expiry_days"] = int(rows[0]["near_expiry_days"])
+    except Exception:
+        pass
+
+    try:
+        kv_rows = query_fn("SELECT setting_key, setting_value FROM operational_settings", ())
+        for r in kv_rows or ():
+            key = str(r.get("setting_key") or "").strip()
+            if key in _DB_POLICY_OVERRIDES and r.get("setting_value") is not None:
+                try:
+                    raw_overrides[key] = int(str(r["setting_value"]).strip())
+                except (TypeError, ValueError):
+                    continue
+    except Exception:
+        pass
+
+    effective = base
+    if raw_overrides:
+        data = base.model_dump(mode="python")
+        for key, val in raw_overrides.items():
+            section, field = _DB_POLICY_OVERRIDES[key]
+            data[section][field]["value"] = val
+        try:
+            effective = PolicyConfig.model_validate(data)
+        except Exception:
+            effective = base
+
+    if cache_key is not None:
+        with _EFFECTIVE_POLICY_LOCK:
+            _EFFECTIVE_POLICY_CACHE[cache_key] = (_time.monotonic(), effective)
+
+    return effective

@@ -101,6 +101,31 @@ def _resolve_branch_id(
     return req
 
 
+def _check_recommendation_scope(
+    row: dict[str, Any],
+    scoped_branch_id: str | None,
+    decision: str,
+) -> str | None:
+    """Enforce the same branch approval/rejection authority as backend recommendation.service.js."""
+    if scoped_branch_id is None:
+        return None
+    rec_type = str(row.get("recommendation_type") or "").strip().lower()
+    target_id = str(row["target_branch_id"]) if row.get("target_branch_id") is not None else None
+    source_id = str(row["source_branch_id"]) if row.get("source_branch_id") is not None else None
+    if decision == "reject":
+        involved = scoped_branch_id == target_id or (rec_type == "transfer" and scoped_branch_id == source_id)
+        if not involved:
+            return "Access denied: recommendation belongs to another branch."
+        return None
+    if rec_type == "transfer":
+        if scoped_branch_id != source_id:
+            return "Access denied: only an admin or the source branch manager can approve this transfer recommendation."
+        return None
+    if scoped_branch_id != target_id:
+        return "Access denied: only an admin or the target branch manager can approve this purchase recommendation."
+    return None
+
+
 def _build_system_instruction(scoped_branch_id: str | None, as_of: date) -> str:
     scope_note = (
         f"The user is restricted to branch_id='{scoped_branch_id}'. NEVER access or compare other branches."
@@ -117,7 +142,10 @@ def _build_system_instruction(scoped_branch_id: str | None, as_of: date) -> str:
         "3. Reply in the same language as the user (natural Egyptian Arabic if they write Arabic, or clear English if they write English).\n"
         "4. Use concise bullet points for lists and highlight critical risks (stockouts, expired/near-expiry, quarantine) clearly.\n"
         "5. If the user asks to create a purchase order or approve/reject a recommendation, call the corresponding "
-        "`tool_propose_*` tool to generate a Draft Action Card for user confirmation. NEVER claim the action is already executed."
+        "`tool_propose_*` tool to generate a Draft Action Card for user confirmation. NEVER claim the action is already executed.\n"
+        "6. CLINICAL SAFETY GUARDRAIL: You are an inventory operations assistant ONLY. NEVER provide medical advice, "
+        "clinical diagnosis, patient dosage recommendations, pregnancy/lactation safety guidance, drug interaction advice, "
+        "or therapeutic substitutions. Politely refuse any clinical question and direct the user to a licensed pharmacist or approved medical reference."
     )
 
 
@@ -361,7 +389,7 @@ def try_gemini_copilot(
             try:
                 rows = repo._query(
                     "SELECT r.recommendation_id, r.recommendation_type, r.recommended_quantity, r.status, "
-                    "r.target_branch_id, br.branch_name AS target_branch_name, m.medicine_name "
+                    "r.target_branch_id, r.source_branch_id, br.branch_name AS target_branch_name, m.medicine_name "
                     "FROM ai_recommendations r "
                     "JOIN branches br ON br.branch_id = r.target_branch_id "
                     "JOIN medicines m ON m.medicine_id = r.medicine_id "
@@ -371,8 +399,9 @@ def try_gemini_copilot(
                 if not rows:
                     return {"error": f"Recommendation #{rec_id} not found."}
                 row = rows[0]
-                if scoped_branch_id is not None and str(row["target_branch_id"]) != scoped_branch_id:
-                    return {"error": "Access denied: recommendation belongs to another branch."}
+                scope_err = _check_recommendation_scope(row, scoped_branch_id, dec)
+                if scope_err:
+                    return {"error": scope_err}
                 if str(row["status"]).lower() != "pending":
                     return {"error": f"Recommendation #{rec_id} is already '{row['status']}', not pending."}
                 rec_info = {

@@ -276,10 +276,10 @@ const validateCreateBatch = (req, res, next) => {
 
   const sellingPrice =
     req.body.selling_price === undefined
-      ? 0
+      ? null
       : parseNonNegativeNumber(req.body.selling_price);
-  if (sellingPrice === null) {
-    errors.push("selling_price must be a non-negative number.");
+  if (sellingPrice === null || sellingPrice <= 0) {
+    errors.push("selling_price is required and must be greater than 0.");
   }
 
   let removalDate = null;
@@ -327,8 +327,15 @@ const validateUpdateBatch = (req, res, next) => {
   for (const field of ["purchase_price", "selling_price"]) {
     if (Object.prototype.hasOwnProperty.call(req.body, field)) {
       const price = parseNonNegativeNumber(req.body[field]);
-      if (price === null) errors.push(`${field} must be a non-negative number.`);
-      else sanitized[field] = price;
+      if (price === null || (field === "selling_price" && price <= 0)) {
+        errors.push(
+          field === "selling_price"
+            ? "selling_price must be greater than 0."
+            : `${field} must be a non-negative number.`,
+        );
+      } else {
+        sanitized[field] = price;
+      }
     }
   }
 

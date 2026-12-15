@@ -1,11 +1,19 @@
 const pool = require("../../config/db");
 const AppError = require("../../shared/errors/app-error");
 const { executeAiAudit } = require("../../shared/utils/ai-audit-client");
+const { syncValidatedRecommendations } = require("../../shared/utils/recommendation-sync");
+const {
+  getOperationalSettings,
+  upsertOperationalSettings,
+  invalidateOperationalSettingsCache,
+  POLICY_SETTING_KEYS,
+} = require("../../shared/utils/operational-settings");
 const notificationRepo = require("../notifications/notification.repository");
 const monitoringRepo = require("./monitoring.repository");
 const auditRepo = require("../audits/audit.repository");
 
 let timerHandle = null;
+let bootTimerHandle = null;
 let isCycleRunning = false;
 
 const mysqlDateTime = (d = new Date()) =>
@@ -20,6 +28,11 @@ const SETTINGS_NUMERIC_RULES = {
   near_expiry_days: { min: 7, max: 180, integer: true },
   shortage_threshold_ratio: { min: 0.2, max: 3, integer: false },
   surplus_multiplier: { min: 1.2, max: 10, integer: false },
+  safety_stock_days: { min: 1, max: 90, integer: true },
+  cycle_cover_days: { min: 1, max: 180, integer: true },
+  retention_stock_days: { min: 0, max: 180, integer: true },
+  default_lead_time_days: { min: 0, max: 60, integer: true },
+  min_remaining_shelf_life_on_arrival_days: { min: 1, max: 365, integer: true },
 };
 const SETTINGS_BOOLEAN_FIELDS = ["enabled", "is_paused", "auto_analyze_on_alert"];
 
@@ -238,62 +251,12 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
       await monitoringRepo.upsertAlertsBatch(alertsToUpsert);
     }
 
-    // Deduplicate & sync new validated recommendations to ai_recommendations (skip if pending rec or in-flight transfer/PO exists)
-    for (const r of recs) {
-      if (r.validation_status !== "VALIDATED") continue;
-      const [existingPending] = await pool.execute(
-        `SELECT recommendation_id FROM ai_recommendations
-         WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending' LIMIT 1`,
-        [r.destination_branch_id, r.medicine_id],
-      );
-      if (existingPending.length > 0) continue;
-
-      const [inFlightTransfer] = await pool.execute(
-        `SELECT t.transfer_id
-         FROM transfers t
-         JOIN transfer_items ti ON ti.transfer_id = t.transfer_id
-         JOIN batches b ON b.batch_id = ti.batch_id
-         WHERE t.destination_branch_id = ?
-           AND b.medicine_id = ?
-           AND t.status IN ('pending', 'approved', 'in_transit')
-         LIMIT 1`,
-        [r.destination_branch_id, r.medicine_id],
-      );
-      if (inFlightTransfer.length > 0) continue;
-
-      const [inFlightPurchase] = await pool.execute(
-        `SELECT p.purchase_id
-         FROM purchases p
-         JOIN purchase_items pi ON pi.purchase_id = p.purchase_id
-         WHERE p.branch_id = ?
-           AND pi.medicine_id = ?
-           AND p.status IN ('pending', 'approved', 'ordered')
-         LIMIT 1`,
-        [r.destination_branch_id, r.medicine_id],
-      );
-      if (inFlightPurchase.length > 0) continue;
-
-      const recQty =
-        r.recommendation_type === "TRANSFER"
-          ? r.proposed_transfer_qty
-          : r.recommended_purchase_qty;
-      await pool.execute(
-        `INSERT INTO ai_recommendations
-         (recommendation_type, target_branch_id, source_branch_id, medicine_id, recommended_quantity, estimated_daily_demand, current_stock_snapshot, confidence_score, reason, validation_notes, agent_name, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0.92, ?, ?, 'Automatic AI Monitoring', 'pending')`,
-        [
-          r.recommendation_type.toLowerCase(),
-          r.destination_branch_id,
-          r.source_branch_id || null,
-          r.medicine_id,
-          recQty || 1,
-          r.avg_daily_demand || 0,
-          r.inventory_snapshot_qty || 0,
-          r.calculation_explanation,
-          "Validated automatically by Validation Agent (read-only)",
-        ],
-      );
-    }
+    // Deduplicate & sync new validated recommendations to ai_recommendations (serialized with lock)
+    await syncValidatedRecommendations(recs, {
+      agentName: "Automatic AI Monitoring",
+      confidenceScore: 92,
+      validationNotes: "Validated automatically by Validation Agent (read-only)",
+    });
 
     const nextRun = new Date(
       completedAt.getTime() + Number(settings.monitoring_interval_minutes || 15) * 60000,
@@ -354,8 +317,22 @@ function scheduleNextTick(intervalMinutes) {
   if (timerHandle) clearInterval(timerHandle);
   const ms = Math.max(1, Number(intervalMinutes || 15)) * 60 * 1000;
   timerHandle = setInterval(() => {
-    runAutomaticCycle("SCHEDULED", "Automatic Scheduler").catch(() => {});
+    runAutomaticCycle("SCHEDULED", "Automatic Scheduler").catch((err) => {
+      console.error("[monitoring] Scheduled cycle error:", err?.message || err);
+    });
   }, ms);
+  if (typeof timerHandle.unref === "function") timerHandle.unref();
+}
+
+function stopScheduler() {
+  if (bootTimerHandle) {
+    clearTimeout(bootTimerHandle);
+    bootTimerHandle = null;
+  }
+  if (timerHandle) {
+    clearInterval(timerHandle);
+    timerHandle = null;
+  }
 }
 
 async function startScheduler() {
@@ -363,9 +340,13 @@ async function startScheduler() {
   scheduleNextTick(settings.monitoring_interval_minutes);
   // Run an initial scan shortly after boot if enabled & not paused
   if (settings.enabled && !settings.is_paused) {
-    setTimeout(() => {
-      runAutomaticCycle("SCHEDULED", "Startup Auto-Monitor").catch(() => {});
+    bootTimerHandle = setTimeout(() => {
+      bootTimerHandle = null;
+      runAutomaticCycle("SCHEDULED", "Startup Auto-Monitor").catch((err) => {
+        console.error("[monitoring] Startup auto-monitor error:", err?.message || err);
+      });
     }, 3500);
+    if (typeof bootTimerHandle.unref === "function") bootTimerHandle.unref();
   }
 }
 
@@ -874,9 +855,32 @@ async function resumeMonitoring(user) {
   return updated;
 }
 
+async function getSettings() {
+  const [scheduleSettings, opSettings] = await Promise.all([
+    monitoringRepo.getSettings(),
+    getOperationalSettings(),
+  ]);
+  const merged = { ...scheduleSettings };
+  for (const key of POLICY_SETTING_KEYS) {
+    merged[key] = opSettings[key];
+  }
+  return merged;
+}
+
 async function updateSettings(payload, user) {
   const clean = sanitizeSettingsPayload(payload);
-  const updated = await monitoringRepo.updateSettings({ ...clean, updated_by: user.userId });
+  const policyUpdates = {};
+  const scheduleUpdates = {};
+  for (const [k, v] of Object.entries(clean)) {
+    if (POLICY_SETTING_KEYS.includes(k)) {
+      policyUpdates[k] = v;
+    } else {
+      scheduleUpdates[k] = v;
+    }
+  }
+  const updated = await monitoringRepo.updateSettings({ ...scheduleUpdates, updated_by: user.userId });
+  await upsertOperationalSettings(policyUpdates, user.userId);
+  invalidateOperationalSettingsCache();
   if (clean.monitoring_interval_minutes) {
     scheduleNextTick(clean.monitoring_interval_minutes);
   }
@@ -885,16 +889,22 @@ async function updateSettings(payload, user) {
     actor_name: user.fullName || user.email,
     message: `Monitoring schedule/thresholds updated (${updated.monitoring_interval_minutes}m interval).`,
   });
-  return updated;
+  const opSettings = await getOperationalSettings({ forceRefresh: true });
+  const merged = { ...updated };
+  for (const key of POLICY_SETTING_KEYS) {
+    merged[key] = opSettings[key];
+  }
+  return merged;
 }
 
 module.exports = {
   startScheduler,
+  stopScheduler,
   runAutomaticCycle,
   getStatus,
   getAgentsTelemetry,
   getHistoryAnalytics,
-  getSettings: () => monitoringRepo.getSettings(),
+  getSettings,
   updateSettings,
   pauseMonitoring,
   resumeMonitoring,

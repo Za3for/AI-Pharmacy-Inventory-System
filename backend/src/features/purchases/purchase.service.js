@@ -223,15 +223,29 @@ const receivePurchase = async (purchaseId, itemsToReceive, user) => {
         );
       }
 
+      let resolvedSellingPrice =
+        incoming.selling_price !== undefined ? Number(incoming.selling_price) : null;
+      if (resolvedSellingPrice === null) {
+        const [latestBatch] = await conn.execute(
+          `SELECT selling_price FROM batches WHERE medicine_id = ? AND selling_price > 0 ORDER BY batch_id DESC LIMIT 1`,
+          [dbItem.medicine_id],
+        );
+        const histSelling = Number(latestBatch?.[0]?.selling_price || 0);
+        resolvedSellingPrice = histSelling > 0 ? histSelling : Number(dbItem.unit_cost || 0);
+      }
+      if (!Number.isFinite(resolvedSellingPrice) || resolvedSellingPrice <= 0) {
+        throw new AppError(
+          `A positive selling_price is required to receive purchase item ${dbItem.purchase_item_id}.`,
+          400,
+        );
+      }
+
       const batchId = await purchaseRepository.findOrCreateBatchTx(conn, {
         medicine_id: dbItem.medicine_id,
         batch_number: incoming.batch_number,
         expiry_date: incoming.expiry_date,
         purchase_price: Number(dbItem.unit_cost),
-        selling_price:
-          incoming.selling_price !== undefined
-            ? incoming.selling_price
-            : Number(dbItem.unit_cost),
+        selling_price: resolvedSellingPrice,
       });
 
       await inventoryRepository.upsertInventoryDelta(

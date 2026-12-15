@@ -68,6 +68,15 @@ const getInventoryValuation = async (req, res) => {
   });
 };
 
+const getAiRoi = async (req, res) => {
+  const data = await reportService.getAiRoi(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "AI ROI summary retrieved successfully.",
+    data,
+  });
+};
+
 module.exports = {
   getDashboard,
   getLowStock,
@@ -76,4 +85,5 @@ module.exports = {
   getSalesSummary,
   getAuditLogs,
   getInventoryValuation,
+  getAiRoi,
 };

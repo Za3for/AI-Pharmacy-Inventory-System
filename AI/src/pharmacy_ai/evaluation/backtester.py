@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from pydantic import BaseModel, ConfigDict, Field
 
 from pharmacy_ai.algorithms import calculate_all_demand_metrics, calculate_all_surplus_deficit
@@ -62,6 +62,24 @@ def run_historical_backtest(
     for s in holdout_sales:
         actual_by_key[(s.branch_id, s.medicine_id)] += s.net_quantity_sold
 
+    # Reconstruct true stock at cutoff from inventory ledger instead of `available_stock + actual`
+    cutoff_end_dt = datetime.combine(cutoff, time(23, 59, 59))
+    holdout_start_dt = datetime.combine(cutoff + timedelta(days=1), time(0, 0, 0))
+    as_of_end_dt = datetime.combine(as_of, time(23, 59, 59))
+
+    txs_pre = repo.get_inventory_transactions(end_at=cutoff_end_dt)
+    last_balance_at_cutoff: dict[tuple[str, str], float] = {}
+    for tx in sorted(txs_pre, key=lambda t: (t.transaction_at, t.transaction_id)):
+        last_balance_at_cutoff[(tx.branch_id, tx.medicine_id)] = float(tx.balance_after)
+
+    txs_holdout = repo.get_inventory_transactions(start_at=holdout_start_dt, end_at=as_of_end_dt)
+    holdout_net_delta: dict[tuple[str, str], float] = defaultdict(float)
+    has_holdout_tx: set[tuple[str, str]] = set()
+    for tx in txs_holdout:
+        k = (tx.branch_id, tx.medicine_id)
+        holdout_net_delta[k] += float(tx.quantity_delta)
+        has_holdout_tx.add(k)
+
     expired_by_key: dict[tuple[str, str], float] = defaultdict(float)
     for b in repo.get_batches():
         if b.quantity > 0 and cutoff < b.expiry_date <= as_of:
@@ -81,8 +99,13 @@ def run_historical_backtest(
         pred_daily = float(d.average_daily_demand or 0.0)
         pred_holdout = pred_daily * holdout_days
         actual = float(actual_by_key.get(key, 0.0))
-        # Reconstruct approximate pre-holdout stock by adding back holdout sales consumed after cutoff
-        stock_cutoff = float(d.available_stock) + actual
+        if key in last_balance_at_cutoff:
+            stock_cutoff = max(0.0, last_balance_at_cutoff[key])
+        elif key in has_holdout_tx:
+            # Undo ALL holdout movements (purchases, transfers, sales) to recover cutoff balance
+            stock_cutoff = max(0.0, float(d.available_stock) - holdout_net_delta[key])
+        else:
+            stock_cutoff = max(0.0, float(d.available_stock))
         exp_units = float(expired_by_key.get(key, 0.0))
 
         items.append(

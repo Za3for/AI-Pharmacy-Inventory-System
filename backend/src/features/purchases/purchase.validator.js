@@ -146,8 +146,8 @@ const validateReceivePurchase = (req, res, next) => {
     let sellingPrice = null;
     if (item.selling_price !== undefined) {
       sellingPrice = parseNonNegativeNumber(item.selling_price);
-      if (sellingPrice === null) {
-        errors.push(`items[${idx}].selling_price must be a non-negative number.`);
+      if (sellingPrice === null || sellingPrice <= 0) {
+        errors.push(`items[${idx}].selling_price must be greater than 0.`);
       }
     }
 

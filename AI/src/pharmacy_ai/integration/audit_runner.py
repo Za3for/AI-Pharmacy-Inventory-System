@@ -10,7 +10,7 @@ from pharmacy_ai.algorithms import (
     calculate_all_demand_metrics,
     calculate_all_surplus_deficit,
 )
-from pharmacy_ai.config import PolicyConfig, load_policy_config
+from pharmacy_ai.config import PolicyConfig, load_effective_policy_config, load_policy_config
 from pharmacy_ai.data_access.sql_repository import SqlInventoryRepository
 from pharmacy_ai.pipeline import run_inventory_pipeline_batch
 
@@ -26,7 +26,7 @@ def run_audit_pipeline(
     config: PolicyConfig | None = None,
 ) -> dict[str, Any]:
     t_start = time.perf_counter()
-    config = config or load_policy_config()
+    config = load_effective_policy_config(repo, config or load_policy_config())
     as_of = date.today()
 
     if isinstance(branch_ids, list):
@@ -74,6 +74,12 @@ def run_audit_pipeline(
         str(m.medicine_id): float(getattr(m, "minimum_stock", None) or 20)
         for m in medicines
     }
+    try:
+        for r in repo._query("SELECT medicine_id, minimum_stock FROM medicines", ()):
+            if r.get("minimum_stock") is not None:
+                med_min_stock[str(r["medicine_id"])] = float(r["minimum_stock"] or 20)
+    except Exception:
+        pass
     n3_lookup = {(str(r.branch_id), str(r.medicine_id)): r for r in n3}
     findings: list[dict[str, Any]] = []
     for idx, alert in enumerate(all_alerts):
@@ -197,18 +203,28 @@ def run_audit_pipeline(
 
     existing_fnd_keys = {(f["branch_id"], f["medicine_id"], f["problem_category"]) for f in findings}
     existing_rec_keys = {(r["destination_branch_id"], r["medicine_id"]) for r in recommendations}
-    stock_rows = repo._query(
-        """
-        SELECT i.branch_id, b.medicine_id, m.medicine_name, br.branch_name,
-               COALESCE(SUM(CASE WHEN b.expiry_date > CURDATE() THEN GREATEST(0, i.quantity - i.reserved_quantity) ELSE 0 END), 0) AS total_qty,
-               m.minimum_stock
-        FROM inventory i
-        JOIN batches b ON b.batch_id = i.batch_id
-        JOIN medicines m ON m.medicine_id = b.medicine_id
-        JOIN branches br ON br.branch_id = i.branch_id
-        GROUP BY i.branch_id, b.medicine_id, m.medicine_name, br.branch_name, m.minimum_stock
-        """
-    )
+    transferable_statuses = set(config.batch_status_rules.transferable_statuses.value)
+    usable_by_pair: dict[tuple[str, str], float] = {}
+    tracked_pairs: set[tuple[str, str]] = set(op_min_lookup.keys())
+    for b in batches:
+        pair = (str(b.branch_id), str(b.medicine_id))
+        tracked_pairs.add(pair)
+        if b.status in transferable_statuses and b.expiry_date > as_of:
+            usable_by_pair[pair] = usable_by_pair.get(pair, 0.0) + float(b.unreserved_quantity)
+
+    stock_rows: list[dict[str, Any]] = []
+    for b_id_str, m_id_str in sorted(tracked_pairs):
+        if b_id_str not in branch_names or m_id_str not in med_names:
+            continue
+        effective_min = op_min_lookup.get((b_id_str, m_id_str), med_min_stock.get(m_id_str, 20.0))
+        stock_rows.append({
+            "branch_id": int(b_id_str) if b_id_str.isdigit() else b_id_str,
+            "medicine_id": int(m_id_str) if m_id_str.isdigit() else m_id_str,
+            "medicine_name": med_names[m_id_str],
+            "branch_name": branch_names[b_id_str],
+            "total_qty": round(usable_by_pair.get((b_id_str, m_id_str), 0.0), 4),
+            "minimum_stock": float(effective_min),
+        })
     by_med_stock: dict[int, list[dict]] = {}
     remaining_excess: dict[tuple[int, int], float] = {}
     for row in stock_rows:
@@ -365,11 +381,22 @@ def run_audit_pipeline(
     ]
 
     duration_ms = max(1, round((time.perf_counter() - t_start) * 1000))
+    rss_mb: float | None = None
+    try:
+        import resource  # POSIX / Railway Linux
+        import sys as _sys
+
+        max_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        rss_mb = round(max_rss / (1024 * 1024) if _sys.platform == "darwin" else max_rss / 1024, 2)
+    except Exception:
+        rss_mb = None
+
     return {
         "audit_id": audit_id,
         "trace_id": trace_id,
         "snapshot_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "duration_ms": duration_ms,
+        "memory_rss_mb": rss_mb,
         "branches_analyzed": len(target_branch_ids),
         "medicines_analyzed": len(medicines),
         "selected_branches_label": ", ".join(branch_names[b] for b in target_branch_ids) if selected_branches else "All Branches",

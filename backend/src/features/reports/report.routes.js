@@ -6,6 +6,7 @@ const {
   validateExpiringQuery,
   validateSalesSummaryQuery,
   validateAuditLogsQuery,
+  validateAiRoiQuery,
 } = require("./report.validator");
 const authenticateToken = require("../../shared/middleware/auth.middleware");
 const {
@@ -65,6 +66,14 @@ router.get(
   authorizeRolesOrAgent("admin", "manager"),
   validateBranchOnlyQuery,
   reportController.getInventoryValuation,
+);
+
+router.get(
+  "/ai-roi",
+  authenticateReadOnlyOrAgent,
+  authorizeRolesOrAgent("admin", "manager"),
+  validateAiRoiQuery,
+  reportController.getAiRoi,
 );
 
 router.get(

@@ -103,6 +103,29 @@ const createTransfer = async (
         );
       }
 
+      if (inv.is_past_removal_date) {
+        const remDate = inv.effective_removal_date
+          ? String(inv.effective_removal_date).slice(0, 10)
+          : "";
+        throw new AppError(
+          `Batch ${inv.batch_number} has reached its shelf removal date${remDate ? ` (${remDate})` : ""} and cannot be transferred.`,
+          400,
+        );
+      }
+
+      if (Number(inv.fridge_quantity || 0) > 0) {
+        const destFridge = await transferRepository.findActiveFridgeLocationTx?.(
+          conn,
+          destination_branch_id,
+        );
+        if (!destFridge) {
+          throw new AppError(
+            `Batch ${inv.batch_number} requires cold-chain (fridge) storage, but destination branch ${destination_branch_id} has no active fridge location.`,
+            400,
+          );
+        }
+      }
+
       if (Number(inv.available_quantity) < item.quantity) {
         throw new AppError(
           `Insufficient available stock for batch ${inv.batch_number}. Available: ${inv.available_quantity}.`,
@@ -390,6 +413,7 @@ const completeTransfer = async (transferId, user) => {
     }
 
     const items = await transferRepository.lockTransferItemsForUpdate(conn, transferId);
+    let destFridgeCache = undefined;
     for (const item of items) {
       const qty = Number(item.quantity);
       await inventoryRepository.upsertInventoryDelta(
@@ -398,6 +422,29 @@ const completeTransfer = async (transferId, user) => {
         item.batch_id,
         qty,
       );
+      const isColdChain = await transferRepository.hasBatchInFridgeTx?.(
+        conn,
+        transfer.source_branch_id,
+        item.batch_id,
+      );
+      if (isColdChain) {
+        if (destFridgeCache === undefined) {
+          destFridgeCache =
+            (await transferRepository.findActiveFridgeLocationTx?.(
+              conn,
+              transfer.destination_branch_id,
+            )) || null;
+        }
+        if (destFridgeCache && inventoryRepository.upsertLocationStockDeltaTx) {
+          await inventoryRepository.upsertLocationStockDeltaTx(
+            conn,
+            transfer.destination_branch_id,
+            destFridgeCache.location_id,
+            item.batch_id,
+            qty,
+          );
+        }
+      }
       await inventoryRepository.insertStockMovement(conn, {
         branch_id: transfer.destination_branch_id,
         batch_id: item.batch_id,

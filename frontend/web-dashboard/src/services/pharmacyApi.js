@@ -1163,6 +1163,15 @@ export const getInventoryValuation = async () => {
   return data?.data || data || null;
 };
 
+export const getAiRoiReport = async ({ days = 30, aiOnly = false } = {}) => {
+  const qs = new URLSearchParams();
+  if (days) qs.set('days', String(days));
+  if (aiOnly) qs.set('ai_only', 'true');
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  const data = await apiRequest(`/reports/ai-roi${suffix}`);
+  return data?.data || data || null;
+};
+
 export const getSalesHistory = async (limit = 100, type = 'sale') => {
   const data = await apiRequest(`/sales?type=${type}&limit=${limit}`);
   return {

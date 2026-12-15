@@ -19,8 +19,8 @@ function writeFallbackStore(store) {
   try {
     fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true });
     fs.writeFileSync(FALLBACK_FILE, JSON.stringify(store, null, 2), "utf8");
-  } catch {
-    // Ignore fs errors
+  } catch (err) {
+    console.error("[audit.repository] Failed to write fallback JSON store:", err?.message || err);
   }
 }
 

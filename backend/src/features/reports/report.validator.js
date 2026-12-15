@@ -20,7 +20,7 @@ const validateBranchOnlyQuery = (req, res, next) => {
 const validateSurplusQuery = (req, res, next) => {
   try {
     const branchId = parseBranchParam(req.query.branch_id);
-    let multiplier = 2;
+    let multiplier;
     let minExcess = 1;
 
     if (req.query.multiplier !== undefined && req.query.multiplier !== "") {
@@ -47,7 +47,7 @@ const validateSurplusQuery = (req, res, next) => {
 const validateExpiringQuery = (req, res, next) => {
   try {
     const branchId = parseBranchParam(req.query.branch_id);
-    let days = 30;
+    let days;
     let includeExpired = true;
 
     if (req.query.days !== undefined && req.query.days !== "") {
@@ -114,10 +114,39 @@ const validateAuditLogsQuery = (req, res, next) => {
   return next();
 };
 
+const validateAiRoiQuery = (req, res, next) => {
+  try {
+    const branchId = parseBranchParam(req.query.branch_id);
+    let days = 30;
+    let aiOnly = false;
+
+    if (req.query.days !== undefined && req.query.days !== "") {
+      const d = parsePositiveInt(req.query.days);
+      if (!d || d > 3650) {
+        return next(new AppError("days must be between 1 and 3650.", 400));
+      }
+      days = d;
+    }
+
+    if (req.query.ai_only !== undefined && req.query.ai_only !== "") {
+      const norm = String(req.query.ai_only).trim().toLowerCase();
+      if (norm === "true" || norm === "1") aiOnly = true;
+      else if (norm === "false" || norm === "0") aiOnly = false;
+      else return next(new AppError("Invalid ai_only query parameter.", 400));
+    }
+
+    req.validatedQuery = { branchId, days, aiOnly };
+    return next();
+  } catch (err) {
+    return next(err);
+  }
+};
+
 module.exports = {
   validateBranchOnlyQuery,
   validateSurplusQuery,
   validateExpiringQuery,
   validateSalesSummaryQuery,
   validateAuditLogsQuery,
+  validateAiRoiQuery,
 };
