@@ -127,7 +127,7 @@ function formatReadableValue(val) {
 }
 
 export default function AiMonitoringCenter() {
-  const { isRtl } = usePreferences();
+  const { isRtl, tr } = usePreferences();
   const user = getUser();
   const isAdmin = canManageAdmin(user);
 
@@ -988,7 +988,7 @@ export default function AiMonitoringCenter() {
               <Card>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
                   <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>
-                    Agent Execution Logs & Error Stream ({filteredLogs.length})
+                    {tr('Agent Execution Logs & Error Stream', 'سجل تشغيل الوكلاء وتدفق الأخطاء')} ({filteredLogs.length})
                   </h3>
                 </div>
 
@@ -1244,7 +1244,7 @@ export default function AiMonitoringCenter() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <Card>
                   <h3 style={{ margin: '0 0 14px', fontSize: '16px', fontWeight: 700 }}>
-                    Safe Agent Controls (Monitoring, Testing &amp; Scheduling Only)
+                    {tr('Safe Agent Controls (Monitoring, Testing & Scheduling Only)', 'التحكم الآمن بالوكلاء (المراقبة والاختبار والجدولة فقط)')}
                   </h3>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                     {snapshot.agents.map((agent) => (
@@ -1305,11 +1305,11 @@ export default function AiMonitoringCenter() {
 
                 <Card>
                   <h3 style={{ margin: '0 0 12px', fontSize: '16px', fontWeight: 700 }}>
-                    Administrative Control Audit Log
+                    {tr('Administrative Control Audit Log', 'سجل تدقيق إجراءات التحكم الإداري')}
                   </h3>
                   {snapshot.auditLogs.length === 0 ? (
                     <div style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-                      No administrative actions recorded yet in this session.
+                      {tr('No administrative actions recorded yet in this session.', 'لا توجد إجراءات إدارية مسجلة في هذه الجلسة بعد.')}
                     </div>
                   ) : (
                     <div className="table-scroll">

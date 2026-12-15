@@ -310,6 +310,7 @@ export default function Chatbot() {
       <PageHeader title={t('assistant')} />
 
       <div
+        className="chatbot-shell"
         style={{
           display: 'flex',
           gap: '16px',
@@ -320,6 +321,7 @@ export default function Chatbot() {
       >
         {/* ChatGPT/Gemini-style Saved Chats Sidebar */}
         <div
+          className="chatbot-sidebar"
           style={{
             width: '250px',
             flexShrink: 0,
@@ -419,6 +421,7 @@ export default function Chatbot() {
 
         {/* Main Chat Panel */}
         <div
+          className="chatbot-main"
           style={{
             flex: 1,
             minWidth: 0,

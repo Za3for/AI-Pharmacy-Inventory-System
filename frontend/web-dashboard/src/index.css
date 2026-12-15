@@ -1492,6 +1492,24 @@ select option {
   padding-bottom: 92px;
 }
 
+@media (max-width: 820px) {
+  .chatbot-shell {
+    flex-direction: column !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .chatbot-sidebar {
+    width: 100% !important;
+    max-height: 175px;
+  }
+
+  .chatbot-main {
+    width: 100% !important;
+    min-height: 460px;
+  }
+}
+
 @media print {
   :root,
   [data-theme] {
