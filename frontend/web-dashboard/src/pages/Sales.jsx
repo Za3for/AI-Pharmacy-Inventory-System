@@ -14,6 +14,7 @@ import { getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import AnalyticsBento from '../components/ui/AnalyticsBento';
+import CashierCalculatorBubble from '../components/CashierCalculatorBubble';
 import { formatDateTime } from '../utils/dateUtils';
 import { printSaleReceipt } from '../utils/printReceipt';
 
@@ -731,10 +732,10 @@ export default function Sales() {
                 <Barcode size={15} aria-hidden="true" style={{ position: 'absolute', top: '50%', insetInlineStart: '11px', transform: 'translateY(-50%)', color: '#38bdf8' }} />
                 <input
                   type="text"
-                  aria-label={tr('Scan barcode or batch', 'قراءة الباركود أو التشغيلة')}
+                  aria-label={tr('Scan barcode or batch', 'قراءة الباركود أو الدفعة')}
                   value={barcodeInput}
                   onChange={(e) => setBarcodeInput(e.target.value)}
-                  placeholder={tr('Scan barcode / batch + Enter...', 'امسح الباركود أو التشغيلة + Enter...')}
+                  placeholder={tr('Scan barcode / batch + Enter...', 'امسح الباركود أو الدفعة + Enter...')}
                   className="field-input"
                   style={{ paddingInlineStart: '34px', paddingBlock: '8px' }}
                 />
@@ -790,7 +791,7 @@ export default function Sales() {
 
               <div>
                 <label htmlFor="pos-batch-select" style={{ display: 'block', marginBottom: '6px', fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                  {tr('Batch (FEFO Auto if blank)', 'التشغيلة (تلقائي FEFO)')}
+                  {tr('Batch (FEFO Auto if blank)', 'الدفعة (تلقائي FEFO)')}
                 </label>
                 <select
                   id="pos-batch-select"
@@ -865,7 +866,7 @@ export default function Sales() {
                     <thead>
                       <tr>
                         <th>{tr('Medicine', 'الدواء')}</th>
-                        <th>{tr('Batch', 'التشغيلة')}</th>
+                        <th>{tr('Batch', 'الدفعة')}</th>
                         <th>{tr('Qty', 'الكمية')}</th>
                         <th>{tr('Unit Price', 'سعر الوحدة')}</th>
                         <th>{tr('Subtotal', 'الإجمالي')}</th>
@@ -934,7 +935,7 @@ export default function Sales() {
                     <th>{tr('Time', 'الوقت')}</th>
                     <th>{tr('Medicine', 'الدواء')}</th>
                     <th>{tr('Branch', 'الفرع')}</th>
-                    <th>{tr('Batch', 'التشغيلة')}</th>
+                    <th>{tr('Batch', 'الدفعة')}</th>
                     <th>{tr('Qty', 'الكمية')}</th>
                     <th>{tr('Total', 'الإجمالي')}</th>
                     <th>{tr('Action', 'إجراء')}</th>
@@ -1055,7 +1056,7 @@ export default function Sales() {
                   <tr>
                     <th>{tr('Time', 'الوقت')}</th>
                     <th>{tr('Medicine', 'الدواء')}</th>
-                    <th>{tr('Batch', 'التشغيلة')}</th>
+                    <th>{tr('Batch', 'الدفعة')}</th>
                     <th>{tr('Returned Qty', 'الكمية المرتجعة')}</th>
                     <th>{tr('Refund', 'قيمة الاسترداد')}</th>
                     <th>{tr('Notes', 'ملاحظات')}</th>
@@ -1084,6 +1085,8 @@ export default function Sales() {
           {analytics && <AnalyticsBento analytics={analytics} lang={lang} />}
         </AsyncState>
       )}
+
+      <CashierCalculatorBubble />
     </div>
   );
 }

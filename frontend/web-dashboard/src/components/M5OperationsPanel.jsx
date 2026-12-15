@@ -175,7 +175,7 @@ export default function M5OperationsPanel({
       const netVal = rows.reduce((s, r) => s + Number(r.total_variance_value || 0), 0);
       return [
         { label: tr('Count Sessions', 'جلسات الجرد'), value: rows.length },
-        { label: tr('Batches Counted', 'التشغيلات المجرودة'), value: totalItems.toLocaleString() },
+        { label: tr('Batches Counted', 'الدفعات المجرودة'), value: totalItems.toLocaleString() },
         { label: tr('Net Variance Units', 'صافي فروقات الوحدات'), value: `${netUnits > 0 ? '+' : ''}${netUnits}` },
         { label: tr('Net Variance Value', 'صافي قيمة الفروقات'), value: fmtEgp(netVal) },
       ];
@@ -196,7 +196,7 @@ export default function M5OperationsPanel({
     e.preventDefault();
     setFormError('');
     if (!scrapForm.batchId) {
-      setFormError(tr('Please select a batch to scrap.', 'يرجى اختيار تشغيلة لإعدامها.'));
+      setFormError(tr('Please select a batch to scrap.', 'يرجى اختيار دفعة لإعدامها.'));
       return;
     }
     setSubmitting(true);
@@ -258,7 +258,7 @@ export default function M5OperationsPanel({
     e.preventDefault();
     setFormError('');
     if (ccLines.length === 0) {
-      setFormError(tr('Add at least one batch to count.', 'أضف تشغيلة واحدة على الأقل للجرد.'));
+      setFormError(tr('Add at least one batch to count.', 'أضف دفعة واحدة على الأقل للجرد.'));
       return;
     }
     setSubmitting(true);
@@ -313,7 +313,7 @@ export default function M5OperationsPanel({
       return;
     }
     if (srLines.length === 0) {
-      setFormError(tr('Add at least one batch to return.', 'أضف تشغيلة واحدة على الأقل للمرتجع.'));
+      setFormError(tr('Add at least one batch to return.', 'أضف دفعة واحدة على الأقل للمرتجع.'));
       return;
     }
     setSubmitting(true);
@@ -438,7 +438,7 @@ export default function M5OperationsPanel({
                   <tr>
                     <th>ID</th>
                     <th>{tr('Branch', 'الفرع')}</th>
-                    <th>{tr('Medicine / Batch', 'الدواء / التشغيلة')}</th>
+                    <th>{tr('Medicine / Batch', 'الدواء / الدفعة')}</th>
                     <th>{tr('Reason', 'السبب')}</th>
                     <th>{tr('Qty', 'الكمية')}</th>
                     <th>{tr('Loss Value', 'قيمة الخسارة')}</th>
@@ -480,7 +480,7 @@ export default function M5OperationsPanel({
                   <tr>
                     <th>ID</th>
                     <th>{tr('Branch', 'الفرع')}</th>
-                    <th>{tr('Batches Counted', 'التشغيلات')}</th>
+                    <th>{tr('Batches Counted', 'الدفعات')}</th>
                     <th>{tr('Net Variance', 'صافي الفرق')}</th>
                     <th>{tr('Value Impact', 'الأثر المالي')}</th>
                     <th>{tr('By', 'بواسطة')}</th>
@@ -496,7 +496,7 @@ export default function M5OperationsPanel({
                         <td>{c.branch_name}</td>
                         <td>
                           <div style={{ fontWeight: 700 }}>
-                            {c.total_items} {tr('batch(es)', 'تشغيلة')}
+                            {c.total_items} {tr('batch(es)', 'دفعة')}
                           </div>
                           <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
                             {(c.items || [])
@@ -659,14 +659,14 @@ export default function M5OperationsPanel({
                   )}
 
                   <label className="field-label">
-                    {tr('Batch (includes expired stock)', 'التشغيلة (تشمل المنتهي الصلاحية)')}
+                    {tr('Batch (includes expired stock)', 'الدفعة (تشمل المنتهي الصلاحية)')}
                     <select
                       className="pill-input"
                       value={scrapForm.batchId}
                       onChange={(e) => setScrapForm((p) => ({ ...p, batchId: e.target.value }))}
                       required
                     >
-                      <option value="">{tr('Select batch...', 'اختر التشغيلة...')}</option>
+                      <option value="">{tr('Select batch...', 'اختر الدفعة...')}</option>
                       {scrapBranchBatches.map((inv) => (
                         <option key={`${inv.branchId}-${inv.batchId}`} value={inv.batchId}>
                           {inv.medicineName} — {inv.batchNumber} (Avail: {inv.availableQuantity}
@@ -749,19 +749,19 @@ export default function M5OperationsPanel({
                       </label>
                     )}
                     <Button type="button" variant="secondary" size="sm" onClick={loadTopBranchBatchesForCount}>
-                      {tr('Load Top 8 Batches', 'تحميل أول 8 تشغيلات')}
+                      {tr('Load Top 8 Batches', 'تحميل أول 8 دفعات')}
                     </Button>
                   </div>
 
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
                     <label className="field-label" style={{ flex: 1 }}>
-                      {tr('Add Batch to Count', 'إضافة تشغيلة للجرد')}
+                      {tr('Add Batch to Count', 'إضافة دفعة للجرد')}
                       <select
                         className="pill-input"
                         value={ccPickBatchId}
                         onChange={(e) => setCcPickBatchId(e.target.value)}
                       >
-                        <option value="">{tr('Select batch...', 'اختر التشغيلة...')}</option>
+                        <option value="">{tr('Select batch...', 'اختر الدفعة...')}</option>
                         {ccBranchBatches.map((inv) => (
                           <option key={`${inv.branchId}-${inv.batchId}`} value={inv.batchId}>
                             {inv.medicineName} — {inv.batchNumber} (Sys: {inv.quantity})
@@ -779,7 +779,7 @@ export default function M5OperationsPanel({
                       <table className="clean-table">
                         <thead>
                           <tr>
-                            <th>{tr('Batch', 'التشغيلة')}</th>
+                            <th>{tr('Batch', 'الدفعة')}</th>
                             <th>{tr('System', 'السيستم')}</th>
                             <th>{tr('Counted', 'الفعلي')}</th>
                             <th>{tr('Variance', 'الفرق')}</th>
@@ -935,13 +935,13 @@ export default function M5OperationsPanel({
 
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                     <label className="field-label" style={{ flex: 2, minWidth: '200px' }}>
-                      {tr('Batch to Return', 'التشغيلة المرتجعة')}
+                      {tr('Batch to Return', 'الدفعة المرتجعة')}
                       <select
                         className="pill-input"
                         value={srPickBatchId}
                         onChange={(e) => setSrPickBatchId(e.target.value)}
                       >
-                        <option value="">{tr('Select batch...', 'اختر التشغيلة...')}</option>
+                        <option value="">{tr('Select batch...', 'اختر الدفعة...')}</option>
                         {srBranchBatches.map((inv) => (
                           <option key={`${inv.branchId}-${inv.batchId}`} value={inv.batchId}>
                             {inv.medicineName} — {inv.batchNumber} (Avail: {inv.availableQuantity} · Exp {inv.expiryDate})
@@ -969,7 +969,7 @@ export default function M5OperationsPanel({
                       <table className="clean-table">
                         <thead>
                           <tr>
-                            <th>{tr('Batch', 'التشغيلة')}</th>
+                            <th>{tr('Batch', 'الدفعة')}</th>
                             <th>{tr('Qty', 'الكمية')}</th>
                             <th>{tr('Unit Cost', 'التكلفة')}</th>
                             <th>{tr('Total', 'الإجمالي')}</th>

@@ -323,7 +323,7 @@ export default function Reports() {
                   EGP {Math.round(valuation.summary.total_cost_value || 0).toLocaleString()}
                 </div>
                 <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                  {tr('Based on batch purchase prices', 'محسوبة بسعر شراء التشغيلات')}
+                  {tr('Based on batch purchase prices', 'محسوبة بسعر شراء الدفعات')}
                 </div>
               </Card>
               <Card style={{ padding: '16px 18px' }}>
@@ -529,7 +529,7 @@ export default function Reports() {
             <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
               {tr(
                 'Methodology: Near-expiry batches sold before expiry are counted ONLY under Expiry Salvage (at purchase cost). Non-near-expiry transferred units sold are counted ONLY under Replenishment Margin (gross margin). Working Capital Freed is reported separately as cashflow so no unit is ever double-counted.',
-                'منهجية الحساب الصادق: التشغيلات القريبة من الانتهاء تُحسب فقط في "قيمة منقذة من الهالك" عند بيعها الفعلي بسعر التكلفة، والتشغيلات العادية تُحسب فقط في "هامش ربح تعويض النواقص"، وتُعرض "السيولة المحررة" بشكل منفصل لمنع أي احتساب مزدوج.',
+                'منهجية الحساب الصادق: الدفعات القريبة من الانتهاء تُحسب فقط في "قيمة منقذة من الهالك" عند بيعها الفعلي بسعر التكلفة، والدفعات العادية تُحسب فقط في "هامش ربح تعويض النواقص"، وتُعرض "السيولة المحررة" بشكل منفصل لمنع أي احتساب مزدوج.',
               )}
             </div>
           </Card>
@@ -589,7 +589,7 @@ export default function Reports() {
                   <tr>
                     <th>{tr('Medicine', 'الدواء')}</th>
                     <th>{tr('Branch', 'الفرع')}</th>
-                    <th>{tr('Batch', 'التشغيلة')}</th>
+                    <th>{tr('Batch', 'الدفعة')}</th>
                     <th>{tr('Qty', 'الكمية')}</th>
                     <th>{tr('Unit Price', 'سعر الوحدة')}</th>
                     <th>{tr('Total Price', 'الإجمالي')}</th>

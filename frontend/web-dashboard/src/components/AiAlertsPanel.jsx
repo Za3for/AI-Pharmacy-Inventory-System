@@ -26,6 +26,7 @@ import {
   updateAiAlertStatus,
 } from '../services/agentMonitoringApi';
 import { Button, Card, ModalPortal } from './ui';
+import { usePreferences } from '../services/preferences';
 
 const SEV_COLORS = {
   Critical: { bg: 'rgba(244,63,94,0.2)', color: '#fda4af' },
@@ -56,6 +57,7 @@ function fmtTime(val) {
 }
 
 export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', initialKey = 0 }) {
+  const { tr } = usePreferences();
   const [branches, setBranches] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [stats, setStats] = useState({ total_open: 0, critical: 0, unread: 0, resolved: 0 });
@@ -177,10 +179,10 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
       {/* Counters */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
         {[
-          { label: 'Total Open Alerts', val: stats.total_open, color: '#3b5bff' },
-          { label: 'Critical Alerts', val: stats.critical, color: '#f43f5e' },
-          { label: 'Unread Alerts', val: stats.unread, color: '#fbbf24' },
-          { label: 'Resolved Alerts', val: stats.resolved, color: '#10b981' },
+          { label: tr('Total Open Alerts', 'إجمالي التنبيهات المفتوحة'), val: stats.total_open, color: '#3b5bff' },
+          { label: tr('Critical Alerts', 'تنبيهات حرجة'), val: stats.critical, color: '#f43f5e' },
+          { label: tr('Unread Alerts', 'تنبيهات غير مقروءة'), val: stats.unread, color: '#fbbf24' },
+          { label: tr('Resolved Alerts', 'تنبيهات تم حلها'), val: stats.resolved, color: '#10b981' },
         ].map((c) => (
           <Card key={c.label} style={{ padding: '15px' }}>
             <div style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 600 }}>{c.label}</div>
@@ -193,10 +195,10 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
       <Card>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '10px' }}>
           <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <AlertTriangle size={17} color="#fbbf24" /> AI Alerts Center ({alerts.length})
+            <AlertTriangle size={17} color="#fbbf24" /> {tr('AI Alerts Center', 'مركز تنبيهات الذكاء الاصطناعي')} ({alerts.length})
           </h3>
           <Button variant="secondary" style={{ fontSize: '12px' }} onClick={load} disabled={loading}>
-            <RefreshCw size={13} /> Refresh Alerts
+            <RefreshCw size={13} /> {tr('Refresh Alerts', 'تحديث التنبيهات')}
           </Button>
         </div>
 
@@ -208,32 +210,32 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && load()}
-              placeholder="Search medicine..."
+              placeholder={tr('Search medicine...', 'ابحث عن دواء...')}
               className="field-input"
               style={{ paddingInlineStart: '32px', fontSize: '12.5px' }}
             />
           </div>
           <select value={branchId} onChange={(e) => setBranchId(e.target.value)} className="field-input" style={{ fontSize: '12.5px' }}>
-            <option value="">All Branches</option>
+            <option value="">{tr('All Branches', 'كل الفروع')}</option>
             {branches.map((b) => (
               <option key={b.id} value={b.id}>{b.name}</option>
             ))}
           </select>
           <select value={severity} onChange={(e) => setSeverity(e.target.value)} className="field-input" style={{ fontSize: '12.5px' }}>
-            <option value="">All Severities</option>
+            <option value="">{tr('All Severities', 'كل المستويات')}</option>
             {Object.keys(SEV_COLORS).map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
           <select value={category} onChange={(e) => setCategory(e.target.value)} className="field-input" style={{ fontSize: '12.5px' }}>
-            <option value="">All Categories</option>
+            <option value="">{tr('All Categories', 'كل التصنيفات')}</option>
             {CATEGORIES.map((c) => (
               <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>
             ))}
           </select>
           <select value={status} onChange={(e) => setStatus(e.target.value)} className="field-input" style={{ fontSize: '12.5px' }}>
-            <option value="active">Active (Open &amp; Under Review)</option>
-            <option value="">All Statuses</option>
+            <option value="active">{tr('Active (Open & Under Review)', 'النشطة (مفتوح وقيد المراجعة)')}</option>
+            <option value="">{tr('All Statuses', 'كل الحالات')}</option>
             {['Open', 'Under Review', 'Resolved', 'Dismissed'].map((st) => (
               <option key={st} value={st}>{st}</option>
             ))}
@@ -249,22 +251,22 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
         {error && <div style={{ color: '#fda4af', fontSize: '13px', marginBottom: '10px' }}>{error}</div>}
 
         {loading ? (
-          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading AI Alerts...</div>
+          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>{tr('Loading AI Alerts...', 'جاري تحميل تنبيهات الذكاء الاصطناعي...')}</div>
         ) : alerts.length === 0 ? (
-          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>No alerts match your current filters.</div>
+          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>{tr('No alerts match your current filters.', 'لا توجد تنبيهات مطابقة للفلاتر الحالية.')}</div>
         ) : (
           <div className="table-scroll">
             <table className="clean-table">
               <thead>
                 <tr>
-                  <th>Alert ID</th>
-                  <th>Medicine</th>
-                  <th>Branch</th>
-                  <th>Category</th>
-                  <th>Detected / Expected</th>
-                  <th>Severity</th>
-                  <th>Status</th>
-                  <th>Inspect</th>
+                  <th>{tr('Alert ID', 'معرّف التنبيه')}</th>
+                  <th>{tr('Medicine', 'الدواء')}</th>
+                  <th>{tr('Branch', 'الفرع')}</th>
+                  <th>{tr('Category', 'التصنيف')}</th>
+                  <th>{tr('Detected / Expected', 'المكتشف / المتوقع')}</th>
+                  <th>{tr('Severity', 'الأهمية')}</th>
+                  <th>{tr('Status', 'الحالة')}</th>
+                  <th>{tr('Inspect', 'فحص')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -280,7 +282,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                       <td>{a.branch_name || `Branch #${a.branch_id}`}</td>
                       <td style={{ fontSize: '12px' }}>{a.category.replace(/_/g, ' ')}</td>
                       <td>
-                        {Number(a.detected_qty)} / {a.expected_qty != null ? Number(a.expected_qty) : 'Insufficient Data'}
+                        {Number(a.detected_qty)} / {a.expected_qty != null ? Number(a.expected_qty) : tr('Insufficient Data', 'بيانات غير كافية')}
                       </td>
                       <td>
                         <span style={{ padding: '3px 9px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: sev.bg, color: sev.color }}>
@@ -290,7 +292,7 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
                       <td>{a.status}</td>
                       <td>
                         <Button variant="secondary" style={{ padding: '4px 10px', fontSize: '11.5px' }} onClick={() => handleOpenAlert(a)}>
-                          <Eye size={13} /> Details
+                          <Eye size={13} /> {tr('Details', 'التفاصيل')}
                         </Button>
                       </td>
                     </tr>

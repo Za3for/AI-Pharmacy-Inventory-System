@@ -24,6 +24,7 @@ export class ErrorBoundary extends Component {
 
   render() {
     if (this.state.hasError) {
+      const isAr = typeof document !== 'undefined' && document.documentElement.lang === 'ar';
       return (
         <div
           role="alert"
@@ -52,10 +53,12 @@ export class ErrorBoundary extends Component {
           >
             <div>
               <h1 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: '#fb7185' }}>
-                Something went wrong
+                {isAr ? 'حدث خطأ غير متوقع' : 'Something went wrong'}
               </h1>
               <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary, #cbd5e1)', lineHeight: 1.5 }}>
-                An unexpected interface error occurred. You can reload the page or return to the dashboard.
+                {isAr
+                  ? 'حدث خطأ غير متوقع في الواجهة. يمكنك إعادة تحميل الصفحة أو العودة للوحة التحكم.'
+                  : 'An unexpected interface error occurred. You can reload the page or return to the dashboard.'}
               </p>
             </div>
             {this.state.error?.message ? (

@@ -359,6 +359,40 @@ def try_gemini_copilot(
             return {"error": "Access denied: chain-wide data quality reports are restricted to central admins."}
         return get_data_quality_summary(repo, as_of).model_dump(mode="json")
 
+    def tool_get_ai_recommendations(
+        status: str = "pending",
+        branch_id: str | None = None,
+        limit: int = 15,
+    ) -> dict[str, Any]:
+        """Get AI Agent transfer and purchase recommendations (status: 'pending', 'approved', 'rejected', or 'all'). Use this whenever the user asks about AI recommendations, suggestions, or unapproved proposals."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        rec_fn = getattr(repo, "get_ai_recommendations", None)
+        if not callable(rec_fn):
+            return {"recommendations": [], "count": 0, "note": "Live SQL recommendation table unavailable in this repo."}
+        rows = rec_fn(status=status, branch_id=bid, limit=limit)
+        return {
+            "status_filter": status,
+            "branch_id": bid,
+            "count": len(rows),
+            "recommendations": rows,
+        }
+
+    def tool_get_monitoring_notifications_and_audits(branch_id: str | None = None) -> dict[str, Any]:
+        """Get recent AI monitoring notifications (Periodic AI Monitoring Summary) and AI inventory audit runs."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        fn = getattr(repo, "get_recent_notifications_and_audits", None)
+        if not callable(fn):
+            return {"notifications": [], "recent_audits": []}
+        return fn(branch_id=bid, limit=15)
+
+    def tool_get_suppliers_and_orderpoints(branch_id: str | None = None) -> dict[str, Any]:
+        """Get active suppliers and M7 per-branch reordering rules (min, max, order_multiple, lead_time_days)."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        fn = getattr(repo, "get_suppliers_and_orderpoints_summary", None)
+        if not callable(fn):
+            return {"suppliers": [], "branch_orderpoints": []}
+        return fn(branch_id=bid, limit=25)
+
     pending_action_card: dict[str, Any] | None = None
 
     def tool_propose_purchase_order(
@@ -473,6 +507,9 @@ def try_gemini_copilot(
         "tool_get_batch_status": tool_get_batch_status,
         "tool_get_branch_alerts": tool_get_branch_alerts,
         "tool_get_data_quality_summary": tool_get_data_quality_summary,
+        "tool_get_ai_recommendations": tool_get_ai_recommendations,
+        "tool_get_monitoring_notifications_and_audits": tool_get_monitoring_notifications_and_audits,
+        "tool_get_suppliers_and_orderpoints": tool_get_suppliers_and_orderpoints,
         "tool_propose_purchase_order": tool_propose_purchase_order,
         "tool_propose_recommendation_decision": tool_propose_recommendation_decision,
     }

@@ -15,7 +15,7 @@ const QUICK_PROMPTS_EN = [
 
 const QUICK_PROMPTS_AR = [
   'ما هي الأدوية الناقصة؟',
-  'اعرض التشغيلات القريبة من الانتهاء',
+  'اعرض الدفعات القريبة من الانتهاء',
   'ما هي التوصيات المعلقة؟',
   'ملخص جودة البيانات',
 ];
@@ -561,7 +561,7 @@ export default function Chatbot() {
                         text={
                           m.isGreeting
                             ? lang === 'ar'
-                              ? 'أهلاً بك! اسألني بالعربي أو الإنجليزي عن المخزون، النواقص، التشغيلات القريبة من الانتهاء، أو جودة البيانات.'
+                              ? 'أهلاً بك! اسألني بالعربي أو الإنجليزي عن المخزون، النواقص، الدفعات القريبة من الانتهاء، أو جودة البيانات.'
                               : 'Hi! Ask me in English or Arabic about branch stock, low-stock items, expiring batches, or data quality.'
                             : m.text
                         }

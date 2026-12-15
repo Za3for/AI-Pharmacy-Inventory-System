@@ -87,6 +87,9 @@ const buildClinicalRefusal = (question, scopedBranchId) => {
 
 const detectIntent = (question) => {
   const q = question.toLowerCase();
+  if (/(recommend|suggest|توصي|توصية|توصيات|اقتراح|اقتراحات|موافق|موافقناش|معلق)/.test(q)) {
+    return "recommendations";
+  }
   if (/(low|shortage|out of stock|missing|نواقص|ناقص|قليل|تخلص|خلص|عجز|قربت تخلص)/.test(q)) {
     return "low_stock";
   }
@@ -112,6 +115,39 @@ const runReadOnlyAssistant = async (question, scopedBranchId, userRoleName = "")
   const intent = detectIntent(question);
   const isAr = isArabicQuestion(question);
   const roleLower = String(userRoleName || "").toLowerCase();
+
+  if (intent === "recommendations") {
+    const qLower = question.toLowerCase();
+    const wantsAll = /(all|الكل|كلها)/.test(qLower);
+    const statusFilter = wantsAll ? undefined : "pending";
+    const data = await recommendationRepository.findAll({
+      branchId: scopedBranchId,
+      ...(statusFilter ? { status: statusFilter } : {}),
+    });
+    const topLines = data.slice(0, 8).map((r) => {
+      const typeAr = r.recommendation_type === "transfer" ? "تحويل" : "شراء";
+      const routeInfo =
+        r.recommendation_type === "transfer" && r.source_branch_name
+          ? `${r.source_branch_name} ← ${r.target_branch_name}`
+          : r.target_branch_name;
+      const conf = r.confidence_score != null ? ` (ثقة ${r.confidence_score}%)` : "";
+      return isAr
+        ? `• #${r.recommendation_id} [${typeAr}] **${r.medicine_name}**: ${r.recommended_quantity} وحدة (${routeInfo})${conf}`
+        : `• #${r.recommendation_id} [${r.recommendation_type}] **${r.medicine_name}**: ${r.recommended_quantity} units (${routeInfo})`;
+    });
+    const answer = data.length
+      ? isAr
+        ? `تم العثور على **${data.length}** توصية/اقتراح من الـ AI Agents${wantsAll ? "" : " بانتظار الموافقة"}:\n${topLines.join("\n")}`
+        : `Found **${data.length}** AI recommendation(s)${wantsAll ? "" : " pending approval"}:\n${topLines.join("\n")}`
+      : isAr
+        ? "لا توجد توصيات أو اقتراحات معلقة حالياً."
+        : "No pending AI recommendations found.";
+    return {
+      intent,
+      answer,
+      data: data.slice(0, 20),
+    };
+  }
 
   if (intent === "low_stock") {
     const data = await reportRepository.getLowStockReport(scopedBranchId);

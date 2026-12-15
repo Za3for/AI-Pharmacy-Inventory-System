@@ -10,5 +10,7 @@ router.use(authenticateToken);
 router.get("/", notificationController.getNotifications);
 router.patch("/read-all", notificationController.markAllRead);
 router.patch("/:id/read", validateIdParam("id"), notificationController.markRead);
+router.delete("/", notificationController.clearNotifications);
+router.delete("/:id", validateIdParam("id"), notificationController.deleteNotification);
 
 module.exports = router;

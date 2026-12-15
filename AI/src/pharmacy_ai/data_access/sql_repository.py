@@ -648,6 +648,181 @@ class SqlInventoryRepository:
         except Exception:
             return []
 
+    def get_ai_recommendations(
+        self,
+        *,
+        status: str | None = "pending",
+        branch_id: str | None = None,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        where = ["1=1"]
+        params: list[Any] = []
+        if status and status.lower() != "all":
+            where.append("LOWER(r.status) = %s")
+            params.append(status.strip().lower())
+        if branch_id is not None:
+            bid = self._int_or_none(branch_id)
+            where.append("(r.target_branch_id = %s OR r.source_branch_id = %s)")
+            params.extend([bid, bid])
+        try:
+            rows = self._query(
+                "SELECT r.recommendation_id, r.recommendation_type, r.status, "
+                "r.target_branch_id, tb.branch_name AS target_branch_name, "
+                "r.source_branch_id, sb.branch_name AS source_branch_name, "
+                "r.medicine_id, m.medicine_name, r.recommended_quantity, "
+                "r.estimated_daily_demand, r.current_stock_snapshot, "
+                "r.confidence_score, r.reason, r.validation_notes, r.agent_name, r.created_at "
+                "FROM ai_recommendations r "
+                "JOIN medicines m ON m.medicine_id = r.medicine_id "
+                "JOIN branches tb ON tb.branch_id = r.target_branch_id "
+                "LEFT JOIN branches sb ON sb.branch_id = r.source_branch_id "
+                f"WHERE {' AND '.join(where)} "
+                "ORDER BY r.created_at DESC, r.recommendation_id DESC "
+                f"LIMIT {int(max(1, min(limit, 50)))}",
+                params,
+            )
+            return [
+                {
+                    "recommendation_id": int(r["recommendation_id"]),
+                    "type": str(r["recommendation_type"]),
+                    "status": str(r["status"]),
+                    "target_branch_id": str(r["target_branch_id"]),
+                    "target_branch_name": str(r["target_branch_name"]),
+                    "source_branch_id": _s(r["source_branch_id"]),
+                    "source_branch_name": r.get("source_branch_name"),
+                    "medicine_id": str(r["medicine_id"]),
+                    "medicine_name": str(r["medicine_name"]),
+                    "recommended_quantity": int(r["recommended_quantity"] or 0),
+                    "estimated_daily_demand": float(r["estimated_daily_demand"] or 0.0),
+                    "current_stock_snapshot": int(r["current_stock_snapshot"] or 0),
+                    "confidence_score": float(r["confidence_score"]) if r.get("confidence_score") is not None else None,
+                    "reason": str(r["reason"] or ""),
+                    "validation_notes": r.get("validation_notes"),
+                    "agent_name": r.get("agent_name"),
+                    "created_at": _as_datetime(r["created_at"]).isoformat() if r.get("created_at") else None,
+                }
+                for r in rows
+            ]
+        except Exception:
+            return []
+
+    def get_recent_notifications_and_audits(
+        self,
+        *,
+        branch_id: str | None = None,
+        limit: int = 15,
+    ) -> dict[str, Any]:
+        notif_where, notif_params = ["1=1"], []
+        if branch_id is not None:
+            notif_where.append("(n.branch_id = %s OR n.branch_id IS NULL)")
+            notif_params.append(self._int_or_none(branch_id))
+        notifications: list[dict[str, Any]] = []
+        try:
+            nrows = self._query(
+                "SELECT n.notification_id, n.branch_id, n.role_name, n.title, n.message, "
+                "n.entity_type, n.entity_id, n.is_read, n.created_at "
+                "FROM notifications n "
+                f"WHERE {' AND '.join(notif_where)} "
+                "ORDER BY n.created_at DESC, n.notification_id DESC "
+                f"LIMIT {int(max(1, min(limit, 30)))}",
+                notif_params,
+            )
+            notifications = [
+                {
+                    "notification_id": int(r["notification_id"]),
+                    "branch_id": _s(r["branch_id"]),
+                    "title": str(r["title"] or ""),
+                    "message": str(r["message"] or ""),
+                    "entity_type": r.get("entity_type"),
+                    "entity_id": r.get("entity_id"),
+                    "is_read": bool(r.get("is_read")),
+                    "created_at": _as_datetime(r["created_at"]).isoformat() if r.get("created_at") else None,
+                }
+                for r in nrows
+            ]
+        except Exception:
+            notifications = []
+
+        audits: list[dict[str, Any]] = []
+        try:
+            arows = self._query(
+                "SELECT audit_id, scope, overall_status, findings_count, created_at "
+                "FROM ai_inventory_audits "
+                "ORDER BY created_at DESC LIMIT 5"
+            )
+            audits = [
+                {
+                    "audit_id": str(r["audit_id"]),
+                    "scope": str(r.get("scope") or ""),
+                    "overall_status": str(r.get("overall_status") or ""),
+                    "findings_count": int(r.get("findings_count") or 0),
+                    "created_at": _as_datetime(r["created_at"]).isoformat() if r.get("created_at") else None,
+                }
+                for r in arows
+            ]
+        except Exception:
+            audits = []
+
+        return {"notifications": notifications, "recent_audits": audits}
+
+    def get_suppliers_and_orderpoints_summary(
+        self,
+        *,
+        branch_id: str | None = None,
+        limit: int = 25,
+    ) -> dict[str, Any]:
+        suppliers: list[dict[str, Any]] = []
+        try:
+            srows = self._query(
+                "SELECT supplier_id, supplier_name, contact_person, phone, email, is_active "
+                "FROM suppliers WHERE is_active = TRUE ORDER BY supplier_name LIMIT 30"
+            )
+            suppliers = [
+                {
+                    "supplier_id": int(r["supplier_id"]),
+                    "supplier_name": str(r["supplier_name"]),
+                    "contact_person": r.get("contact_person"),
+                    "phone": r.get("phone"),
+                }
+                for r in srows
+            ]
+        except Exception:
+            suppliers = []
+
+        orderpoints: list[dict[str, Any]] = []
+        op_where, op_params = ["op.is_active = TRUE"], []
+        if branch_id is not None:
+            op_where.append("op.branch_id = %s")
+            op_params.append(self._int_or_none(branch_id))
+        try:
+            orows = self._query(
+                "SELECT op.branch_id, br.branch_name, op.medicine_id, m.medicine_name, "
+                "op.min_quantity, op.max_quantity, op.order_multiple, op.lead_time_days "
+                "FROM branch_orderpoints op "
+                "JOIN branches br ON br.branch_id = op.branch_id "
+                "JOIN medicines m ON m.medicine_id = op.medicine_id "
+                f"WHERE {' AND '.join(op_where)} "
+                f"ORDER BY op.branch_id, m.medicine_name LIMIT {int(max(1, min(limit, 50)))}",
+                op_params,
+            )
+            orderpoints = [
+                {
+                    "branch_id": str(r["branch_id"]),
+                    "branch_name": str(r["branch_name"]),
+                    "medicine_id": str(r["medicine_id"]),
+                    "medicine_name": str(r["medicine_name"]),
+                    "min_quantity": int(r["min_quantity"] or 0),
+                    "max_quantity": int(r["max_quantity"] or 0),
+                    "order_multiple": int(r["order_multiple"] or 1),
+                    "lead_time_days": int(r["lead_time_days"] or 3),
+                }
+                for r in orows
+            ]
+        except Exception:
+            orderpoints = []
+
+        return {"suppliers": suppliers, "branch_orderpoints": orderpoints}
+
     def get_tracked_medicine_ids(self, branch_id: str | None = None) -> set[str]:
         """Return only active medicine IDs stocked in inventory or configured in branch_orderpoints,
         avoiding 27.6k-catalog N+1 explosions in chatbot & monitoring loops."""

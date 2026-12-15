@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Bell, CheckCheck, ChevronDown, ChevronUp, ExternalLink, RefreshCw } from 'lucide-react';
+import { Bell, CheckCheck, ChevronDown, ChevronUp, ExternalLink, RefreshCw, Trash2 } from 'lucide-react';
 import {
+  clearAllNotifications,
+  deleteNotification,
   getAlerts,
   getNotifications,
   markAllNotificationsRead,
@@ -70,6 +72,14 @@ export default function Notifications() {
                 <CheckCheck size={14} /> {tr('Mark All Read', 'تحديد الكل كمقروء')}
               </Button>
             )}
+            {notifications.length > 0 && (
+              <Button
+                variant="danger"
+                onClick={() => clearAllNotifications(false).then(load).catch((err) => setError(err.message || 'Failed to clear'))}
+              >
+                <Trash2 size={14} /> {tr('Clear All', 'مسح الكل')}
+              </Button>
+            )}
             <Button variant="secondary" onClick={load} disabled={loading}>
               <RefreshCw size={14} /> {tr('Refresh', 'تحديث')}
             </Button>
@@ -122,10 +132,20 @@ export default function Notifications() {
                     {tr('Latest:', 'الأحدث:')} {periodicNotifications[0]?.message} ({formatDateTime(periodicNotifications[0]?.created_at)})
                   </div>
                 </div>
-                <Button variant="secondary" style={{ fontSize: '12px', padding: '6px 12px' }} onClick={() => setShowPeriodicReports((v) => !v)}>
-                  {showPeriodicReports ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  {showPeriodicReports ? tr('Collapse', 'إخفاء') : tr('Show All', 'عرض الكل')}
-                </Button>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Button
+                    variant="danger"
+                    style={{ fontSize: '12px', padding: '6px 12px' }}
+                    title={tr('Delete all periodic reports', 'مسح كل التقارير الدورية')}
+                    onClick={() => clearAllNotifications(true).then(load).catch((err) => setError(err.message || 'Failed to clear reports'))}
+                  >
+                    <Trash2 size={14} /> {tr('Clear Reports', 'مسح التقارير')}
+                  </Button>
+                  <Button variant="secondary" style={{ fontSize: '12px', padding: '6px 12px' }} onClick={() => setShowPeriodicReports((v) => !v)}>
+                    {showPeriodicReports ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    {showPeriodicReports ? tr('Collapse', 'إخفاء') : tr('Show All', 'عرض الكل')}
+                  </Button>
+                </div>
               </div>
               {showPeriodicReports && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-soft)' }}>
@@ -135,11 +155,21 @@ export default function Notifications() {
                         <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{n.message}</span>
                         <span style={{ color: 'var(--text-muted)', marginInlineStart: '8px', fontSize: '11.5px' }}>{formatDateTime(n.created_at)}</span>
                       </div>
-                      {!n.is_read && (
-                        <Button variant="secondary" style={{ fontSize: '11.5px', padding: '4px 10px' }} onClick={() => markNotificationRead(n.notification_id).then(load).catch(() => {})}>
-                          {tr('Mark Read', 'مقروء')}
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        {!n.is_read && (
+                          <Button variant="secondary" style={{ fontSize: '11.5px', padding: '4px 10px' }} onClick={() => markNotificationRead(n.notification_id).then(load).catch(() => {})}>
+                            {tr('Mark Read', 'مقروء')}
+                          </Button>
+                        )}
+                        <Button
+                          variant="danger"
+                          style={{ fontSize: '11.5px', padding: '4px 8px' }}
+                          title={tr('Delete notification', 'حذف الإشعار')}
+                          onClick={() => deleteNotification(n.notification_id).then(load).catch(() => {})}
+                        >
+                          <Trash2 size={13} />
                         </Button>
-                      )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -201,6 +231,14 @@ export default function Notifications() {
                       {tr('Mark Read', 'تحديد كمقروء')}
                     </Button>
                   )}
+                  <Button
+                    variant="danger"
+                    style={{ fontSize: '12px', padding: '6px 10px' }}
+                    title={tr('Delete notification', 'حذف الإشعار')}
+                    onClick={() => deleteNotification(n.notification_id).then(load).catch((err) => setError(err.message || 'Failed to delete'))}
+                  >
+                    <Trash2 size={14} />
+                  </Button>
                 </div>
               </div>
             </Card>

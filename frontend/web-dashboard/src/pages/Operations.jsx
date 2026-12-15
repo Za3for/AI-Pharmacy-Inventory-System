@@ -198,11 +198,11 @@ export default function Operations() {
   const handleAddTransferLine = () => {
     const resolvedBatchId = transferForm.batchId || availableTransferBatches[0]?.batchId || '';
     if (!transferForm.medicineId || !resolvedBatchId || Number(transferForm.quantity) < 1) {
-      setActionError(tr('Select medicine, batch, and valid quantity before adding line.', 'اختر الدواء والتشغيلة والكمية قبل الإضافة.'));
+      setActionError(tr('Select medicine, batch, and valid quantity before adding line.', 'اختر الدواء والدفعة والكمية قبل الإضافة.'));
       return;
     }
     if (transferLines.some((l) => Number(l.batchId) === Number(resolvedBatchId))) {
-      setActionError(tr('This batch is already in the transfer list.', 'هذه التشغيلة مضافة بالفعل في قائمة التحويل.'));
+      setActionError(tr('This batch is already in the transfer list.', 'هذه الدفعة مضافة بالفعل في قائمة التحويل.'));
       return;
     }
     const med = medicines.find((m) => String(m.id) === String(transferForm.medicineId));
@@ -231,7 +231,7 @@ export default function Operations() {
     if (itemsToSubmit.length === 0) {
       const resolvedBatchId = transferForm.batchId || availableTransferBatches[0]?.batchId || '';
       if (!transferForm.medicineId || !resolvedBatchId) {
-        setActionError(tr('Please select a valid source batch with available stock.', 'يرجى اختيار تشغيلة متاح بها رصيد للتحويل.'));
+        setActionError(tr('Please select a valid source batch with available stock.', 'يرجى اختيار دفعة متاح بها رصيد للتحويل.'));
         return;
       }
       itemsToSubmit = [{ batch_id: Number(resolvedBatchId), quantity: Number(transferForm.quantity) }];
@@ -555,7 +555,7 @@ export default function Operations() {
                     value={transferForm.batchId || availableTransferBatches[0]?.batchId || ''}
                     onChange={(e) => setTransferForm({ ...transferForm, batchId: e.target.value })}
                     className="pill-input"
-                    aria-label={tr('Batch', 'التشغيلة')}
+                    aria-label={tr('Batch', 'الدفعة')}
                   >
                     {availableTransferBatches.map((b) => (
                       <option key={b.batchId} value={b.batchId}>
@@ -570,8 +570,8 @@ export default function Operations() {
                     required={transferLines.length === 0}
                     value={transferForm.batchId}
                     onChange={(e) => setTransferForm({ ...transferForm, batchId: e.target.value })}
-                    placeholder={tr('Batch ID *', 'رقم التشغيلة *')}
-                    aria-label={tr('Batch ID', 'رقم التشغيلة')}
+                    placeholder={tr('Batch ID *', 'رقم الدفعة *')}
+                    aria-label={tr('Batch ID', 'رقم الدفعة')}
                     className="pill-input"
                   />
                 )}
@@ -877,7 +877,7 @@ export default function Operations() {
                   <>
                     <div><strong style={{ color: 'var(--text-primary)' }}>{tr('From:', 'من:')}</strong> {selected.fromBranchName}</div>
                     <div><strong style={{ color: 'var(--text-primary)' }}>{tr('To:', 'إلى:')}</strong> {selected.toBranchName}</div>
-                    <div><strong style={{ color: 'var(--text-primary)' }}>{tr('Batch:', 'التشغيلة:')}</strong> {selected.batchNumber || '-'}</div>
+                    <div><strong style={{ color: 'var(--text-primary)' }}>{tr('Batch:', 'الدفعة:')}</strong> {selected.batchNumber || '-'}</div>
                   </>
                 ) : (
                   <>
@@ -974,7 +974,7 @@ export default function Operations() {
                   {tr(`Receive Purchase Order #${receiveModalPo.id}`, `استلام أمر الشراء #${receiveModalPo.id}`)}
                 </h3>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  {receiveModalPo.branchName} · {receiveModalPo.supplier} — {tr('Enter full or partial received quantities and real batch details.', 'أدخل الكميات المستلمة كلياً أو جزئياً وبيانات التشغيلة الفعلية.')}
+                  {receiveModalPo.branchName} · {receiveModalPo.supplier} — {tr('Enter full or partial received quantities and real batch details.', 'أدخل الكميات المستلمة كلياً أو جزئياً وبيانات الدفعة الفعلية.')}
                 </div>
               </div>
               <button type="button" aria-label={tr('Close', 'إغلاق')} onClick={() => !busyId && setReceiveModalPo(null)} style={{ background: 'transparent', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
@@ -1010,7 +1010,7 @@ export default function Operations() {
                         />
                       </div>
                       <div>
-                        <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '4px' }}>{tr('Batch Number', 'رقم التشغيلة')}</label>
+                        <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '4px' }}>{tr('Batch Number', 'رقم الدفعة')}</label>
                         <input
                           type="text"
                           required={Number(line.received_quantity) > 0}

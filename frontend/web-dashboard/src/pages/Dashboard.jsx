@@ -307,11 +307,11 @@ export default function Dashboard() {
                       />
                       <line x1="195" y1="36" x2="195" y2="92" stroke="var(--border-soft)" strokeDasharray="3 3" />
                       <circle cx="195" cy="36" r="5" fill="var(--forest)" stroke="#ffffff" strokeWidth="2" />
-                      <rect x="206" y="10" width="124" height="32" rx="10" fill="var(--bg-surface)" stroke="var(--border-soft)" />
-                      <text x="216" y="24" fill="var(--text-muted)" fontSize="9.5">
+                      <rect x="206" y="10" width="136" height="32" rx="10" fill="var(--bg-surface)" stroke="var(--border-soft)" />
+                      <text x="274" y="24" textAnchor="middle" fill="var(--text-muted)" fontSize="9.5">
                         {tr('Total Inventory', 'إجمالي المخزون')}
                       </text>
-                      <text x="216" y="36" fill="var(--text-primary)" fontSize="10.5" fontWeight="700">
+                      <text x="274" y="36" textAnchor="middle" fill="var(--text-primary)" fontSize="10.5" fontWeight="700">
                         {(kpis.totalUnits || 0).toLocaleString()} {tr('units', 'وحدة')}
                       </text>
                     </svg>

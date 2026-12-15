@@ -54,8 +54,30 @@ const markAllRead = async (req, res) => {
   });
 };
 
+const deleteNotification = async (req, res) => {
+  const result = await notificationService.deleteNotification(req.params.id, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Notification deleted.",
+    data: result,
+  });
+};
+
+const clearNotifications = async (req, res) => {
+  const norm = String(req.query.periodic_only || "").trim().toLowerCase();
+  const periodicOnly = norm === "true" || norm === "1";
+  const result = await notificationService.clearNotifications(req.user, { periodicOnly });
+  return res.status(200).json({
+    success: true,
+    message: periodicOnly ? "Periodic monitoring notifications cleared." : "Notifications cleared.",
+    data: result,
+  });
+};
+
 module.exports = {
   getNotifications,
   markRead,
   markAllRead,
+  deleteNotification,
+  clearNotifications,
 };
