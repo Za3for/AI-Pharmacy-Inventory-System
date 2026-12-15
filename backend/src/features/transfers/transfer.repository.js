@@ -123,14 +123,30 @@ const lockTransferForUpdate = async (conn, transferId) => {
 };
 
 const lockTransferItemsForUpdate = async (conn, transferId) => {
-  const [rows] = await conn.execute(
-    `SELECT transfer_item_id, transfer_id, batch_id, quantity
-     FROM transfer_items
-     WHERE transfer_id = ?
-     FOR UPDATE`,
-    [transferId],
-  );
-  return rows;
+  try {
+    const [rows] = await conn.execute(
+      `SELECT transfer_item_id, transfer_id, batch_id, quantity, requires_cold_chain
+       FROM transfer_items
+       WHERE transfer_id = ?
+       ORDER BY batch_id ASC
+       FOR UPDATE`,
+      [transferId],
+    );
+    return rows;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      const [rows] = await conn.execute(
+        `SELECT transfer_item_id, transfer_id, batch_id, quantity
+         FROM transfer_items
+         WHERE transfer_id = ?
+         ORDER BY batch_id ASC
+         FOR UPDATE`,
+        [transferId],
+      );
+      return rows;
+    }
+    throw err;
+  }
 };
 
 const lockSourceInventoryForTransfer = async (conn, branchId, batchId) => {
@@ -232,13 +248,25 @@ const createTransfer = async (
   return result.insertId;
 };
 
-const createTransferItem = async (conn, { transfer_id, batch_id, quantity }) => {
-  const [result] = await conn.execute(
-    `INSERT INTO transfer_items (transfer_id, batch_id, quantity)
-     VALUES (?, ?, ?)`,
-    [transfer_id, batch_id, quantity],
-  );
-  return result.insertId;
+const createTransferItem = async (conn, { transfer_id, batch_id, quantity, requires_cold_chain = 0 }) => {
+  try {
+    const [result] = await conn.execute(
+      `INSERT INTO transfer_items (transfer_id, batch_id, quantity, requires_cold_chain)
+       VALUES (?, ?, ?, ?)`,
+      [transfer_id, batch_id, quantity, requires_cold_chain ? 1 : 0],
+    );
+    return result.insertId;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      const [result] = await conn.execute(
+        `INSERT INTO transfer_items (transfer_id, batch_id, quantity)
+         VALUES (?, ?, ?)`,
+        [transfer_id, batch_id, quantity],
+      );
+      return result.insertId;
+    }
+    throw err;
+  }
 };
 
 const updateTransferApproval = async (conn, transferId, status, approvedBy) => {

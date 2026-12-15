@@ -27,35 +27,60 @@ export class ErrorBoundary extends Component {
       return (
         <div
           role="alert"
-          className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-100 p-6"
+          style={{
+            minHeight: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: 'var(--bg-body, #0b1120)',
+            color: 'var(--text-primary, #f8fafc)',
+            padding: '24px',
+          }}
         >
-          <div className="max-w-md w-full rounded-2xl border border-slate-800 bg-slate-900/90 p-6 shadow-2xl space-y-4">
-            <div className="space-y-1">
-              <h1 className="text-lg font-semibold text-rose-400">
+          <div
+            className="surface-card"
+            style={{
+              maxWidth: '460px',
+              width: '100%',
+              padding: '24px',
+              borderRadius: '18px',
+              border: '1px solid var(--border-soft, rgba(148,163,184,0.2))',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <div>
+              <h1 style={{ margin: '0 0 6px', fontSize: '18px', fontWeight: 700, color: '#fb7185' }}>
                 Something went wrong
               </h1>
-              <p className="text-sm text-slate-300">
+              <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary, #cbd5e1)', lineHeight: 1.5 }}>
                 An unexpected interface error occurred. You can reload the page or return to the dashboard.
               </p>
             </div>
             {this.state.error?.message ? (
-              <pre className="text-xs text-slate-400 bg-slate-950/80 border border-slate-800 rounded-lg p-3 overflow-x-auto whitespace-pre-wrap break-words">
+              <pre
+                style={{
+                  margin: 0,
+                  fontSize: '12px',
+                  color: 'var(--text-muted, #94a3b8)',
+                  background: 'rgba(15,23,42,0.7)',
+                  border: '1px solid var(--border-soft, rgba(148,163,184,0.2))',
+                  borderRadius: '10px',
+                  padding: '10px 12px',
+                  overflowX: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}
+              >
                 {this.state.error.message}
               </pre>
             ) : null}
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={this.handleReload}
-                className="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-medium transition-colors cursor-pointer"
-              >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingTop: '4px' }}>
+              <button type="button" onClick={this.handleReload} className="btn-pill btn-primary">
                 Reload Page
               </button>
-              <button
-                type="button"
-                onClick={this.handleGoHome}
-                className="px-4 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-200 text-sm font-medium transition-colors cursor-pointer"
-              >
+              <button type="button" onClick={this.handleGoHome} className="btn-pill btn-secondary">
                 Back to Dashboard
               </button>
             </div>

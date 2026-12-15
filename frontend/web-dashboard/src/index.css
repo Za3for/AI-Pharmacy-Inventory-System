@@ -111,7 +111,7 @@
   --accent-glow: 0 8px 20px rgba(244, 63, 94, 0.35);
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
-  --text-muted: #71717a;
+  --text-muted: #94949e;
   --border-soft: rgba(255, 255, 255, 0.08);
 }
 
@@ -1485,5 +1485,39 @@ select option {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+.app-main {
+  padding-bottom: 92px;
+}
+
+@media print {
+  :root,
+  [data-theme] {
+    --bg-shell: #ffffff !important;
+    --bg-surface: #ffffff !important;
+    --bg-soft: #f8fafc !important;
+    --bg-muted: #f1f5f9 !important;
+    --text-primary: #0f172a !important;
+    --text-secondary: #334155 !important;
+    --text-muted: #475569 !important;
+    --border-soft: #cbd5e1 !important;
+  }
+
+  body,
+  .app-main-wrap,
+  .surface-card {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .app-sidebar,
+  .topbar,
+  .floating-dock,
+  .no-print {
+    display: none !important;
   }
 }

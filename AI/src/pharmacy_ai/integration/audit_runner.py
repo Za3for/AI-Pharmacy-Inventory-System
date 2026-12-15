@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from pharmacy_ai.agents import generate_monitoring_alerts
@@ -204,13 +204,19 @@ def run_audit_pipeline(
     existing_fnd_keys = {(f["branch_id"], f["medicine_id"], f["problem_category"]) for f in findings}
     existing_rec_keys = {(r["destination_branch_id"], r["medicine_id"]) for r in recommendations}
     transferable_statuses = set(config.batch_status_rules.transferable_statuses.value)
+    min_arrival_days = int(config.expiry_and_transfer.min_remaining_shelf_life_on_arrival_days.value)
+    default_lt = int(config.inventory_policy.default_lead_time_days.value)
+    min_transfer_expiry = as_of + timedelta(days=default_lt + min_arrival_days)
     usable_by_pair: dict[tuple[str, str], float] = {}
+    transfer_eligible_by_pair: dict[tuple[str, str], float] = {}
     tracked_pairs: set[tuple[str, str]] = set(op_min_lookup.keys())
     for b in batches:
         pair = (str(b.branch_id), str(b.medicine_id))
         tracked_pairs.add(pair)
         if b.status in transferable_statuses and b.expiry_date > as_of:
             usable_by_pair[pair] = usable_by_pair.get(pair, 0.0) + float(b.unreserved_quantity)
+            if b.expiry_date >= min_transfer_expiry:
+                transfer_eligible_by_pair[pair] = transfer_eligible_by_pair.get(pair, 0.0) + float(b.unreserved_quantity)
 
     stock_rows: list[dict[str, Any]] = []
     for b_id_str, m_id_str in sorted(tracked_pairs):
@@ -223,6 +229,7 @@ def run_audit_pipeline(
             "medicine_name": med_names[m_id_str],
             "branch_name": branch_names[b_id_str],
             "total_qty": round(usable_by_pair.get((b_id_str, m_id_str), 0.0), 4),
+            "transfer_eligible_qty": round(transfer_eligible_by_pair.get((b_id_str, m_id_str), 0.0), 4),
             "minimum_stock": float(effective_min),
         })
     by_med_stock: dict[int, list[dict]] = {}
@@ -231,7 +238,7 @@ def run_audit_pipeline(
         m_id = int(row["medicine_id"])
         b_id = int(row["branch_id"])
         by_med_stock.setdefault(m_id, []).append(row)
-        src_qty = float(row["total_qty"] or 0)
+        src_qty = float(row["transfer_eligible_qty"] or 0)
         src_min = float(row["minimum_stock"] or 20)
         if src_qty > src_min * 1.8:
             remaining_excess[(b_id, m_id)] = max(0.0, float(round(src_qty - src_min * 1.2)))

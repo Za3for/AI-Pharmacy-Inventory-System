@@ -555,11 +555,46 @@ def calculate_all_demand_metrics(
     use_tracked_filter = callable(tracked_fn) and len(medicines) > 500
     tracked_ids = tracked_fn() if use_tracked_filter else None
 
+    # CRIT-01: On large national catalogs (>500 medicines where every catalog row may exist in inventory),
+    # avoid an O(branches * 27k) GIL-pinning explosion by scoping full N2/N3/3-Agent computation to
+    # actionable medicines (those with sales, orderpoints, low stock, or near-expiry/expired batches),
+    # while still evaluating ALL active branches that hold or need those actionable medicines.
+    actionable_med_ids: set[str] | None = None
+    if use_tracked_filter and len(batches_by_pair) > 500:
+        near_expiry_cutoff = as_of + timedelta(days=int(config.expiry_and_transfer.near_expiry_alert_days.value))
+        actionable_med_ids = set()
+        for (_b_id, m_id), sales_list in sales_by_pair.items():
+            if sales_list:
+                actionable_med_ids.add(m_id)
+        for (_b_id, m_id) in ops_by_pair:
+            actionable_med_ids.add(m_id)
+        for (_b_id, m_id), tx_list in txs_by_pair.items():
+            if tx_list:
+                actionable_med_ids.add(m_id)
+        for (b_id, m_id), b_list in batches_by_pair.items():
+            usable_qty = sum(
+                b.unreserved_quantity for b in b_list if b.expiry_date > as_of and b.status not in ("EXPIRED", "QUARANTINED", "DAMAGED", "PAST_REMOVAL_DATE")
+            )
+            min_thresh = float(ops_by_pair[(b_id, m_id)].min_quantity) if (b_id, m_id) in ops_by_pair else 20.0
+            has_expiry_risk = any(b.quantity > 0 and b.expiry_date <= near_expiry_cutoff for b in b_list)
+            if usable_qty <= min_thresh * 1.5 or has_expiry_risk:
+                actionable_med_ids.add(m_id)
+
     results: list[DemandAverageResult] = []
     for branch in sorted(branches, key=lambda x: x.branch_id):
         for med in sorted(medicines, key=lambda x: x.medicine_id):
             key = (branch.branch_id, med.medicine_id)
-            if use_tracked_filter and (
+            if actionable_med_ids is not None:
+                if med.medicine_id not in actionable_med_ids:
+                    continue
+                if (
+                    key not in batches_by_pair
+                    and key not in sales_by_pair
+                    and key not in txs_by_pair
+                    and key not in ops_by_pair
+                ):
+                    continue
+            elif use_tracked_filter and (
                 med.medicine_id not in tracked_ids
                 and key not in batches_by_pair
                 and key not in sales_by_pair

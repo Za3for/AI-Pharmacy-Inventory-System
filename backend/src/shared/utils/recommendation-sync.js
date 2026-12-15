@@ -30,18 +30,32 @@ const syncValidatedRecommendations = (
     let inserted = 0;
 
     try {
+      let lockChecked = false;
       try {
         const [lockRows] = await conn.execute(`SELECT GET_LOCK('autonomix_sync_recs', 5) AS locked`);
-        lockAcquired = Number(lockRows?.[0]?.locked || 0) === 1;
+        if (Array.isArray(lockRows) && lockRows.length > 0 && lockRows[0]?.locked !== undefined) {
+          lockChecked = true;
+          lockAcquired = Number(lockRows[0].locked) === 1;
+        }
       } catch {
         // Non-MySQL mock or driver without GET_LOCK: in-process queue still serializes local calls.
       }
+      if (lockChecked && !lockAcquired) {
+        return { inserted: 0, skippedLockTimeout: true };
+      }
 
       for (const r of validated) {
+        const recType = String(r.recommendation_type || "purchase").toLowerCase();
+        const srcBranchId = r.source_branch_id ? Number(r.source_branch_id) : 0;
         const [existingPending] = await conn.execute(
           `SELECT recommendation_id FROM ai_recommendations
-           WHERE target_branch_id = ? AND medicine_id = ? AND status = 'pending' LIMIT 1`,
-          [r.destination_branch_id, r.medicine_id],
+           WHERE target_branch_id = ?
+             AND medicine_id = ?
+             AND recommendation_type = ?
+             AND COALESCE(source_branch_id, 0) = ?
+             AND status = 'pending'
+           LIMIT 1`,
+          [r.destination_branch_id, r.medicine_id, recType, srcBranchId],
         );
         if (existingPending.length > 0) continue;
 

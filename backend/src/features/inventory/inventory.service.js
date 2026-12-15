@@ -98,6 +98,7 @@ const adjustInventory = async ({ branch_id, batch_id, delta, reason }, user) => 
         targetBranchId,
         batch_id,
         newQty,
+        { includeNonSellable: true, preferNonSellableFirst: true },
       );
     }
 
@@ -203,6 +204,7 @@ const createScrap = async ({ branch_id, batch_id, quantity, reason, notes }, use
       targetBranchId,
       batch_id,
       currentQty - quantity,
+      { includeNonSellable: true, preferNonSellableFirst: true },
     );
 
     const scrapId = await inventoryRepository.insertScrap(conn, {
@@ -363,6 +365,7 @@ const createCycleCount = async ({ branch_id, items, notes }, user) => {
             targetBranchId,
             row.batch_id,
             row.counted_quantity,
+            { includeNonSellable: true, preferNonSellableFirst: true },
           );
         }
 

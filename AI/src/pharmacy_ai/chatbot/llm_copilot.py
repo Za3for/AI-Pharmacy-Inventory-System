@@ -189,9 +189,17 @@ def try_gemini_copilot(
         return {"branches": branches, "medicines": medicines[:100]}
 
     def tool_get_daily_executive_summary(branch_id: str | None = None) -> dict[str, Any]:
-        """Get daily executive summary: today's sales & profit, stock valuation, critical shortages, expiry, transfers, POs, and quarantine."""
+        """Get daily executive summary: operational shortages, expiry, transfers, POs, and quarantine (plus financial valuation/profit for managers and admins only)."""
         bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
-        return get_daily_executive_summary(repo, config, as_of, branch_id=bid).model_dump(mode="json")
+        summary = get_daily_executive_summary(repo, config, as_of, branch_id=bid).model_dump(mode="json")
+        role_name = str((context or {}).get("roleName") or "").lower()
+        if role_name and role_name not in ("admin", "manager", "agent"):
+            summary.pop("stock_valuation", None)
+            summary.pop("valuation", None)
+            summary.pop("sales_and_profit", None)
+            summary.pop("today_sales_profit", None)
+            summary["financial_data_restricted"] = True
+        return summary
 
     def tool_get_sales_and_profit_summary(
         days: int = 1,
@@ -200,7 +208,10 @@ def try_gemini_copilot(
         start_date: str | None = None,
         end_date: str | None = None,
     ) -> dict[str, Any]:
-        """Get sales revenue, cost, gross profit, margin %, and units sold. Supports filtering by medicine_query, branch_id, and exact YYYY-MM-DD start_date/end_date (e.g. comparing this month vs last month) or rolling `days`."""
+        """Get sales revenue, cost, gross profit, margin %, and units sold (admin/manager only). Supports filtering by medicine_query, branch_id, and exact YYYY-MM-DD start_date/end_date or rolling `days`."""
+        role_name = str((context or {}).get("roleName") or "").lower()
+        if role_name and role_name not in ("admin", "manager", "agent"):
+            return {"error": "Access denied: sales and profit financial summaries require manager or admin role."}
         bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
         mid = _resolve_medicine_id(medicine_query, repo) if medicine_query else None
         if medicine_query and mid is None:

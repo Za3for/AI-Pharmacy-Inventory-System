@@ -42,8 +42,12 @@ function sanitizeSettingsPayload(payload) {
   }
   const clean = {};
   for (const [field, rule] of Object.entries(SETTINGS_NUMERIC_RULES)) {
-    if (payload[field] === undefined || payload[field] === null || payload[field] === "") continue;
-    const value = Number(payload[field]);
+    const raw = payload[field];
+    if (raw === undefined || raw === null || raw === "") continue;
+    if (typeof raw === "boolean" || (typeof raw === "string" && !raw.trim())) {
+      throw new AppError(`${field} must be ${rule.integer ? "an integer" : "a number"} between ${rule.min} and ${rule.max}.`, 400);
+    }
+    const value = Number(raw);
     if (
       !Number.isFinite(value) ||
       (rule.integer && !Number.isInteger(value)) ||
@@ -63,7 +67,11 @@ function sanitizeSettingsPayload(payload) {
   }
   if (payload.included_branch_ids !== undefined) {
     const ids = payload.included_branch_ids;
-    if (!Array.isArray(ids) || ids.length > 500 || !ids.every((id) => Number.isInteger(Number(id)) && Number(id) > 0)) {
+    if (
+      !Array.isArray(ids) ||
+      ids.length > 500 ||
+      !ids.every((id) => typeof id !== "boolean" && String(id).trim() !== "" && Number.isInteger(Number(id)) && Number(id) > 0)
+    ) {
       throw new AppError("included_branch_ids must be an array of positive branch IDs.", 400);
     }
     clean.included_branch_ids = [...new Set(ids.map(Number))];
@@ -350,18 +358,34 @@ async function startScheduler() {
   }
 }
 
-async function getStatus() {
-  const [settings, executions, alerts, recsRows, audits] = await Promise.all([
+async function getStatus(user = null) {
+  const scoped = isScopedUser(user);
+  const [settings, executions, allAlerts, recsRows, audits] = await Promise.all([
     monitoringRepo.getSettings(),
     monitoringRepo.getExecutions(60),
     monitoringRepo.getAlerts(),
-    pool.execute(`SELECT status FROM ai_recommendations`).then(([r]) => r).catch(() => []),
+    pool.execute(`SELECT status, target_branch_id, source_branch_id FROM ai_recommendations`).then(([r]) => r).catch(() => []),
     auditRepo.findAllAudits(),
   ]);
 
+  const alerts = scoped
+    ? user.branchId
+      ? allAlerts.filter((a) => Number(a.branch_id) === Number(user.branchId))
+      : []
+    : allAlerts;
+  const scopedRecs = scoped
+    ? user.branchId
+      ? recsRows.filter(
+          (r) =>
+            Number(r.target_branch_id) === Number(user.branchId) ||
+            Number(r.source_branch_id) === Number(user.branchId),
+        )
+      : []
+    : recsRows;
+
   const openAlerts = alerts.filter((a) => a.status === "Open" || a.status === "Under Review");
   const criticalAlerts = openAlerts.filter((a) => a.severity === "Critical");
-  const pendingRecs = recsRows.filter((r) => String(r.status).toLowerCase() === "pending").length;
+  const pendingRecs = scopedRecs.filter((r) => String(r.status).toLowerCase() === "pending").length;
   const failedRecent = executions.slice(0, 6).filter((e) => e.status === "Failed").length;
 
   let overallHealth = "Healthy";
@@ -380,7 +404,13 @@ async function getStatus() {
     last_automatic_monitoring: settings.last_run_at,
     next_scheduled_monitoring: settings.next_run_at,
     last_full_audit: audits[0]?.started_at || settings.last_audit_at || null,
-    schedule: settings,
+    schedule: scoped
+      ? {
+          enabled: Boolean(settings.enabled),
+          is_paused: Boolean(settings.is_paused),
+          next_run_at: settings.next_run_at,
+        }
+      : settings,
   };
 }
 
@@ -510,7 +540,7 @@ async function getHistoryAnalytics({ range = "7d", branchId = null, user = null 
       expiration: filteredAlerts.filter((a) => a.category === "EXPIRATION_RISK").length,
     },
     branch_risks: branchRisks,
-    recent_events: events,
+    recent_events: isScopedUser(user) ? [] : events,
   };
 }
 
@@ -537,8 +567,11 @@ async function getAlerts(filters = {}, user = null) {
     }
   }
   if (filters.q) {
-    const q = filters.q.toLowerCase();
-    alerts = alerts.filter((a) => `${a.medicine_name} ${a.title} ${a.description}`.toLowerCase().includes(q));
+    const qRaw = Array.isArray(filters.q) ? filters.q[0] : filters.q;
+    const q = typeof qRaw === "string" ? qRaw.trim().toLowerCase() : "";
+    if (q) {
+      alerts = alerts.filter((a) => `${a.medicine_name} ${a.title} ${a.description}`.toLowerCase().includes(q));
+    }
   }
   return alerts;
 }
@@ -586,8 +619,9 @@ async function getAlertById(alertId, user = null) {
     [branchId, medId],
   );
 
+  const { near_expiry_days: liveNearExpiryDays } = await getOperationalSettings();
   const todayStr = new Date().toISOString().slice(0, 10);
-  const soonCutoff = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const soonCutoff = new Date(Date.now() + Number(liveNearExpiryDays || 30) * 86400000).toISOString().slice(0, 10);
 
   let currentAvailable = 0;
   let reservedStock = 0;
@@ -646,16 +680,20 @@ async function getAlertById(alertId, user = null) {
     targetStock !== null && currentAvailable > targetStock ? Math.round(currentAvailable - targetStock) : 0;
   const unavailableOrReserved = reservedStock + expiredStock;
 
-  // 3. Cross-branch comparison across all active branches
+  // 3. Cross-branch comparison across all active branches (pre-filtered by medicine_id so batch_count & reserved_qty are exact)
   const [allBranchStock] = await pool.execute(
     `SELECT br.branch_id, br.branch_name,
-            COALESCE(SUM(CASE WHEN b.expiry_date >= CURDATE() THEN GREATEST(0, i.quantity - i.reserved_quantity) ELSE 0 END), 0) AS usable_qty,
-            COALESCE(SUM(i.reserved_quantity), 0) AS reserved_qty,
-            COUNT(CASE WHEN i.quantity > 0 THEN 1 END) AS batch_count,
-            MIN(CASE WHEN i.quantity > 0 AND b.expiry_date >= CURDATE() THEN b.expiry_date END) AS nearest_expiry
+            COALESCE(SUM(CASE WHEN ib.expiry_date > CURDATE() THEN GREATEST(0, ib.quantity - ib.reserved_quantity) ELSE 0 END), 0) AS usable_qty,
+            COALESCE(SUM(ib.reserved_quantity), 0) AS reserved_qty,
+            COUNT(CASE WHEN ib.quantity > 0 THEN 1 END) AS batch_count,
+            MIN(CASE WHEN ib.quantity > 0 AND ib.expiry_date > CURDATE() THEN ib.expiry_date END) AS nearest_expiry
      FROM branches br
-     LEFT JOIN inventory i ON i.branch_id = br.branch_id
-     LEFT JOIN batches b ON b.batch_id = i.batch_id AND b.medicine_id = ?
+     LEFT JOIN (
+       SELECT i.branch_id, i.quantity, i.reserved_quantity, b.expiry_date
+       FROM inventory i
+       INNER JOIN batches b ON b.batch_id = i.batch_id
+       WHERE b.medicine_id = ?
+     ) ib ON ib.branch_id = br.branch_id
      WHERE br.is_active = 1
      GROUP BY br.branch_id, br.branch_name
      ORDER BY br.branch_id ASC`,

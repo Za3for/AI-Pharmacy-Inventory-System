@@ -7,7 +7,7 @@ const STORAGE_STATE_KEY = 'ai_monitoring_agent_overrides';
 
 function readJsonStorage(key, fallback) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = sessionStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
     return fallback;
@@ -16,7 +16,7 @@ function readJsonStorage(key, fallback) {
 
 function writeJsonStorage(key, value) {
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    sessionStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota errors
   }

@@ -399,6 +399,8 @@ const createSupplierReturn = async (
         conn,
         targetBranchId,
         row.batch_id,
+        null,
+        { includeNonSellable: true, preferNonSellableFirst: true },
       );
 
       const movementId = await inventoryRepository.insertStockMovement(conn, {

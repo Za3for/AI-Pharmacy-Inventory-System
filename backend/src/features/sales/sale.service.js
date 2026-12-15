@@ -286,6 +286,32 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
       quantity,
     );
 
+    // Policy (SUSP-01): Route customer-returned units into Quarantine (is_sellable = 0)
+    // for pharmacist inspection before returning to sellable shelf or scrapping.
+    let quarantineLocationId = null;
+    try {
+      const [qLocs] = await conn.execute(
+        `SELECT location_id, location_code
+         FROM branch_locations
+         WHERE branch_id = ? AND is_active = 1 AND (location_type = 'quarantine' OR is_sellable = 0)
+         ORDER BY (location_type = 'quarantine') DESC, location_id ASC
+         LIMIT 1`,
+        [targetBranchId],
+      );
+      if (qLocs?.[0]?.location_id) {
+        quarantineLocationId = qLocs[0].location_id;
+        const upsertLocFn =
+          inventoryRepository.upsertLocationStockDeltaTx || inventoryRepository.upsertLocationStockDelta;
+        if (typeof upsertLocFn === "function") {
+          await upsertLocFn(conn, targetBranchId, quarantineLocationId, batch_id, quantity);
+        }
+      }
+    } catch (err) {
+      if (err?.code !== "ER_NO_SUCH_TABLE" && err?.errno !== 1146) {
+        throw err;
+      }
+    }
+
     const movementId = await inventoryRepository.insertStockMovement(conn, {
       branch_id: targetBranchId,
       batch_id,
@@ -294,7 +320,7 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
       reference_type: "sale_return",
       reference_id: null,
       performed_by: user.userId,
-      notes: notes ?? "Customer return",
+      notes: notes ?? "Customer return (quarantined for inspection)",
     });
 
     await auditLogger.logAudit(
@@ -303,7 +329,7 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
         action: "SALE_RETURN_RECORDED",
         entityType: "sale_return",
         entityId: movementId,
-        details: { branch_id: targetBranchId, batch_id, quantity },
+        details: { branch_id: targetBranchId, batch_id, quantity, quarantine_location_id: quarantineLocationId },
       },
       conn,
     );
@@ -313,6 +339,7 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
       branch_id: targetBranchId,
       batch_id,
       quantity,
+      quarantine_location_id: quarantineLocationId,
       refund_amount: Number((quantity * Number(batch.selling_price)).toFixed(2)),
     };
   });

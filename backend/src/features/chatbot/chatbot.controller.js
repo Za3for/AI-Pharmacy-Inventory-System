@@ -1,3 +1,4 @@
+const AppError = require("../../shared/errors/app-error");
 const chatbotService = require("./chatbot.service");
 
 const ask = async (req, res) => {
@@ -50,7 +51,8 @@ const askStream = async (req, res) => {
       data: result?.data ?? null,
     });
   } catch (err) {
-    writeEvent("error", { message: err?.message || "Chatbot request failed." });
+    const safeMsg = err instanceof AppError ? err.message : "Chatbot request failed.";
+    writeEvent("error", { message: safeMsg });
   } finally {
     if (!res.writableEnded) res.end();
   }

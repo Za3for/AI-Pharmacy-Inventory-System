@@ -19,7 +19,7 @@ const router = express.Router();
 const authorizeRolesOrAgent = (...roles) => {
   const roleGuard = authorizeRoles(...roles);
   return (req, res, next) => {
-    if (req.user?.roleName === "agent") return next();
+    if (req.user?.isAiAgent) return next();
     return roleGuard(req, res, next);
   };
 };

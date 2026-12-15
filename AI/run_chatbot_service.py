@@ -25,5 +25,10 @@ if __name__ == "__main__":
     load_env_file()
     port = int(os.environ.get("CHATBOT_PORT") or os.environ.get("PORT") or "8001")
     server = make_server(repo_factory, port=port, api_key=os.environ.get("AI_AGENT_API_KEY"))
-    print(f"Chatbot service listening on :{port}", flush=True)
+    print(
+        f"Chatbot service listening on :{port} "
+        f"(PORT={os.environ.get('PORT')}, CHATBOT_PORT={os.environ.get('CHATBOT_PORT')}, "
+        f"AI_MAX_CONCURRENCY={os.environ.get('AI_MAX_CONCURRENCY', '4')})",
+        flush=True,
+    )
     server.serve_forever()

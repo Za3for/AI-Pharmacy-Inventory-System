@@ -10,8 +10,80 @@ const supplierRepository = require("../suppliers/supplier.repository");
 const productRepository = require("../products/product.repository");
 const purchaseService = require("../purchases/purchase.service");
 const recommendationService = require("../recommendations/recommendation.service");
+const recommendationRepository = require("../recommendations/recommendation.repository");
 
 const isArabicQuestion = (question) => /[\u0600-\u06FF]/.test(String(question || ""));
+
+const CLINICAL_INVENTORY_EXCLUSION_RE =
+  /(?:lactated\s+ringer|calcium\s+lactate|sodium\s+lactate|diagnostic\s+(?:kit|kits|strip|strips|test|tests)|dosage\s+form)/gi;
+
+const CLINICAL_SAFETY_RE = new RegExp(
+  [
+    "جرعة",
+    "جرعات",
+    "ينفع\\s+لحامل",
+    "للحامل",
+    "رضاعة",
+    "مرضع",
+    "تفاعل\\s*دوائ",
+    "تفاعلات\\s*دوائ",
+    "تعارض\\s+بين",
+    "أعراض\\s*جانبية",
+    "اعراض\\s*جانبية",
+    "بديل\\s*طبي",
+    "بديل\\s*علاجي",
+    "تشخيص",
+    "مناسب\\s*لطفل",
+    "لطفل\\s*عمر",
+    "اخد\\s+كام\\s+(?:حباية|قرص|كبسولة)",
+    "علاج\\s+لل?(?:صداع|سخونية|برد|حساسية|كحة)",
+    "حساسية\\s+من",
+    "\\bdosage\\b",
+    "\\bdose\\s+for\\b",
+    "\\bpregnan\\w*",
+    "\\bbreastfeed\\w*",
+    "\\blactat(?:ion|ing)\\b",
+    "\\bdrug\\s+interaction",
+    "\\bside\\s+effect",
+    "\\bcontraindicat\\w*",
+    "\\bprescribe\\b",
+    "\\bdiagnos(?:e|is|ing)\\b",
+    "\\boverdose\\b",
+    "\\ballergic\\s+to\\b",
+    "\\bhow\\s+many\\s+(?:pills|tablets|capsules)\\b.{0,40}\\b(?:should|can)\\s+(?:i|we|a\\s+patient|a\\s+child|someone)\\s+take",
+    "\\bsafe\\s+for\\s+(?:child|baby|infant|pregnan)",
+    "\\bwhat\\s+treats\\b",
+    "\\bcan\\s+i\\s+mix\\b",
+  ].join("|"),
+  "i",
+);
+
+const isClinicalMedicalQuery = (question, history = []) => {
+  const texts = [String(question || "")];
+  if (Array.isArray(history)) {
+    for (const turn of history.slice(-4)) {
+      if (turn && String(turn.role || "").toLowerCase() === "user") {
+        texts.push(String(turn.text || turn.content || ""));
+      }
+    }
+  }
+  return texts.some((t) => CLINICAL_SAFETY_RE.test(t.replace(CLINICAL_INVENTORY_EXCLUSION_RE, " ")));
+};
+
+const buildClinicalRefusal = (question, scopedBranchId) => {
+  const isAr = isArabicQuestion(question);
+  return {
+    source: "clinical_safety_guard",
+    read_only: true,
+    branch_id: scopedBranchId,
+    intent: "clinical_safety_guard",
+    answer: isAr
+      ? "⚠️ تنبيه سلامة طبية: أنا مساعد ذكي لإدارة المخزون وتشغيل الصيدلية فقط، ولا أقدّم نصائح طبية أو جرعات أو استشارات للحمل أو تفاعلات دوائية. يرجى الرجوع للصيدلي المختص أو مرجع طبي معتمد."
+      : "⚠️ Clinical Safety Notice: I am a pharmacy inventory and operations assistant only. I cannot provide medical advice, patient dosages, pregnancy/lactation guidance, or drug interaction advice. Please consult a licensed pharmacist or an approved clinical reference.",
+    action_card: null,
+    data: {},
+  };
+};
 
 const detectIntent = (question) => {
   const q = question.toLowerCase();
@@ -36,9 +108,10 @@ const detectIntent = (question) => {
   return "dashboard";
 };
 
-const runReadOnlyAssistant = async (question, scopedBranchId) => {
+const runReadOnlyAssistant = async (question, scopedBranchId, userRoleName = "") => {
   const intent = detectIntent(question);
   const isAr = isArabicQuestion(question);
+  const roleLower = String(userRoleName || "").toLowerCase();
 
   if (intent === "low_stock") {
     const data = await reportRepository.getLowStockReport(scopedBranchId);
@@ -98,6 +171,15 @@ const runReadOnlyAssistant = async (question, scopedBranchId) => {
   }
 
   if (intent === "sales_summary") {
+    if (roleLower && !["admin", "manager", "agent"].includes(roleLower)) {
+      return {
+        intent,
+        answer: isAr
+          ? "عذراً، تقارير المبيعات والإيرادات المالية متاحة لمدير الفرع أو الأدمن فقط."
+          : "Access denied: sales revenue and financial summaries require a manager or admin role.",
+        data: { access_denied: true },
+      };
+    }
     const data = await reportRepository.getSalesSummaryReport({
       branchId: scopedBranchId,
       days: 30,
@@ -150,6 +232,11 @@ const askChatbot = async ({ question, branch_id, history = [] }, user) => {
   const scopedBranchId = resolveScopedBranchId(user, branch_id ?? null);
   const recentHistory = Array.isArray(history) ? history.slice(-10) : [];
 
+  // HIGH-02: Deterministic clinical safety guard in Node too (protects even if Python AI is unreachable)
+  if (isClinicalMedicalQuery(question, recentHistory)) {
+    return buildClinicalRefusal(question, scopedBranchId);
+  }
+
   if (env.aiChatbotUrl) {
     try {
       const response = await fetch(env.aiChatbotUrl, {
@@ -191,7 +278,7 @@ const askChatbot = async ({ question, branch_id, history = [] }, user) => {
     }
   }
 
-  const localResult = await runReadOnlyAssistant(question, scopedBranchId);
+  const localResult = await runReadOnlyAssistant(question, scopedBranchId, user?.roleName);
   return {
     source: "builtin_readonly_assistant",
     read_only: true,
@@ -203,10 +290,51 @@ const askChatbot = async ({ question, branch_id, history = [] }, user) => {
 const executeChatbotAction = async ({ action_type, payload }, user) => {
   if (action_type === "decide_recommendation") {
     const recId = Number(payload.recommendation_id);
+    let approveOptions = {};
+    if (payload.decision !== "reject") {
+      const rec = await recommendationRepository.findById?.(recId);
+      if (rec && String(rec.recommendation_type || "").toLowerCase() === "purchase") {
+        let supplierId = payload.supplier_id ? Number(payload.supplier_id) : null;
+        let unitCost = payload.unit_cost !== undefined ? Number(payload.unit_cost) : 0;
+
+        if (!supplierId) {
+          const [lastSupplierRows] = await pool.execute(
+            `SELECT p.supplier_id
+             FROM purchase_items pi
+             INNER JOIN purchases p ON p.purchase_id = pi.purchase_id
+             INNER JOIN suppliers s ON s.supplier_id = p.supplier_id
+             WHERE pi.medicine_id = ? AND s.is_active = TRUE
+             ORDER BY p.created_at DESC, pi.purchase_item_id DESC
+             LIMIT 1`,
+            [rec.medicine_id],
+          );
+          if (lastSupplierRows?.[0]?.supplier_id) {
+            supplierId = Number(lastSupplierRows[0].supplier_id);
+          } else {
+            const suppliers = await supplierRepository.findAll({ isActive: true });
+            supplierId = suppliers?.[0]?.supplier_id ? Number(suppliers[0].supplier_id) : null;
+          }
+        }
+        if (!(Number.isFinite(unitCost) && unitCost > 0)) {
+          const [priceRows] = await pool.execute(
+            `SELECT purchase_price FROM batches WHERE medicine_id = ? AND purchase_price > 0 ORDER BY batch_id DESC LIMIT 1`,
+            [rec.medicine_id],
+          );
+          unitCost = Number(priceRows?.[0]?.purchase_price || 0);
+        }
+        if (!supplierId || !(Number.isFinite(unitCost) && unitCost > 0)) {
+          throw new AppError(
+            "Cannot approve purchase recommendation: no active supplier or positive unit cost available.",
+            400,
+          );
+        }
+        approveOptions = { supplier_id: supplierId, unit_cost: unitCost };
+      }
+    }
     const result =
       payload.decision === "reject"
         ? await recommendationService.rejectRecommendation(recId, user)
-        : await recommendationService.approveRecommendation(recId, {}, user);
+        : await recommendationService.approveRecommendation(recId, approveOptions, user);
 
     await auditLogger.logAudit({
       userId: user.userId,

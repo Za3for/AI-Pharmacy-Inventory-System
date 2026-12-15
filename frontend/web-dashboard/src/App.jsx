@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Navigate, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Routes, Route } from 'react-router-dom';
 import { PreferencesProvider } from './services/preferences';
 import AppLayout from './layouts/AppLayout';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -36,7 +36,7 @@ export default function App() {
           <Suspense fallback={<div style={{ padding: '32px', textAlign: 'center', color: '#94a3b8' }}>Loading...</div>}>
             <Routes>
             <Route path="/login" element={<AuthPage />} />
-            <Route path="/register" element={<AuthPage />} />
+            <Route path="/register" element={<Navigate to="/login" replace />} />
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
                 <Route path="/" element={<Dashboard />} />
@@ -161,8 +161,8 @@ export default function App() {
                     <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>
                       The page you requested could not be found / الصفحة المطلوبة غير موجودة.
                     </p>
-                    <a
-                      href="/"
+                    <Link
+                      to="/"
                       style={{
                         display: 'inline-block',
                         padding: '10px 20px',
@@ -174,7 +174,7 @@ export default function App() {
                       }}
                     >
                       Back to Dashboard / العودة للرئيسية
-                    </a>
+                    </Link>
                   </div>
                 }
               />

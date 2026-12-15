@@ -95,7 +95,7 @@ export default function Chatbot() {
   const [selectedBranchId, setSelectedBranchId] = useState('');
   const [threads, setThreads] = useState(() => {
     try {
-      const saved = localStorage.getItem(threadsStorageKey);
+      const saved = sessionStorage.getItem(threadsStorageKey);
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
@@ -106,14 +106,14 @@ export default function Chatbot() {
     return [makeNewThread()];
   });
   const [activeThreadId, setActiveThreadId] = useState(() => threads[0]?.id);
+  const streamAbortRef = useRef(null);
   const activeThread = threads.find((th) => th.id === activeThreadId) || threads[0];
   const messages = activeThread?.messages || [makeGreetingMessage()];
 
-  const setMessages = (updater) => {
-    setThreads((prevThreads) => {
-      const targetId = prevThreads.some((th) => th.id === activeThreadId) ? activeThreadId : prevThreads[0]?.id;
-      return prevThreads.map((th) => {
-        if (th.id !== targetId) return th;
+  const updateThreadMessages = (targetThreadId, updater) => {
+    setThreads((prevThreads) =>
+      prevThreads.map((th) => {
+        if (th.id !== targetThreadId) return th;
         const nextMsgs = typeof updater === 'function' ? updater(th.messages) : updater;
         const firstUserMsg = nextMsgs.find((m) => m.sender === 'user' && typeof m.text === 'string' && m.text.trim());
         const nextTitle = firstUserMsg ? firstUserMsg.text.trim().slice(0, 38) : th.title;
@@ -123,8 +123,14 @@ export default function Chatbot() {
           updatedAt: Date.now(),
           messages: nextMsgs,
         };
-      });
-    });
+      }),
+    );
+  };
+
+  const setMessages = (updater) => {
+    const targetId = activeThread?.id;
+    if (!targetId) return;
+    updateThreadMessages(targetId, updater);
   };
 
   const createNewChat = () => {
@@ -136,26 +142,37 @@ export default function Chatbot() {
 
   const deleteThread = (threadId, e) => {
     if (e) e.stopPropagation();
-    setThreads((prev) => {
-      const remaining = prev.filter((th) => th.id !== threadId);
-      if (remaining.length === 0) {
-        const fresh = makeNewThread();
-        setActiveThreadId(fresh.id);
-        return [fresh];
-      }
-      if (threadId === activeThreadId) {
-        setActiveThreadId(remaining[0].id);
-      }
-      return remaining;
-    });
+    if (threadId === activeThread?.id && streamAbortRef.current) {
+      streamAbortRef.current.abort();
+      streamAbortRef.current = null;
+    }
+    const remaining = threads.filter((th) => th.id !== threadId);
+    if (remaining.length === 0) {
+      const fresh = makeNewThread();
+      setThreads([fresh]);
+      setActiveThreadId(fresh.id);
+      return;
+    }
+    setThreads(remaining);
+    if (threadId === activeThreadId) {
+      setActiveThreadId(remaining[0].id);
+    }
   };
 
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
+    return () => {
+      if (streamAbortRef.current) {
+        streamAbortRef.current.abort();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     try {
-      localStorage.setItem(threadsStorageKey, JSON.stringify(threads.slice(0, 30)));
+      sessionStorage.setItem(threadsStorageKey, JSON.stringify(threads.slice(0, 30)));
     } catch {
       // ignore storage errors
     }
@@ -187,8 +204,10 @@ export default function Chatbot() {
     const stamp = Date.now();
     const rand = Math.random().toString(36).slice(2, 7);
     const userMsgId = `usr_${stamp}_${rand}`;
+    const originThreadId = activeThread?.id;
+    if (!originThreadId) return;
     const botMsgId = `bot_${stamp}_${rand}`;
-    setMessages((prev) => [
+    updateThreadMessages(originThreadId, (prev) => [
       ...prev,
       { id: userMsgId, sender: 'user', text: question, time: nowTime },
       {
@@ -201,6 +220,8 @@ export default function Chatbot() {
     ]);
     setInput('');
     setSending(true);
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
 
     try {
       const res = await askChatbotStream(
@@ -208,8 +229,9 @@ export default function Chatbot() {
         isAdminScoped ? selectedBranchId : null,
         history,
         {
+          signal: controller.signal,
           onChunk: (partialText) => {
-            setMessages((prev) =>
+            updateThreadMessages(originThreadId, (prev) =>
               prev.map((m) =>
                 m.id === botMsgId && m.sender === 'bot' ? { ...m, text: partialText, isStreaming: true } : m,
               ),
@@ -217,7 +239,7 @@ export default function Chatbot() {
           },
         },
       );
-      setMessages((prev) =>
+      updateThreadMessages(originThreadId, (prev) =>
         prev.map((m) =>
           m.id === botMsgId && m.sender === 'bot'
             ? {
@@ -232,20 +254,25 @@ export default function Chatbot() {
         ),
       );
     } catch (err) {
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === botMsgId && m.sender === 'bot'
-            ? {
-                ...m,
-                isError: true,
-                isStreaming: false,
-                text: `${lang === 'ar' ? 'خطأ' : 'Error'}: ${err.message}`,
-                time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              }
-            : m,
-        ),
-      );
+      if (err?.name !== 'AbortError') {
+        updateThreadMessages(originThreadId, (prev) =>
+          prev.map((m) =>
+            m.id === botMsgId && m.sender === 'bot'
+              ? {
+                  ...m,
+                  isError: true,
+                  isStreaming: false,
+                  text: `${lang === 'ar' ? 'خطأ' : 'Error'}: ${err.message}`,
+                  time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                }
+              : m,
+          ),
+        );
+      }
     } finally {
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+      }
       setSending(false);
     }
   };
@@ -618,6 +645,7 @@ export default function Chatbot() {
                     </>
                   )}
                   <div
+                    dir="ltr"
                     style={{
                       marginTop: '6px',
                       fontSize: '10.5px',
@@ -631,38 +659,6 @@ export default function Chatbot() {
               </div>
             );
           })}
-
-          {sending && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div
-                style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '999px',
-                  background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.26), rgba(168, 85, 247, 0.26))',
-                  border: '1px solid rgba(167, 139, 250, 0.4)',
-                  color: '#c4b5fd',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Bot size={16} />
-              </div>
-              <div
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: '18px 18px 18px 4px',
-                  backgroundColor: 'var(--bg-muted)',
-                  border: '1px solid var(--border-soft)',
-                  color: 'var(--text-secondary)',
-                  fontSize: '13px',
-                }}
-              >
-                {t('thinking')}
-              </div>
-            </div>
-          )}
           <div ref={bottomRef} />
         </div>
 

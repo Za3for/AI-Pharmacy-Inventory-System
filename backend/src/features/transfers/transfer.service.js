@@ -82,6 +82,7 @@ const createTransfer = async (
 
   const sortedItems = [...items].sort((a, b) => Number(a.batch_id) - Number(b.batch_id));
   const transferId = await withTransaction(pool, async (conn) => {
+    const coldChainBatchIds = new Set();
     for (const item of sortedItems) {
       const inv = await transferRepository.lockSourceInventoryForTransfer(
         conn,
@@ -114,6 +115,7 @@ const createTransfer = async (
       }
 
       if (Number(inv.fridge_quantity || 0) > 0) {
+        coldChainBatchIds.add(Number(item.batch_id));
         const destFridge = await transferRepository.findActiveFridgeLocationTx?.(
           conn,
           destination_branch_id,
@@ -146,6 +148,7 @@ const createTransfer = async (
         transfer_id: createdId,
         batch_id: item.batch_id,
         quantity: item.quantity,
+        requires_cold_chain: coldChainBatchIds.has(Number(item.batch_id)) ? 1 : 0,
       });
       await transferRepository.reserveInventoryTx(
         conn,
@@ -341,7 +344,9 @@ const dispatchTransfer = async (transferId, user) => {
       throw new AppError("Only approved transfers can be dispatched.", 400);
     }
 
-    const items = await transferRepository.lockTransferItemsForUpdate(conn, transferId);
+    const items = [...(await transferRepository.lockTransferItemsForUpdate(conn, transferId))].sort(
+      (a, b) => Number(a.batch_id) - Number(b.batch_id),
+    );
     for (const item of items) {
       const qty = Number(item.quantity);
       const inv = await transferRepository.lockSourceInventoryForTransfer(
@@ -352,6 +357,18 @@ const dispatchTransfer = async (transferId, user) => {
       if (!inv || Number(inv.quantity) < qty || Number(inv.reserved_quantity) < qty) {
         throw new AppError(
           `Reserved inventory mismatch for batch ${item.batch_id}.`,
+          400,
+        );
+      }
+      if (inv.is_expired) {
+        throw new AppError(
+          `Batch ${inv.batch_number || item.batch_id} expired before dispatch and cannot be shipped.`,
+          400,
+        );
+      }
+      if (inv.is_past_removal_date) {
+        throw new AppError(
+          `Batch ${inv.batch_number || item.batch_id} passed shelf removal date before dispatch and cannot be shipped.`,
           400,
         );
       }
@@ -422,11 +439,15 @@ const completeTransfer = async (transferId, user) => {
         item.batch_id,
         qty,
       );
-      const isColdChain = await transferRepository.hasBatchInFridgeTx?.(
-        conn,
-        transfer.source_branch_id,
-        item.batch_id,
-      );
+      const isColdChain =
+        Boolean(item.requires_cold_chain) ||
+        Boolean(
+          await transferRepository.hasBatchInFridgeTx?.(
+            conn,
+            transfer.source_branch_id,
+            item.batch_id,
+          ),
+        );
       if (isColdChain) {
         if (destFridgeCache === undefined) {
           destFridgeCache =
@@ -435,8 +456,10 @@ const completeTransfer = async (transferId, user) => {
               transfer.destination_branch_id,
             )) || null;
         }
-        if (destFridgeCache && inventoryRepository.upsertLocationStockDeltaTx) {
-          await inventoryRepository.upsertLocationStockDeltaTx(
+        const upsertLocFn =
+          inventoryRepository.upsertLocationStockDeltaTx || inventoryRepository.upsertLocationStockDelta;
+        if (destFridgeCache && typeof upsertLocFn === "function") {
+          await upsertLocFn(
             conn,
             transfer.destination_branch_id,
             destFridgeCache.location_id,

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download, Printer } from 'lucide-react';
 import { getAiRoiReport, getInventoryValuation, getReportsOverview } from '../services/pharmacyApi';
+import { canApprove, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import { DonutChart, SalesChart } from '../components/Charts';
@@ -33,12 +34,15 @@ export default function Reports() {
   const { tr } = usePreferences();
   const [searchParams, setSearchParams] = useSearchParams();
   const isAuditTab = searchParams.get('tab') === 'audit';
+  const canViewFinancials = canApprove(getUser());
+  const roiReqSeqRef = useRef(0);
   const [data, setData] = useState(null);
   const [valuation, setValuation] = useState(null);
   const [aiRoi, setAiRoi] = useState(null);
   const [roiDays, setRoiDays] = useState(30);
   const [roiAiOnly, setRoiAiOnly] = useState(false);
   const [roiLoading, setRoiLoading] = useState(false);
+  const [roiError, setRoiError] = useState('');
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'medicine'
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -48,31 +52,46 @@ export default function Reports() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let mounted = true;
     Promise.all([
       getReportsOverview(),
-      getInventoryValuation().catch(() => null),
-      getAiRoiReport({ days: 30, aiOnly: false }).catch(() => null),
+      canViewFinancials ? getInventoryValuation().catch(() => null) : Promise.resolve(null),
+      canViewFinancials ? getAiRoiReport({ days: 30, aiOnly: false }).catch(() => null) : Promise.resolve(null),
     ])
       .then(([overview, valRes, roiRes]) => {
+        if (!mounted) return;
         setData(overview);
         setValuation(valRes);
         setAiRoi(roiRes);
       })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((err) => {
+        if (mounted) setError(err.message);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [canViewFinancials]);
 
   const handleRoiFilterChange = async (nextDays, nextAiOnly) => {
-    setRoiDays(nextDays);
-    setRoiAiOnly(nextAiOnly);
+    const seq = ++roiReqSeqRef.current;
     setRoiLoading(true);
+    setRoiError('');
     try {
       const roiRes = await getAiRoiReport({ days: nextDays, aiOnly: nextAiOnly });
+      if (seq !== roiReqSeqRef.current) return;
       setAiRoi(roiRes);
-    } catch {
-      // keep previous snapshot if request fails
+      setRoiDays(nextDays);
+      setRoiAiOnly(nextAiOnly);
+    } catch (err) {
+      if (seq !== roiReqSeqRef.current) return;
+      setRoiError(err.message || tr('Failed to refresh AI ROI report.', 'فشل تحديث تقرير العائد المالي.'));
     } finally {
-      setRoiLoading(false);
+      if (seq === roiReqSeqRef.current) {
+        setRoiLoading(false);
+      }
     }
   };
 
@@ -280,13 +299,13 @@ export default function Reports() {
         {/* Executive Narrative Summary for Admin Clarity */}
         {data && (
           <Card style={{ marginBottom: '16px', borderInlineStart: '3px solid var(--forest)' }}>
-            <h3 style={{ margin: '0 0 8px', fontSize: '15.5px', fontWeight: 800, color: '#f8fafc' }}>
+            <h3 style={{ margin: '0 0 8px', fontSize: '15.5px', fontWeight: 800, color: 'var(--text-primary)' }}>
               {tr('Executive Inventory & Sales Summary', 'ملخص تنفيذي للمخزون والمبيعات')}
             </h3>
-            <div style={{ fontSize: '13px', color: '#cbd5e1', lineHeight: 1.6 }}>
+            <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
               {tr(
-                `Across ${(data.branchStock || []).length} active branch(es), total usable inventory is ${totalUnits.toLocaleString()} units. ${data.demandByMedicine?.[0] ? `Highest-demand medicine is ${data.demandByMedicine[0].name} (${data.demandByMedicine[0].dailyDemand}/day, ${data.demandByMedicine[0].currentStock} units in stock).` : ''} ${(data.recentSales || []).length} recent sales transactions are tracked below.`,
-                `عبر ${(data.branchStock || []).length} فروع نشطة، يبلغ إجمالي المخزون المتاح ${totalUnits.toLocaleString()} وحدة. ${data.demandByMedicine?.[0] ? `أعلى دواء طلباً هو ${data.demandByMedicine[0].name} (${data.demandByMedicine[0].dailyDemand}/يوم، المتاح ${data.demandByMedicine[0].currentStock} وحدة).` : ''} يوجد ${(data.recentSales || []).length} عملية بيع مسجلة أدناه.`,
+                `Across ${(data.branchStock || []).length} active branch(es), total usable inventory is ${totalUnits.toLocaleString()} units. ${data.demandByMedicine?.[0] ? `Highest-demand medicine is ${data.demandByMedicine[0].name} (${data.demandByMedicine[0].dailyDemand}/day, ${data.demandByMedicine[0].currentStock} units in stock).` : ''} ${filteredSales.length} sales transaction(s) match the selected range.`,
+                `عبر ${(data.branchStock || []).length} فروع نشطة، يبلغ إجمالي المخزون المتاح ${totalUnits.toLocaleString()} وحدة. ${data.demandByMedicine?.[0] ? `أعلى دواء طلباً هو ${data.demandByMedicine[0].name} (${data.demandByMedicine[0].dailyDemand}/يوم، المتاح ${data.demandByMedicine[0].currentStock} وحدة).` : ''} يوجد ${filteredSales.length} عملية بيع مطابقة للنطاق المختار.`,
               )}
             </div>
           </Card>
@@ -441,6 +460,12 @@ export default function Reports() {
                 </Button>
               </div>
             </div>
+
+            {roiError && (
+              <div role="alert" style={{ marginBottom: '10px', fontSize: '12.5px', color: '#fb7185', fontWeight: 600 }}>
+                {roiError}
+              </div>
+            )}
 
             <div className="kpi-grid" style={{ marginBottom: '12px', opacity: roiLoading ? 0.6 : 1 }}>
               <div style={{ padding: '14px 16px', borderRadius: '12px', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.22)' }}>
@@ -629,7 +654,7 @@ export default function Reports() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data?.auditLogs?.map((log) => (
+                  {filteredAuditLogs.slice(0, 15).map((log) => (
                     <tr key={log.id}>
                       <td style={{ fontWeight: 600, fontSize: '12px' }}>{log.action}</td>
                       <td>{log.actor}</td>

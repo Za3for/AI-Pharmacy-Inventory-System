@@ -1,5 +1,5 @@
 import { apiRequest } from './apiClient';
-import { canManageAdmin, getToken, getUser } from './authStore';
+import { canManageAdmin, clearSession, getToken, getUser } from './authStore';
 import { getInventory } from './inventoryApi';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
@@ -97,7 +97,7 @@ export const lookupBarcode = async (code) => {
   return apiRequest(`/products/barcode/${clean}`);
 };
 
-let _medMetaCache = { ts: 0, role: '', rawCats: null, rawInv: null, rawSales: null };
+let _medMetaCache = { ts: 0, scopeKey: '', rawCats: null, rawInv: null, rawSales: null };
 const MED_META_TTL_MS = 60_000;
 
 export const getMedicines = async (params = {}) => {
@@ -106,7 +106,9 @@ export const getMedicines = async (params = {}) => {
     return apiRequest(`/medicines${query ? `?${query}` : ''}`);
   }
 
-  const userRole = getUser()?.role || '';
+  const currentUser = getUser();
+  const userRole = currentUser?.role || '';
+  const scopeKey = `${getToken() || 'anon'}|${currentUser?.id || currentUser?.userId || ''}|${currentUser?.branchId || ''}|${userRole}`;
   const canReadSalesPrice = ['admin', 'central_management', 'system_admin', 'manager', 'branch_manager', 'pharmacist'].includes(userRole);
   const page = Math.max(1, Number(params.page || 1));
   const limit = Math.max(1, Math.min(500, Number(params.limit || 20)));
@@ -118,13 +120,13 @@ export const getMedicines = async (params = {}) => {
   const cacheValid =
     !params.forceRefresh &&
     _medMetaCache.rawCats !== null &&
-    _medMetaCache.role === userRole &&
+    _medMetaCache.scopeKey === scopeKey &&
     now - _medMetaCache.ts < MED_META_TTL_MS;
 
   const [medPayload, rawCats, rawInv, rawSales] = await Promise.all([
     apiRequest(`/products/medicines?${qs.toString()}`, { raw: true }),
     cacheValid ? Promise.resolve(_medMetaCache.rawCats) : apiRequest('/products/categories').catch(() => []),
-    cacheValid ? Promise.resolve(_medMetaCache.rawInv) : apiRequest('/inventory').catch(() => []),
+    cacheValid ? Promise.resolve(_medMetaCache.rawInv) : apiRequest('/inventory?page=1&limit=500').catch(() => []),
     cacheValid
       ? Promise.resolve(_medMetaCache.rawSales)
       : canReadSalesPrice
@@ -133,7 +135,7 @@ export const getMedicines = async (params = {}) => {
   ]);
 
   if (!cacheValid) {
-    _medMetaCache = { ts: now, role: userRole, rawCats, rawInv, rawSales };
+    _medMetaCache = { ts: now, scopeKey, rawCats, rawInv, rawSales };
   }
 
   const rawMeds = medPayload?.data ?? medPayload;
@@ -243,10 +245,9 @@ export const updateMedicine = async (id, payload) => {
 export const getAlerts = async () => {
   if (USE_MOCK) return apiRequest('/alerts');
 
-  const [rawLow, rawExp, inv] = await Promise.all([
+  const [rawLow, rawExp] = await Promise.all([
     apiRequest('/reports/low-stock').catch(() => []),
-    apiRequest('/reports/expiring-batches?days=30').catch(() => []),
-    getInventory().catch(() => ({ items: [] })),
+    apiRequest('/reports/expiring-batches?days=30&include_expired=true').catch(() => []),
   ]);
 
   const lowStock = normalizeArray(rawLow).map((item) => ({
@@ -261,35 +262,22 @@ export const getAlerts = async () => {
   }));
 
   const now = new Date();
-  const expiredFromInv = (inv.items || [])
-    .filter((i) => i.quantity > 0 && i.expiryDate && new Date(i.expiryDate) <= now)
-    .map((i) => ({
-      branchId: i.branchId,
-      branchName: i.branchName,
-      medicineId: i.medicineId,
-      medicineName: i.medicineName,
-      batchNumber: i.batchNumber,
-      expiryDate: i.expiryDate,
-      quantity: i.quantity,
-      daysToExpiry: Math.floor((new Date(i.expiryDate) - now) / 86400000),
-    }));
-
-  const expiringSoon = normalizeArray(rawExp)
-    .map((item) => {
-      const expStr = String(item.expiry_date || '').slice(0, 10);
-      const daysLeft = item.days_until_expiry ?? Math.ceil((new Date(expStr) - now) / 86400000);
-      return {
-        branchId: item.branch_id,
-        branchName: item.branch_name,
-        medicineId: item.medicine_id,
-        medicineName: item.medicine_name,
-        batchNumber: item.batch_number,
-        expiryDate: expStr,
-        quantity: Number(item.quantity || 0),
-        daysToExpiry: Number(daysLeft),
-      };
-    })
-    .filter((item) => item.daysToExpiry > 0);
+  const allExpRows = normalizeArray(rawExp).map((item) => {
+    const expStr = String(item.expiry_date || '').slice(0, 10);
+    const daysLeft = item.days_until_expiry ?? Math.ceil((new Date(expStr) - now) / 86400000);
+    return {
+      branchId: item.branch_id,
+      branchName: item.branch_name,
+      medicineId: item.medicine_id,
+      medicineName: item.medicine_name,
+      batchNumber: item.batch_number,
+      expiryDate: expStr,
+      quantity: Number(item.quantity || 0),
+      daysToExpiry: Number(daysLeft),
+    };
+  });
+  const expiredFromInv = allExpRows.filter((item) => item.daysToExpiry <= 0);
+  const expiringSoon = allExpRows.filter((item) => item.daysToExpiry > 0);
 
   const expiringBatches = [...expiredFromInv, ...expiringSoon];
   return {
@@ -549,7 +537,7 @@ export const getReportsOverview = async () => {
 
   const isAdminUser = canManageAdmin(getUser());
   const [inv, salesRows, rawSales, auditRows, branchRows] = await Promise.all([
-    getInventory().catch(() => ({ items: [] })),
+    getInventory({ page: 1, limit: 200 }).catch(() => ({ items: [] })),
     canViewSales ? apiRequest('/reports/sales-summary').catch(() => []) : Promise.resolve([]),
     canViewSales ? apiRequest('/sales?type=sale&limit=100').catch(() => []) : Promise.resolve([]),
     isAdminUser
@@ -669,7 +657,7 @@ export const askChatbotStream = async (
   question,
   branchId = null,
   history = [],
-  { onStatus, onChunk } = {},
+  { onStatus, onChunk, signal } = {},
 ) => {
   if (USE_MOCK) {
     const res = await askChatbot(question, branchId, history);
@@ -681,6 +669,7 @@ export const askChatbotStream = async (
   const token = getToken();
   const response = await fetch(`${baseUrl}/chatbot/ask-stream`, {
     method: 'POST',
+    signal,
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -691,6 +680,19 @@ export const askChatbotStream = async (
       ...(branchId ? { branch_id: Number(branchId) } : {}),
     }),
   });
+
+  if (response.status === 401) {
+    clearSession();
+    if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
+      window.location.assign('/login');
+    }
+    throw new Error('Session expired. Please sign in again.');
+  }
+
+  if (response.status >= 400 && response.status < 500) {
+    const errPayload = await response.json().catch(() => null);
+    throw new Error(errPayload?.message || `Request failed (${response.status})`);
+  }
 
   if (!response.ok || !response.body) {
     const fallback = await askChatbot(question, branchId, history);
@@ -708,19 +710,20 @@ export const askChatbotStream = async (
     const { value, done } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
-    const frames = buffer.split('\n\n');
+    const frames = buffer.split(/\r?\n\r?\n/);
     buffer = frames.pop() || '';
 
     for (const frame of frames) {
-      const lines = frame.split('\n');
+      const lines = frame.split(/\r?\n/);
       let eventName = 'message';
-      let dataStr = '';
+      const dataLines = [];
       for (const l of lines) {
         if (l.startsWith('event:')) eventName = l.slice(6).trim();
-        else if (l.startsWith('data:')) dataStr += l.slice(5).trim();
+        else if (l.startsWith('data:')) dataLines.push(l.slice(5).trim());
       }
+      const dataStr = dataLines.join('\n');
       if (!dataStr) continue;
-      let parsed = null;
+      let parsed;
       try {
         parsed = JSON.parse(dataStr);
       } catch {

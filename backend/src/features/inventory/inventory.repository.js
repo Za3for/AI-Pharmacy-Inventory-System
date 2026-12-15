@@ -118,7 +118,7 @@ const findInventory = async (filters = {}) => {
     };
   }
 
-  const [rows] = await pool.execute(`${selectSql}${fromSql}${whereSql}${orderSql}`, params);
+  const [rows] = await pool.execute(`${selectSql}${fromSql}${whereSql}${orderSql} LIMIT 1000`, params);
   return rows;
 };
 
@@ -750,7 +750,13 @@ const insertLocationTransferTx = async (
   return result.insertId;
 };
 
-const reconcileSellableLocationsTx = async (conn, branchId, batchId, newTotalQty = null) => {
+const reconcileSellableLocationsTx = async (
+  conn,
+  branchId,
+  batchId,
+  newTotalQty = null,
+  { includeNonSellable = false, preferNonSellableFirst = false } = {},
+) => {
   if (!conn || typeof conn.execute !== "function") return;
   try {
     let targetTotal = newTotalQty;
@@ -763,13 +769,17 @@ const reconcileSellableLocationsTx = async (conn, branchId, batchId, newTotalQty
     }
     targetTotal = Math.max(0, Number(targetTotal));
 
+    const orderBy = preferNonSellableFirst
+      ? `ORDER BY bl.is_sellable ASC, bl.is_default DESC, ils.quantity DESC, ils.location_id ASC`
+      : `ORDER BY bl.is_sellable DESC, bl.is_default DESC, ils.quantity DESC, ils.location_id ASC`;
+
     const [locRows] = await conn.execute(
       `SELECT ils.loc_stock_id, ils.location_id, ils.quantity, bl.is_sellable, bl.is_default
        FROM inventory_location_stock ils
        INNER JOIN branch_locations bl
          ON bl.branch_id = ils.branch_id AND bl.location_id = ils.location_id
        WHERE ils.branch_id = ? AND ils.batch_id = ? AND ils.quantity > 0
-       ORDER BY bl.is_sellable DESC, bl.is_default DESC, ils.quantity DESC, ils.location_id ASC
+       ${orderBy}
        FOR UPDATE`,
       [branchId, batchId],
     );
@@ -779,10 +789,11 @@ const reconcileSellableLocationsTx = async (conn, branchId, batchId, newTotalQty
     let excess = totalAllocated - targetTotal;
     if (excess <= 0) return;
 
-    // Only deduct from sellable locations; never silently drain Quarantine (is_sellable = 0).
+    // For customer sales & inter-branch transfers, deduct ONLY from sellable locations (never drain Quarantine).
+    // For scrap, supplier returns, cycle counts & adjustments, allow deducting Quarantine first when requested.
     for (const row of locRows) {
       if (excess <= 0) break;
-      if (!row.is_sellable) continue;
+      if (!includeNonSellable && !row.is_sellable) continue;
       const take = Math.min(excess, Number(row.quantity || 0));
       if (take <= 0) continue;
       await conn.execute(

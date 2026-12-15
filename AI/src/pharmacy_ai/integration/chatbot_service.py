@@ -114,19 +114,36 @@ _SEVERITY_LABELS_AR = {
 }
 
 
+_CLINICAL_INVENTORY_EXCLUSION_RE = re.compile(
+    r"(?:lactated\s+ringer|calcium\s+lactate|sodium\s+lactate|diagnostic\s+(?:kit|kits|strip|strips|test|tests)|dosage\s+form)",
+    re.IGNORECASE,
+)
+
 _CLINICAL_SAFETY_RE = re.compile(
     r"(?:"
-    r"جرعة|جرعات|ينفع\s+لحامل|للحامل|حامل|رضاعة|مرضع|تفاعل\s*دوائ|تفاعلات\s*دوائ|"
+    r"جرعة|جرعات|ينفع\s+لحامل|للحامل|رضاعة|مرضع|تفاعل\s*دوائ|تفاعلات\s*دوائ|تعارض\s+بين|"
     r"أعراض\s*جانبية|اعراض\s*جانبية|بديل\s*طبي|بديل\s*علاجي|تشخيص|مناسب\s*لطفل|لطفل\s*عمر|"
-    r"dosage|dose\s+for|pregnan|breastfeed|lactat|drug\s+interaction|side\s+effect|"
-    r"contraindicat|prescribe|diagnos|safe\s+for\s+(?:child|baby|infant|pregnan)"
+    r"اخد\s+كام\s+(?:حباية|قرص|كبسولة)|علاج\s+لل?(?:صداع|سخونية|برد|حساسية|كحة)|حساسية\s+من|"
+    r"\bdosage\b|\bdose\s+for\b|\bpregnan\w*|\bbreastfeed\w*|\blactat(?:ion|ing)\b|"
+    r"\bdrug\s+interaction|\bside\s+effect|\bcontraindicat\w*|\bprescribe\b|\bdiagnos(?:e|is|ing)\b|"
+    r"\boverdose\b|\ballergic\s+to\b|\bhow\s+many\s+(?:pills|tablets|capsules)\b.{0,40}\b(?:should|can)\s+(?:i|we|a\s+patient|a\s+child|someone)\s+take|"
+    r"\bsafe\s+for\s+(?:child|baby|infant|pregnan)|\bwhat\s+treats\b|\bcan\s+i\s+mix\b"
     r")",
     re.IGNORECASE,
 )
 
 
-def _is_clinical_medical_query(question: str) -> bool:
-    return bool(_CLINICAL_SAFETY_RE.search(question or ""))
+def _is_clinical_medical_query(question: str, history: list[dict[str, Any]] | None = None) -> bool:
+    texts = [question or ""]
+    if history:
+        for turn in history[-4:]:
+            if isinstance(turn, dict) and str(turn.get("role", "")).lower() == "user":
+                texts.append(str(turn.get("text") or turn.get("content") or ""))
+    for txt in texts:
+        cleaned = _CLINICAL_INVENTORY_EXCLUSION_RE.sub(" ", txt)
+        if _CLINICAL_SAFETY_RE.search(cleaned):
+            return True
+    return False
 
 
 def _is_arabic(question: str, context: dict[str, Any] | None = None) -> bool:
@@ -215,7 +232,7 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
         )
         return {"answer": msg, "data": {}}
 
-    if _is_clinical_medical_query(question):
+    if _is_clinical_medical_query(question, history):
         msg = (
             "⚠️ تنبيه سلامة طبية: أنا مساعد ذكي لإدارة المخزون وتشغيل الصيدلية فقط، ولا أقدّم نصائح طبية أو جرعات أو استشارات للحمل أو تفاعلات دوائية. "
             "يرجى الرجوع للصيدلي المختص أو مرجع طبي معتمد."
@@ -441,8 +458,16 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
             lines = ["• No expired or expiring batches within 90 days."]
         return {"answer": f"{branch_label} — Expiring & Expired Batches ({len(exp_rows)}):\n" + "\n".join(lines), "data": {"expiring": exp_rows}}
 
-    # 6. Sales Summary (30 days)
+    # 6. Sales Summary (30 days) — RBAC: admin/manager/agent only
     if any(w in lowered for w in _SALES_WORDS):
+        role_name = str((context or {}).get("roleName") or "").lower()
+        if role_name and role_name not in ("admin", "manager", "agent"):
+            denied_msg = (
+                "عذراً، تقارير المبيعات والإيرادات المالية متاحة لمدير الفرع أو الأدمن فقط."
+                if is_ar
+                else "Access denied: sales revenue and financial summaries require a manager or admin role."
+            )
+            return {"answer": denied_msg, "data": {"access_denied": True}}
         branch_filter = "AND s.branch_id = %s" if branch_id is not None else ""
         params = [int(branch_id)] if branch_id is not None else []
         sales_rows = _sql_query(
@@ -666,9 +691,11 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                     spec.loader.exec_module(mod)
                     backend_user = payload.get("backend_db_user")
                     self._send(200, mod.run_simulation_suite(backend_db_user=str(backend_user) if backend_user else None))
-                else:
+                elif route in ("", "/ask", "/chat"):
                     history = payload.get("history") if isinstance(payload.get("history"), list) else None
                     self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, effective_config, date.today(), history=history))
+                else:
+                    self._send(404, {"error": "not found"})
             except Exception as error:  # the backend falls back to its built-in assistant on non-2xx
                 self._send(500, {"error": type(error).__name__})
             finally:

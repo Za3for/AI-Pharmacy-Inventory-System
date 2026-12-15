@@ -224,7 +224,8 @@ const getSurplusStockReport = async ({
      GROUP BY br.branch_id, br.branch_name, m.medicine_id, m.medicine_name, m.unit, COALESCE(op.min_quantity, m.minimum_stock)
      HAVING usable_available_quantity >= (GREATEST(minimum_stock, 1) * ?)
         AND (usable_available_quantity - minimum_stock) >= ?
-     ORDER BY (usable_available_quantity - minimum_stock) DESC, br.branch_id ASC`,
+     ORDER BY (usable_available_quantity - minimum_stock) DESC, br.branch_id ASC
+     LIMIT 500`,
     params,
   );
 
@@ -495,6 +496,8 @@ const getAiRoiSummary = async ({ branchId = null, days = 30, aiOnly = false } = 
        ti.quantity AS transferred_qty,
        b.purchase_price,
        b.selling_price,
+       b.expiry_date,
+       COALESCE(t.completed_at, t.requested_at) AS completed_at,
        DATEDIFF(b.expiry_date, DATE(COALESCE(t.completed_at, t.requested_at))) AS days_to_expiry_at_transfer,
        (r.recommendation_id IS NOT NULL) AS is_ai_recommended,
        COALESCE((
@@ -510,7 +513,7 @@ const getAiRoiSummary = async ({ branchId = null, days = 30, aiOnly = false } = 
            AND sm.batch_id = ti.batch_id
            AND sm.movement_type IN ('sale', 'return')
            AND sm.created_at >= COALESCE(t.completed_at, t.requested_at)
-           AND DATE(sm.created_at) <= b.expiry_date
+           AND DATE(sm.created_at) < b.expiry_date
        ), 0) AS sold_after_transfer
      FROM transfers t
      INNER JOIN transfer_items ti ON ti.transfer_id = t.transfer_id
@@ -520,9 +523,24 @@ const getAiRoiSummary = async ({ branchId = null, days = 30, aiOnly = false } = 
      WHERE t.status = 'completed'
        AND COALESCE(t.completed_at, t.requested_at) >= DATE_SUB(NOW(), INTERVAL ? DAY)
        ${branchClause}
-       ${aiClause}`,
+       ${aiClause}
+     ORDER BY COALESCE(t.completed_at, t.requested_at) ASC, t.transfer_id ASC`,
     transferParams,
   );
+
+  // HIGH-03: Prevent cross-transfer double-counting when the same (destination_branch_id, batch_id)
+  // is transferred multiple times in the window by capping cumulative attributed sales across transfers
+  // to the actual total net sales observed since the earliest transfer of that (branch, batch).
+  const remainingSalesPool = new Map();
+  for (const row of transferRows || []) {
+    const key = `${row.destination_branch_id}:${row.batch_id}`;
+    const observed = Math.max(0, Number(row.sold_after_transfer || 0));
+    if (!remainingSalesPool.has(key)) {
+      // Because rows are ordered chronologically ASC, the earliest transfer's `sold_after_transfer`
+      // is the exact upper bound of all net sales occurring after the first transfer of this batch.
+      remainingSalesPool.set(key, observed);
+    }
+  }
 
   const writeOffParams = [];
   let writeOffBranchClause = "";
@@ -548,10 +566,14 @@ const getAiRoiSummary = async ({ branchId = null, days = 30, aiOnly = false } = 
   let aiTransferItemsCount = 0;
 
   for (const row of transferRows || []) {
+    const key = `${row.destination_branch_id}:${row.batch_id}`;
     const qty = Math.max(0, Number(row.transferred_qty || 0));
     const purchasePrice = Math.max(0, Number(row.purchase_price || 0));
     const sellingPrice = Math.max(0, Number(row.selling_price || 0));
-    const soldAttributed = Math.min(qty, Math.max(0, Number(row.sold_after_transfer || 0)));
+    const rowEligibleSales = Math.max(0, Number(row.sold_after_transfer || 0));
+    const poolLeft = remainingSalesPool.get(key) ?? 0;
+    const soldAttributed = Math.min(qty, rowEligibleSales, poolLeft);
+    remainingSalesPool.set(key, Math.max(0, poolLeft - soldAttributed));
     const daysLeft = Number(row.days_to_expiry_at_transfer);
     const isNearExpiry = Number.isFinite(daysLeft) && daysLeft <= nearExpiryDays;
 

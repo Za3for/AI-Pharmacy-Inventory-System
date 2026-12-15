@@ -79,13 +79,20 @@ export function printSaleReceipt({
   </div>
   ${notes ? `<div class="note"><strong>${isAr ? 'ملاحظات:' : 'Notes:'}</strong> ${escapeHtml(notes)}</div>` : ''}
   <div class="footer">${isAr ? 'نتمنى لكم دوام الصحة والعافية' : 'Thank you — Wishing you good health'}</div>
-  <script>window.onload = function(){ window.print(); };</script>
 </body>
 </html>`;
 
   win.document.open();
   win.document.write(html);
   win.document.close();
+  win.focus();
+  setTimeout(() => {
+    try {
+      win.print();
+    } catch {
+      // ignore if user closed popup before print dialog opened
+    }
+  }, 150);
   return true;
 }
 
@@ -166,12 +173,19 @@ export function printOperationDocument({
     <div class="sig-line">${isAr ? 'توقيع المسؤول / المرسل' : 'Prepared / Dispatched By'}</div>
     <div class="sig-line">${isAr ? 'توقيع المستلم' : 'Received / Verified By'}</div>
   </div>
-  <script>window.onload = function(){ window.print(); };</script>
 </body>
 </html>`;
 
   win.document.open();
   win.document.write(html);
   win.document.close();
+  win.focus();
+  setTimeout(() => {
+    try {
+      win.print();
+    } catch {
+      // ignore if user closed popup before print dialog opened
+    }
+  }, 150);
   return true;
 }

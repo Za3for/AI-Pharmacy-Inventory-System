@@ -1,7 +1,7 @@
 const scheduler = require("./monitoring.scheduler");
 
 const getStatus = async (req, res) => {
-  const data = await scheduler.getStatus();
+  const data = await scheduler.getStatus(req.user);
   return res.status(200).json({ success: true, data });
 };
 

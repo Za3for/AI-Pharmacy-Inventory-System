@@ -33,9 +33,15 @@ export const clearSession = () => {
   try {
     sessionStorage.removeItem(STORAGE_KEY);
     if (prevUserId) {
+      sessionStorage.removeItem(`pharmacy_chatbot_threads_${prevUserId}`);
       localStorage.removeItem(`pharmacy_chatbot_threads_${prevUserId}`);
     }
+    sessionStorage.removeItem('pharmacy_chatbot_threads_guest');
     localStorage.removeItem('pharmacy_chatbot_threads_guest');
+    sessionStorage.removeItem('ai_monitoring_admin_audit');
+    sessionStorage.removeItem('ai_monitoring_agent_overrides');
+    localStorage.removeItem('ai_monitoring_admin_audit');
+    localStorage.removeItem('ai_monitoring_agent_overrides');
   } catch {
     // ignore storage errors
   }

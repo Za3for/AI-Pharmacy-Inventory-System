@@ -40,6 +40,75 @@ class BacktestReport(BaseModel):
     items: list[BacktestItemResult] = Field(default_factory=list)
 
 
+class _CutoffSnapshotRepository:
+    """Read-only point-in-time adapter frozen at `cutoff` to prevent look-ahead leakage into N2/N3/Agents."""
+
+    def __init__(
+        self,
+        inner: InventoryReadRepository,
+        cutoff: date,
+        cutoff_stock_by_key: dict[tuple[str, str], float],
+    ) -> None:
+        self._inner = inner
+        self._cutoff = cutoff
+        self._cutoff_stock = cutoff_stock_by_key
+
+    def get_branches(self):
+        return self._inner.get_branches()
+
+    def get_medicines(self):
+        return self._inner.get_medicines()
+
+    def get_batches(self, branch_id=None, medicine_id=None):
+        raw = self._inner.get_batches(branch_id=branch_id, medicine_id=medicine_id)
+        by_key: dict[tuple[str, str], list] = defaultdict(list)
+        for b in raw:
+            by_key[(b.branch_id, b.medicine_id)].append(b)
+        adjusted = []
+        for key, b_list in by_key.items():
+            if key not in self._cutoff_stock:
+                adjusted.extend(b_list)
+                continue
+            target = max(0.0, float(self._cutoff_stock[key]))
+            current_sum = sum(float(b.quantity) for b in b_list)
+            if abs(current_sum - target) <= 1e-9:
+                adjusted.extend(b_list)
+                continue
+            # Scale/adjust batch quantities proportionally so N2/N3 see cutoff stock, not post-holdout stock
+            if current_sum > 0:
+                ratio = target / current_sum
+                for b in b_list:
+                    new_qty = round(float(b.quantity) * ratio, 4)
+                    new_res = min(float(b.reserved_quantity), new_qty)
+                    status = "EXPIRED" if b.expiry_date <= self._cutoff else ("ACTIVE" if b.status == "EXPIRED" else b.status)
+                    adjusted.append(b.model_copy(update={"quantity": new_qty, "reserved_quantity": new_res, "status": status}))
+            elif b_list:
+                first = b_list[0]
+                adjusted.append(first.model_copy(update={"quantity": target, "reserved_quantity": 0.0, "status": "ACTIVE" if first.expiry_date > self._cutoff else "EXPIRED"}))
+                adjusted.extend(b_list[1:])
+        return adjusted
+
+    def get_sales_history(self, start_date=None, end_date=None, branch_id=None, medicine_id=None):
+        capped_end = min(end_date, self._cutoff) if end_date is not None else self._cutoff
+        return self._inner.get_sales_history(start_date=start_date, end_date=capped_end, branch_id=branch_id, medicine_id=medicine_id)
+
+    def get_inventory_transactions(self, start_at=None, end_at=None, branch_id=None, medicine_id=None):
+        cutoff_dt = datetime.combine(self._cutoff, time(23, 59, 59))
+        if end_at is not None and end_at.tzinfo is not None:
+            cutoff_dt = cutoff_dt.replace(tzinfo=end_at.tzinfo)
+        capped_end = min(end_at, cutoff_dt) if end_at is not None else cutoff_dt
+        return self._inner.get_inventory_transactions(start_at=start_at, end_at=capped_end, branch_id=branch_id, medicine_id=medicine_id)
+
+    def get_confirmed_transfers(self, branch_id=None, medicine_id=None, statuses=None):
+        return []
+
+    def get_open_purchase_orders(self, branch_id=None, medicine_id=None):
+        return []
+
+    def __getattr__(self, name: str):
+        return getattr(self._inner, name)
+
+
 def run_historical_backtest(
     repo: InventoryReadRepository,
     config: PolicyConfig,
@@ -52,17 +121,7 @@ def run_historical_backtest(
         raise ValueError("holdout_days must be >= 1")
     cutoff = as_of - timedelta(days=holdout_days)
 
-    demand_results = calculate_all_demand_metrics(repo, config, cutoff)
-    n3_results = calculate_all_surplus_deficit(demand_results, repo, config, cutoff)
-    pipelines = run_inventory_pipeline_batch(demand_results, n3_results, repo, config, cutoff)
-    pipeline_by_key = {(p.decision.branch_id, p.decision.medicine_id): p for p in pipelines}
-
-    holdout_sales = repo.get_sales_history(start_date=cutoff + timedelta(days=1), end_date=as_of)
-    actual_by_key: dict[tuple[str, str], float] = defaultdict(float)
-    for s in holdout_sales:
-        actual_by_key[(s.branch_id, s.medicine_id)] += s.net_quantity_sold
-
-    # Reconstruct true stock at cutoff from inventory ledger instead of `available_stock + actual`
+    # Reconstruct point-in-time cutoff stock BEFORE running N2/N3/Agents (prevents look-ahead leakage!)
     cutoff_end_dt = datetime.combine(cutoff, time(23, 59, 59))
     holdout_start_dt = datetime.combine(cutoff + timedelta(days=1), time(0, 0, 0))
     as_of_end_dt = datetime.combine(as_of, time(23, 59, 59))
@@ -79,6 +138,18 @@ def run_historical_backtest(
         k = (tx.branch_id, tx.medicine_id)
         holdout_net_delta[k] += float(tx.quantity_delta)
         has_holdout_tx.add(k)
+
+    snapshot_repo = _CutoffSnapshotRepository(repo, cutoff, last_balance_at_cutoff)
+
+    demand_results = calculate_all_demand_metrics(snapshot_repo, config, cutoff)
+    n3_results = calculate_all_surplus_deficit(demand_results, snapshot_repo, config, cutoff)
+    pipelines = run_inventory_pipeline_batch(demand_results, n3_results, snapshot_repo, config, cutoff)
+    pipeline_by_key = {(p.decision.branch_id, p.decision.medicine_id): p for p in pipelines}
+
+    holdout_sales = repo.get_sales_history(start_date=cutoff + timedelta(days=1), end_date=as_of)
+    actual_by_key: dict[tuple[str, str], float] = defaultdict(float)
+    for s in holdout_sales:
+        actual_by_key[(s.branch_id, s.medicine_id)] += s.net_quantity_sold
 
     expired_by_key: dict[tuple[str, str], float] = defaultdict(float)
     for b in repo.get_batches():

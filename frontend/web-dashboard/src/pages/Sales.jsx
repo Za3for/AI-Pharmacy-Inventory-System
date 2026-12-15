@@ -281,7 +281,9 @@ export default function Sales() {
   };
 
   const scanHandlerRef = useRef(processScannedCode);
-  scanHandlerRef.current = processScannedCode;
+  useEffect(() => {
+    scanHandlerRef.current = processScannedCode;
+  });
 
   // Real USB / Serial hardware scanner connection monitoring (WebUSB / Web Serial in Chrome & Edge)
   useEffect(() => {
@@ -904,7 +906,7 @@ export default function Sales() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-soft)' }}>
               <div style={{ fontSize: '15px', fontWeight: 800, color: '#34d399' }}>
                 {tr('Checkout Total:', 'إجمالي الفاتورة:')}{' '}
-                EGP {Math.round(cart.length > 0 ? cartTotal : estimatedTotal).toLocaleString()}
+                EGP {Number(cart.length > 0 ? cartTotal : estimatedTotal).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </div>
               <Button type="submit" disabled={submitting || (cart.length === 0 && !selectedMedId)}>
                 <ShoppingCart size={15} />{' '}

@@ -4,6 +4,7 @@ const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const BASE_THROTTLE_DELAY_MS = 250;
 const MAX_THROTTLE_DELAY_MS = 2000;
+const MAX_STORE_ENTRIES = 10000;
 
 const attemptsStore = new Map();
 
@@ -19,9 +20,11 @@ const cleanupTimer = setInterval(() => {
 }, LOCKOUT_DURATION_MS);
 cleanupTimer.unref();
 
+// MED-05: Scope hard lockouts per (IP, email) so an external attacker cannot remotely lock out
+// legitimate pharmacy staff/admins logging in from their branch IP.
 const buildKeys = (email, ip) => {
   const normalizedIp = ip || "unknown";
-  return [`acct:${email}`, `ip_acct:${normalizedIp}:${email}`];
+  return [`ip_acct:${normalizedIp}:${email}`];
 };
 
 const getActiveLock = (email, ip) => {
@@ -78,6 +81,10 @@ const recordFailedLogin = async (email, ip = "unknown", options = {}) => {
     const lockedUntil =
       count >= MAX_FAILED_ATTEMPTS ? now + LOCKOUT_DURATION_MS : null;
 
+    if (attemptsStore.size >= MAX_STORE_ENTRIES && !attemptsStore.has(key)) {
+      const oldestKey = attemptsStore.keys().next().value;
+      if (oldestKey !== undefined) attemptsStore.delete(oldestKey);
+    }
     attemptsStore.set(key, {
       count,
       lastAttemptAt: now,

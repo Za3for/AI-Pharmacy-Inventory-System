@@ -9,6 +9,7 @@ const GET_CACHE_TTL_MS = 15_000;
 const GET_CACHE_MAX_ENTRIES = 120;
 const inFlightGets = new Map();
 const getCache = new Map();
+let cacheGeneration = 0;
 
 const isCacheableGet = (path, options) => {
   const method = String(options.method || 'GET').toUpperCase();
@@ -25,6 +26,7 @@ const isCacheableGet = (path, options) => {
 };
 
 export function clearApiCache() {
+  cacheGeneration += 1;
   getCache.clear();
 }
 
@@ -37,8 +39,11 @@ export async function apiRequest(path, options = {}) {
   const cacheKey = cacheable ? `${token || 'anon'}|${options.raw ? 'raw' : 'data'}|${path}` : null;
 
   if (method !== 'GET') {
+    cacheGeneration += 1;
     getCache.clear();
   }
+
+  const startGen = cacheGeneration;
 
   if (cacheKey) {
     const cached = getCache.get(cacheKey);
@@ -83,7 +88,7 @@ export async function apiRequest(path, options = {}) {
     }
 
     const result = options.raw ? payload : payload?.data;
-    if (cacheKey) {
+    if (cacheKey && startGen === cacheGeneration) {
       if (getCache.size >= GET_CACHE_MAX_ENTRIES) {
         const oldestKey = getCache.keys().next().value;
         if (oldestKey) getCache.delete(oldestKey);

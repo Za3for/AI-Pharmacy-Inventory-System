@@ -322,14 +322,19 @@ def load_effective_policy_config(
 
     effective = base
     if raw_overrides:
+        import sys as _sys
+
         data = base.model_dump(mode="python")
         for key, val in raw_overrides.items():
             section, field = _DB_POLICY_OVERRIDES[key]
-            data[section][field]["value"] = val
-        try:
-            effective = PolicyConfig.model_validate(data)
-        except Exception:
-            effective = base
+            candidate = {k: (dict(v) if isinstance(v, dict) else v) for k, v in data.items()}
+            candidate[section] = {k: (dict(v) if isinstance(v, dict) else v) for k, v in data[section].items()}
+            candidate[section][field] = dict(data[section][field], value=val)
+            try:
+                effective = PolicyConfig.model_validate(candidate)
+                data = effective.model_dump(mode="python")
+            except Exception as exc:
+                print(f"[config] Ignoring invalid DB policy override {key}={val!r}: {exc}", file=_sys.stderr, flush=True)
 
     if cache_key is not None:
         with _EFFECTIVE_POLICY_LOCK:
