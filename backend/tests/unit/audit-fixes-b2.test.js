@@ -160,3 +160,38 @@ test("LOW-01: chatbotController.askStream sanitizes unexpected internal error me
     chatbotService.askChatbot = origAsk;
   }
 });
+
+test("Telemetry rolling window: getAgentsTelemetry computes success/avg over latest 20 runs only", async () => {
+  const origGetSettings = monitoringRepo.getSettings;
+  const origGetExecs = monitoringRepo.getExecutions;
+
+  monitoringRepo.getSettings = async () => ({ enabled: true, is_paused: false, next_run_at: null });
+  // 20 recent Healthy runs (2000ms) followed by 50 old Failed runs (60000ms)
+  const fakeExecs = [
+    ...Array.from({ length: 20 }, (_, i) => ({
+      agent_id: "monitoring-agent",
+      status: "Healthy",
+      duration_ms: 2000,
+      started_at: `2026-12-15T19:${String(20 - i).padStart(2, "0")}:00Z`,
+    })),
+    ...Array.from({ length: 50 }, (_, i) => ({
+      agent_id: "monitoring-agent",
+      status: "Failed",
+      duration_ms: 60000,
+      started_at: `2026-12-14T10:${String(i).padStart(2, "0")}:00Z`,
+    })),
+  ];
+  monitoringRepo.getExecutions = async () => fakeExecs;
+
+  try {
+    const telemetry = await monitoringScheduler.getAgentsTelemetry();
+    const mon = telemetry.find((a) => a.agent_id === "monitoring-agent");
+    assert.equal(mon.total_executions, 20);
+    assert.equal(mon.successful_executions, 20);
+    assert.equal(mon.failed_executions, 0);
+    assert.equal(mon.avg_execution_duration_ms, 2000);
+  } finally {
+    monitoringRepo.getSettings = origGetSettings;
+    monitoringRepo.getExecutions = origGetExecs;
+  }
+});

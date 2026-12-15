@@ -251,3 +251,15 @@ def test_med01_load_effective_policy_config_validates_keys_independently():
     # Corrupted safety_stock_days must be ignored without wiping valid cycle_cover_days=22
     assert effective.inventory_policy.safety_stock_days.value == base.inventory_policy.safety_stock_days.value
     assert effective.inventory_policy.cycle_cover_days.value == 22
+
+
+def test_gemini_fallback_model_candidates_and_transient_detection():
+    from pharmacy_ai.chatbot.llm_copilot import _build_model_candidates, _is_transient_model_error
+
+    candidates = _build_model_candidates("gemini-3.5-flash-lite")
+    assert candidates[0] == "gemini-3.5-flash-lite"
+    assert "gemini-2.5-flash" in candidates
+    assert _is_transient_model_error(RuntimeError("ServerError: 503 UNAVAILABLE")) is True
+    assert _is_transient_model_error(RuntimeError("429 RESOURCE_EXHAUSTED")) is True
+    assert _is_transient_model_error(ValueError("Invalid API key")) is False
+

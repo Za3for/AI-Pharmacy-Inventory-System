@@ -423,11 +423,13 @@ async function getAgentsTelemetry() {
   const ids = ["monitoring-agent", "decision-agent", "validation-agent"];
   return ids.map((id) => {
     const runs = executions.filter((e) => e.agent_id === id);
-    const total = runs.length;
-    const success = runs.filter((e) => e.status !== "Failed").length;
-    const failed = runs.filter((e) => e.status === "Failed").length;
+    // Rolling window of latest 20 runs so current health & latency aren't skewed by old resolved incidents.
+    const recentRuns = runs.slice(0, 20);
+    const total = recentRuns.length;
+    const success = recentRuns.filter((e) => e.status !== "Failed").length;
+    const failed = recentRuns.filter((e) => e.status === "Failed").length;
     const avgDurationMs =
-      total > 0 ? Math.round(runs.reduce((s, r) => s + Number(r.duration_ms || 0), 0) / total) : 0;
+      total > 0 ? Math.round(recentRuns.reduce((s, r) => s + Number(r.duration_ms || 0), 0) / total) : 0;
     const latest = runs[0] || null;
     const lastSuccess = runs.find((e) => e.status !== "Failed") || null;
 

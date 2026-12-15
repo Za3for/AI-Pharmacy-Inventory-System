@@ -29,7 +29,27 @@ from .tools import (
 )
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_FALLBACK_GEMINI_MODELS = ("gemini-2.5-flash", "gemini-2.0-flash")
 MAX_TOOL_ROUNDS = 5
+
+
+def _is_transient_model_error(exc: Exception) -> bool:
+    msg = f"{type(exc).__name__}: {exc}".upper()
+    return any(tok in msg for tok in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "OVERLOADED"))
+
+
+def _build_model_candidates(primary_model: str) -> list[str]:
+    raw_fb = os.getenv("GEMINI_FALLBACK_MODELS", "")
+    fallbacks = (
+        [m.strip() for m in raw_fb.split(",") if m.strip()]
+        if raw_fb.strip()
+        else list(DEFAULT_FALLBACK_GEMINI_MODELS)
+    )
+    candidates: list[str] = []
+    for m in [primary_model, *fallbacks]:
+        if m and m not in candidates:
+            candidates.append(m)
+    return candidates
 
 _AR_MED_ALIASES = {
     "بنادول": "panadol",
@@ -477,13 +497,37 @@ def try_gemini_copilot(
 
         called_tools: list[str] = []
         last_tool_data: dict[str, Any] = {}
+        model_candidates = _build_model_candidates(model_name)
+        active_model_idx = 0
 
         for _ in range(MAX_TOOL_ROUNDS):
-            response = client.models.generate_content(
-                model=model_name,
-                contents=contents,
-                config=gen_config,
-            )
+            response = None
+            last_exc: Exception | None = None
+            while active_model_idx < len(model_candidates):
+                curr_model = model_candidates[active_model_idx]
+                try:
+                    response = client.models.generate_content(
+                        model=curr_model,
+                        contents=contents,
+                        config=gen_config,
+                    )
+                    break
+                except Exception as call_exc:
+                    last_exc = call_exc
+                    if _is_transient_model_error(call_exc) and active_model_idx + 1 < len(model_candidates):
+                        next_model = model_candidates[active_model_idx + 1]
+                        print(
+                            f"[llm_copilot] {curr_model} unavailable ({type(call_exc).__name__}), switching to fallback model {next_model}",
+                            file=sys.stderr,
+                            flush=True,
+                        )
+                        active_model_idx += 1
+                        continue
+                    raise
+            if response is None and last_exc is not None:
+                raise last_exc
+
+            active_model = model_candidates[active_model_idx]
             function_calls = getattr(response, "function_calls", None) or []
             if not function_calls:
                 answer_text = (getattr(response, "text", None) or "").strip()
@@ -494,7 +538,7 @@ def try_gemini_copilot(
                     "source": "gemini_copilot",
                     "action_card": pending_action_card,
                     "data": {
-                        "model": model_name,
+                        "model": active_model,
                         "tools_used": called_tools,
                         "tool_results": last_tool_data,
                     },
