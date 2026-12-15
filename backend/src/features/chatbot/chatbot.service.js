@@ -269,6 +269,7 @@ const askChatbot = async ({ question, branch_id, history = [] }, user) => {
           data: external?.data ?? null,
         };
       }
+      console.error(`[chatbot] AI service returned HTTP ${response.status}; falling back to built-in SQL assistant.`);
     } catch (error) {
       console.error(
         "[chatbot] AI service failed, falling back to built-in SQL assistant:",

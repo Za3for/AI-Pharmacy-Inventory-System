@@ -691,7 +691,7 @@ def make_server(repo_factory: Callable[[], tuple[InventoryReadRepository, Callab
                     spec.loader.exec_module(mod)
                     backend_user = payload.get("backend_db_user")
                     self._send(200, mod.run_simulation_suite(backend_db_user=str(backend_user) if backend_user else None))
-                elif route in ("", "/ask", "/chat"):
+                elif route in ("", "/ask", "/chat", "/chatbot", "/chatbot/ask", "/api/chatbot/ask"):
                     history = payload.get("history") if isinstance(payload.get("history"), list) else None
                     self._send(200, answer_question(str(payload.get("question", "")), payload.get("context"), repo, effective_config, date.today(), history=history))
                 else:
