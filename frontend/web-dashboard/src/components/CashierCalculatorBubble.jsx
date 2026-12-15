@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { Calculator, Delete, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Calculator, Delete, GripHorizontal, X } from 'lucide-react';
 import { usePreferences } from '../services/preferences';
 
 function evaluateSafeExpression(expr) {
@@ -84,6 +85,11 @@ export default function CashierCalculatorBubble() {
   const [open, setOpen] = useState(false);
   const [display, setDisplay] = useState('0');
   const [justEvaluated, setJustEvaluated] = useState(false);
+  const [pos, setPos] = useState(() => ({
+    x: 96,
+    y: typeof window !== 'undefined' ? Math.max(80, window.innerHeight - 360) : 320,
+  }));
+  const dragRef = useRef(null);
 
   const pressKey = (key) => {
     if (key === 'C') {
@@ -143,38 +149,77 @@ export default function CashierCalculatorBubble() {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
-  return (
-    <div
-      style={{
-        position: 'fixed',
-        bottom: '84px',
-        insetInlineStart: '24px',
-        zIndex: 90,
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'flex-start',
-        gap: '10px',
-      }}
-    >
+  const startDrag = (clientX, clientY) => {
+    dragRef.current = {
+      startX: clientX,
+      startY: clientY,
+      origX: pos.x,
+      origY: pos.y,
+    };
+
+    const onMove = (ev) => {
+      if (!dragRef.current) return;
+      const pt = ev.touches ? ev.touches[0] : ev;
+      const nextX = Math.min(window.innerWidth - 260, Math.max(8, dragRef.current.origX + (pt.clientX - dragRef.current.startX)));
+      const nextY = Math.min(window.innerHeight - 320, Math.max(8, dragRef.current.origY + (pt.clientY - dragRef.current.startY)));
+      setPos({ x: nextX, y: nextY });
+    };
+
+    const onEnd = () => {
+      dragRef.current = null;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onEnd);
+      window.removeEventListener('touchmove', onMove);
+      window.removeEventListener('touchend', onEnd);
+    };
+
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onEnd);
+    window.addEventListener('touchmove', onMove, { passive: true });
+    window.addEventListener('touchend', onEnd);
+  };
+
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
+    <>
       {open && (
         <div
           dir="ltr"
           style={{
+            position: 'fixed',
+            left: `${pos.x}px`,
+            top: `${pos.y}px`,
+            zIndex: 130,
             width: '248px',
             padding: '12px',
             borderRadius: '18px',
             background: 'linear-gradient(155deg, rgba(17, 24, 39, 0.96), rgba(9, 13, 24, 0.98))',
-            border: '1px solid rgba(236, 72, 153, 0.38)',
-            boxShadow: '0 20px 44px rgba(2, 6, 23, 0.72)',
+            border: '1px solid rgba(236, 72, 153, 0.42)',
+            boxShadow: '0 22px 48px rgba(2, 6, 23, 0.78)',
             backdropFilter: 'blur(14px)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div
+            onMouseDown={(e) => startDrag(e.clientX, e.clientY)}
+            onTouchStart={(e) => e.touches[0] && startDrag(e.touches[0].clientX, e.touches[0].clientY)}
+            title={tr('Drag to move', 'اسحب لتحريك الحاسبة')}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px',
+              cursor: 'grab',
+              userSelect: 'none',
+            }}
+          >
             <span style={{ fontSize: '12px', fontWeight: 700, color: '#f9a8d4', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <GripHorizontal size={14} color="#94a3b8" />
               <Calculator size={13} /> {tr('Quick Calculator', 'حاسبة سريعة')}
             </span>
             <button
               type="button"
+              onMouseDown={(e) => e.stopPropagation()}
               onClick={() => setOpen(false)}
               aria-label={tr('Close calculator', 'إغلاق الحاسبة')}
               style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '2px', display: 'flex' }}
@@ -247,6 +292,10 @@ export default function CashierCalculatorBubble() {
         title={tr('Quick Calculator', 'حاسبة سريعة')}
         aria-label={tr('Toggle quick calculator', 'فتح الحاسبة السريعة')}
         style={{
+          position: 'fixed',
+          bottom: '24px',
+          left: '96px',
+          zIndex: 120,
           width: '48px',
           height: '48px',
           borderRadius: '999px',
@@ -262,6 +311,7 @@ export default function CashierCalculatorBubble() {
       >
         <Calculator size={20} />
       </button>
-    </div>
+    </>,
+    document.body,
   );
 }
