@@ -10,6 +10,7 @@ import {
 } from '../services/inventoryApi';
 import { canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
+import { parseGs1DataMatrix } from '../utils/gs1Parser';
 import { AsyncState, Button, Card, ModalPortal } from './ui';
 import { formatDateTime } from '../utils/dateUtils';
 
@@ -45,6 +46,8 @@ export default function M5OperationsPanel({
   const { lang, tr } = usePreferences();
   const user = getUser();
   const isAdmin = canManageAdmin(user);
+  const isManagerOrAdmin =
+    isAdmin || ['manager', 'branch_manager', 'central_management'].includes(String(user?.role || '').toLowerCase());
   const canMutate = ['admin', 'manager', 'inventory_staff', 'central_management', 'system_admin', 'branch_manager'].includes(
     String(user?.role || '').toLowerCase(),
   );
@@ -77,6 +80,7 @@ export default function M5OperationsPanel({
   const [ccNotes, setCcNotes] = useState('');
   const [ccLines, setCcLines] = useState([]);
   const [ccPickBatchId, setCcPickBatchId] = useState('');
+  const [ccScanQuery, setCcScanQuery] = useState('');
 
   // Supplier return form
   const [srForm, setSrForm] = useState({
@@ -220,8 +224,8 @@ export default function M5OperationsPanel({
     }
   };
 
-  const addCycleCountBatch = () => {
-    const inv = ccBranchBatches.find((i) => String(i.batchId) === String(ccPickBatchId));
+  const addCycleCountBatch = (invOverride = null) => {
+    const inv = invOverride || ccBranchBatches.find((i) => String(i.batchId) === String(ccPickBatchId));
     if (!inv) return;
     if (ccLines.some((l) => Number(l.batchId) === Number(inv.batchId))) return;
     setCcLines((prev) => [
@@ -229,26 +233,58 @@ export default function M5OperationsPanel({
       {
         batchId: inv.batchId,
         medicineName: inv.medicineName,
+        barcode: inv.barcode || '',
         batchNumber: inv.batchNumber,
-        systemQuantity: inv.quantity,
         reservedQuantity: inv.reservedQuantity,
-        unitCost: inv.purchasePrice || 0,
-        countedQuantity: inv.quantity,
+        countedQuantity: '',
         notes: '',
       },
     ]);
     setCcPickBatchId('');
   };
 
+  const handleCycleScanSubmit = (e) => {
+    e?.preventDefault?.();
+    const raw = ccScanQuery.trim();
+    if (!raw) return;
+    const gs1 = parseGs1DataMatrix(raw);
+    const code = String(gs1?.gtin || raw).trim().toLowerCase();
+    const batchMatch = gs1?.batch ? String(gs1.batch).trim().toLowerCase() : '';
+    const found = ccBranchBatches.find((inv) => {
+      const bc = String(inv.barcode || '').trim().toLowerCase();
+      const bn = String(inv.batchNumber || '').trim().toLowerCase();
+      const mn = String(inv.medicineName || '').trim().toLowerCase();
+      if (batchMatch && bn === batchMatch && (!bc || bc === code || bc.includes(code))) return true;
+      return (bc && (bc === code || bc.endsWith(code))) || bn === code || mn.includes(raw.toLowerCase());
+    });
+    if (!found) {
+      setFormError(tr(`No branch batch matched "${raw}".`, `لا توجد تشغيلة مطابقة لـ "${raw}".`));
+      return;
+    }
+    setFormError('');
+    const existing = ccLines.find((l) => Number(l.batchId) === Number(found.batchId));
+    if (existing) {
+      setCcLines((prev) =>
+        prev.map((l) =>
+          Number(l.batchId) === Number(found.batchId)
+            ? { ...l, countedQuantity: String(Number(l.countedQuantity || 0) + 1) }
+            : l,
+        ),
+      );
+    } else {
+      addCycleCountBatch(found);
+    }
+    setCcScanQuery('');
+  };
+
   const loadTopBranchBatchesForCount = () => {
     const sample = ccBranchBatches.slice(0, 8).map((inv) => ({
       batchId: inv.batchId,
       medicineName: inv.medicineName,
+      barcode: inv.barcode || '',
       batchNumber: inv.batchNumber,
-      systemQuantity: inv.quantity,
       reservedQuantity: inv.reservedQuantity,
-      unitCost: inv.purchasePrice || 0,
-      countedQuantity: inv.quantity,
+      countedQuantity: '',
       notes: '',
     }));
     setCcLines(sample);
@@ -259,6 +295,16 @@ export default function M5OperationsPanel({
     setFormError('');
     if (ccLines.length === 0) {
       setFormError(tr('Add at least one batch to count.', 'أضف دفعة واحدة على الأقل للجرد.'));
+      return;
+    }
+    const missingCount = ccLines.find((l) => l.countedQuantity === '' || Number.isNaN(Number(l.countedQuantity)) || Number(l.countedQuantity) < 0);
+    if (missingCount) {
+      setFormError(
+        tr(
+          `Enter the physical count for ${missingCount.medicineName} (${missingCount.batchNumber}).`,
+          `أدخل الجرد الفعلي للصنف ${missingCount.medicineName} (${missingCount.batchNumber}).`,
+        ),
+      );
       return;
     }
     setSubmitting(true);
@@ -499,21 +545,32 @@ export default function M5OperationsPanel({
                             {c.total_items} {tr('batch(es)', 'دفعة')}
                           </div>
                           <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                            {(c.items || [])
-                              .slice(0, 2)
-                              .map((it) => `${it.medicine_name} (${it.system_quantity}→${it.counted_quantity})`)
-                              .join(' · ')}
+                            {isManagerOrAdmin
+                              ? (c.items || [])
+                                  .slice(0, 2)
+                                  .map((it) => `${it.medicine_name} (${it.system_quantity}→${it.counted_quantity})`)
+                                  .join(' · ')
+                              : (c.items || [])
+                                  .slice(0, 2)
+                                  .map((it) => `${it.medicine_name} (${it.counted_quantity})`)
+                                  .join(' · ')}
                           </div>
                         </td>
                         <td
                           style={{
                             fontWeight: 800,
-                            color: v > 0 ? '#34d399' : v < 0 ? '#fb7185' : 'var(--text-muted)',
+                            color: !isManagerOrAdmin
+                              ? 'var(--text-muted)'
+                              : v > 0
+                                ? '#34d399'
+                                : v < 0
+                                  ? '#fb7185'
+                                  : 'var(--text-muted)',
                           }}
                         >
-                          {v > 0 ? `+${v}` : v}
+                          {isManagerOrAdmin ? (v > 0 ? `+${v}` : v) : tr('Blind Submitted', 'تم التسليم')}
                         </td>
-                        <td>{fmtEgp(c.total_variance_value)}</td>
+                        <td>{isManagerOrAdmin ? fmtEgp(c.total_variance_value) : '—'}</td>
                         <td>{c.performed_by_name || `#${c.performed_by}`}</td>
                         <td>{formatDateTime(c.created_at, lang)}</td>
                       </tr>
@@ -728,6 +785,23 @@ export default function M5OperationsPanel({
 
               {mode === 'cycle-counts' && (
                 <form onSubmit={handleSubmitCycleCount} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '10px',
+                      background: 'rgba(59, 130, 246, 0.1)',
+                      border: '1px solid rgba(59, 130, 246, 0.35)',
+                      fontSize: '12.5px',
+                      color: '#93c5fd',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {tr(
+                      'Blind Cycle Count: System stock is hidden. Scan or pick items and enter the exact physical quantity on shelf.',
+                      'الجرد الأعمى: رصيد السيستم مخفي تماماً. امسح الباركود أو اختر الصنف وأدخل الكمية الفعلية على الرف فقط.',
+                    )}
+                  </div>
+
                   <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
                     {isAdmin && (
                       <label className="field-label" style={{ flex: 1, minWidth: '180px' }}>
@@ -753,6 +827,27 @@ export default function M5OperationsPanel({
                     </Button>
                   </div>
 
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+                    <label className="field-label" style={{ flex: '1 1 240px' }}>
+                      {tr('Scan Barcode / GS1 or Search Name', 'امسح الباركود أو ابحث بالاسم')}
+                      <input
+                        className="pill-input"
+                        value={ccScanQuery}
+                        onChange={(e) => setCcScanQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleCycleScanSubmit();
+                          }
+                        }}
+                        placeholder={tr('Scan barcode, GS1 or type medicine...', 'امسح الباركود أو اكتب اسم الدواء...')}
+                      />
+                    </label>
+                    <Button type="button" variant="secondary" size="sm" onClick={handleCycleScanSubmit} disabled={!ccScanQuery.trim()}>
+                      <Plus size={14} /> {tr('Scan / Add', 'مسح / إضافة')}
+                    </Button>
+                  </div>
+
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-end' }}>
                     <label className="field-label" style={{ flex: 1 }}>
                       {tr('Add Batch to Count', 'إضافة دفعة للجرد')}
@@ -764,12 +859,12 @@ export default function M5OperationsPanel({
                         <option value="">{tr('Select batch...', 'اختر الدفعة...')}</option>
                         {ccBranchBatches.map((inv) => (
                           <option key={`${inv.branchId}-${inv.batchId}`} value={inv.batchId}>
-                            {inv.medicineName} — {inv.batchNumber} (Sys: {inv.quantity})
+                            {inv.medicineName} — {inv.batchNumber}{inv.barcode ? ` · ${inv.barcode}` : ''}
                           </option>
                         ))}
                       </select>
                     </label>
-                    <Button type="button" variant="secondary" size="sm" onClick={addCycleCountBatch} disabled={!ccPickBatchId}>
+                    <Button type="button" variant="secondary" size="sm" onClick={() => addCycleCountBatch()} disabled={!ccPickBatchId}>
                       <Plus size={14} /> {tr('Add', 'إضافة')}
                     </Button>
                   </div>
@@ -779,29 +874,46 @@ export default function M5OperationsPanel({
                       <table className="clean-table">
                         <thead>
                           <tr>
-                            <th>{tr('Batch', 'الدفعة')}</th>
-                            <th>{tr('System', 'السيستم')}</th>
-                            <th>{tr('Counted', 'الفعلي')}</th>
-                            <th>{tr('Variance', 'الفرق')}</th>
+                            <th>{tr('Medicine & Barcode', 'الدواء والباركود')}</th>
+                            <th>{tr('Physical Count', 'الجرد الفعلي')}</th>
                             <th />
                           </tr>
                         </thead>
                         <tbody>
-                          {ccLines.map((line, idx) => {
-                            const variance = Number(line.countedQuantity) - Number(line.systemQuantity);
-                            return (
-                              <tr key={line.batchId}>
-                                <td>
-                                  <div style={{ fontWeight: 700 }}>{line.medicineName}</div>
-                                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{line.batchNumber}</div>
-                                </td>
-                                <td>{line.systemQuantity}</td>
-                                <td>
+                          {ccLines.map((line, idx) => (
+                            <tr key={line.batchId}>
+                              <td>
+                                <div style={{ fontWeight: 700 }}>{line.medicineName}</div>
+                                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                                  {line.batchNumber}
+                                  {line.barcode ? ` · ${line.barcode}` : ''}
+                                </div>
+                              </td>
+                              <td>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    style={{ padding: '6px 12px', fontSize: '15px', fontWeight: 800, minWidth: '38px' }}
+                                    onClick={() => {
+                                      setCcLines((prev) =>
+                                        prev.map((row, i) =>
+                                          i === idx
+                                            ? { ...row, countedQuantity: String(Math.max(0, Number(row.countedQuantity || 0) - 1)) }
+                                            : row,
+                                        ),
+                                      );
+                                    }}
+                                  >
+                                    −
+                                  </Button>
                                   <input
                                     className="pill-input"
                                     type="number"
-                                    min={line.reservedQuantity || 0}
-                                    style={{ width: '90px' }}
+                                    inputMode="numeric"
+                                    min={0}
+                                    placeholder="0"
+                                    style={{ width: '88px', textAlign: 'center', fontWeight: 800, fontSize: '15px' }}
                                     value={line.countedQuantity}
                                     onChange={(e) => {
                                       const val = e.target.value;
@@ -810,28 +922,36 @@ export default function M5OperationsPanel({
                                       );
                                     }}
                                   />
-                                </td>
-                                <td
-                                  style={{
-                                    fontWeight: 800,
-                                    color: variance > 0 ? '#34d399' : variance < 0 ? '#fb7185' : 'var(--text-muted)',
-                                  }}
-                                >
-                                  {variance > 0 ? `+${variance}` : variance}
-                                </td>
-                                <td>
-                                  <button
+                                  <Button
                                     type="button"
-                                    onClick={() => setCcLines((prev) => prev.filter((_, i) => i !== idx))}
-                                    style={{ background: 'none', border: 'none', color: '#fb7185', cursor: 'pointer' }}
-                                    aria-label="Remove line"
+                                    variant="secondary"
+                                    style={{ padding: '6px 12px', fontSize: '15px', fontWeight: 800, minWidth: '38px' }}
+                                    onClick={() => {
+                                      setCcLines((prev) =>
+                                        prev.map((row, i) =>
+                                          i === idx
+                                            ? { ...row, countedQuantity: String(Math.max(0, Number(row.countedQuantity || 0) + 1)) }
+                                            : row,
+                                        ),
+                                      );
+                                    }}
                                   >
-                                    <Trash2 size={14} />
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
+                                    +
+                                  </Button>
+                                </div>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  onClick={() => setCcLines((prev) => prev.filter((_, i) => i !== idx))}
+                                  style={{ background: 'none', border: 'none', color: '#fb7185', cursor: 'pointer', padding: '6px' }}
+                                  aria-label="Remove line"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
                         </tbody>
                       </table>
                     </div>

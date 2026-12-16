@@ -46,7 +46,15 @@ export default function Branches() {
   const [deleting, setDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
-  const [editForm, setEditForm] = useState({ name: '', code: '', address: '', phone: '' });
+  const [editForm, setEditForm] = useState({
+    name: '',
+    code: '',
+    address: '',
+    phone: '',
+    tax_registration_no: '',
+    gln_code: '',
+    eta_pos_serial: '',
+  });
   const [savingEdit, setSavingEdit] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState(null);
@@ -58,6 +66,9 @@ export default function Branches() {
     address: '',
     managerName: '',
     phone: '',
+    tax_registration_no: '',
+    gln_code: '',
+    eta_pos_serial: '',
     userEmail: '',
     userPassword: '',
     userRoleId: '',
@@ -174,6 +185,9 @@ export default function Branches() {
         address: '',
         managerName: '',
         phone: '',
+        tax_registration_no: '',
+        gln_code: '',
+        eta_pos_serial: '',
         userEmail: '',
         userPassword: '',
         userRoleId: roles[0]?.role_id ? String(roles[0].role_id) : '',
@@ -209,6 +223,9 @@ export default function Branches() {
       code: branch.code || '',
       address: branch.address === '—' ? '' : (branch.address || ''),
       phone: branch.phone === '—' ? '' : (branch.phone || ''),
+      tax_registration_no: branch.tax_registration_no || '',
+      gln_code: branch.gln_code || '',
+      eta_pos_serial: branch.eta_pos_serial || '',
     });
   };
 
@@ -388,6 +405,28 @@ export default function Branches() {
             <input placeholder={isRtl ? 'العنوان' : 'Address'} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="field-input" />
             <input placeholder={isRtl ? 'اسم المدير' : 'Manager name'} value={form.managerName} onChange={(e) => setForm({ ...form, managerName: e.target.value })} className="field-input" />
             <input placeholder={isRtl ? 'رقم الهاتف' : 'Phone'} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="field-input" />
+            {isAdmin && (
+              <>
+                <input
+                  placeholder={isRtl ? 'السجل الضريبي (tax_registration_no)' : 'Tax Registration No (ETA)'}
+                  value={form.tax_registration_no}
+                  onChange={(e) => setForm({ ...form, tax_registration_no: e.target.value })}
+                  className="field-input"
+                />
+                <input
+                  placeholder={isRtl ? 'كود الموقع العالمي (GLN)' : 'GS1 GLN Code'}
+                  value={form.gln_code}
+                  onChange={(e) => setForm({ ...form, gln_code: e.target.value })}
+                  className="field-input"
+                />
+                <input
+                  placeholder={isRtl ? 'سيريال جهاز الـ POS الضريبي' : 'ETA POS Serial'}
+                  value={form.eta_pos_serial}
+                  onChange={(e) => setForm({ ...form, eta_pos_serial: e.target.value })}
+                  className="field-input"
+                />
+              </>
+            )}
 
             <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
               <input
@@ -923,6 +962,49 @@ export default function Branches() {
                 </label>
                 <input id="edit-br-phone" value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="field-input" />
               </div>
+              {isAdmin && (
+                <div style={{ borderTop: '1px solid rgba(148,163,184,0.2)', paddingTop: '10px', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ fontSize: '12px', fontWeight: 700, color: '#38bdf8' }}>
+                    {isRtl ? 'إعدادات الكيان الضريبي (للأدمن فقط — ETA / GS1)' : 'Tax Entity Settings (Admin Only — ETA / GS1)'}
+                  </div>
+                  <div>
+                    <label htmlFor="edit-br-tax" style={{ display: 'block', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                      {isRtl ? 'رقم التسجيل الضريبي (tax_registration_no)' : 'Tax Registration No'}
+                    </label>
+                    <input
+                      id="edit-br-tax"
+                      value={editForm.tax_registration_no}
+                      onChange={(e) => setEditForm({ ...editForm, tax_registration_no: e.target.value })}
+                      placeholder="e.g. 100-200-300"
+                      className="field-input"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-br-gln" style={{ display: 'block', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                      {isRtl ? 'كود الموقع (gln_code)' : 'GLN Code'}
+                    </label>
+                    <input
+                      id="edit-br-gln"
+                      value={editForm.gln_code}
+                      onChange={(e) => setEditForm({ ...editForm, gln_code: e.target.value })}
+                      placeholder="e.g. 6220000000001"
+                      className="field-input"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="edit-br-eta-serial" style={{ display: 'block', fontSize: '12.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+                      {isRtl ? 'سيريال الـ POS للضرائب (eta_pos_serial)' : 'ETA POS Serial'}
+                    </label>
+                    <input
+                      id="edit-br-eta-serial"
+                      value={editForm.eta_pos_serial}
+                      onChange={(e) => setEditForm({ ...editForm, eta_pos_serial: e.target.value })}
+                      placeholder="e.g. POS-CAI-001"
+                      className="field-input"
+                    />
+                  </div>
+                </div>
+              )}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
                 <Button type="button" variant="secondary" disabled={savingEdit} onClick={() => setEditTarget(null)}>
                   {isRtl ? 'إلغاء' : 'Cancel'}

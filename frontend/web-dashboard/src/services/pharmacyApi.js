@@ -51,6 +51,9 @@ export const getBranches = async () => {
     batchCount: Number(b.batch_count || 0),
     lowStockCount: Number(b.low_stock_count || 0),
     status: b.is_active ? 'active' : 'inactive',
+    tax_registration_no: b.tax_registration_no || '',
+    gln_code: b.gln_code || '',
+    eta_pos_serial: b.eta_pos_serial || '',
   }));
   return { items };
 };
@@ -65,6 +68,9 @@ export const createBranch = async (payload) => {
       branch_code: payload.code || `BR-${Date.now().toString().slice(-4)}`,
       address: payload.address || payload.city || '',
       phone: payload.phone || '',
+      ...(payload.tax_registration_no ? { tax_registration_no: String(payload.tax_registration_no).trim() } : {}),
+      ...(payload.gln_code ? { gln_code: String(payload.gln_code).trim() } : {}),
+      ...(payload.eta_pos_serial ? { eta_pos_serial: String(payload.eta_pos_serial).trim() } : {}),
     }),
   });
 };
@@ -77,6 +83,9 @@ export const updateBranch = async (id, payload) =>
       branch_code: String(payload.code || '').trim().toUpperCase(),
       address: String(payload.address || '').trim(),
       phone: String(payload.phone || '').trim(),
+      ...(payload.tax_registration_no !== undefined ? { tax_registration_no: String(payload.tax_registration_no || '').trim() } : {}),
+      ...(payload.gln_code !== undefined ? { gln_code: String(payload.gln_code || '').trim() } : {}),
+      ...(payload.eta_pos_serial !== undefined ? { eta_pos_serial: String(payload.eta_pos_serial || '').trim() } : {}),
     }),
   });
 
@@ -1212,11 +1221,17 @@ export const getSalesHistory = async (limit = 100, type = 'sale') => {
 
 export const getReturnsHistory = (limit = 100) => getSalesHistory(limit, 'return');
 
-export const createSale = (payload) =>
-  apiRequest('/sales', {
+export const createSale = (payload) => {
+  const headers = {};
+  if (payload?.idempotency_key) {
+    headers['Idempotency-Key'] = String(payload.idempotency_key);
+  }
+  return apiRequest('/sales', {
     method: 'POST',
+    headers,
     body: JSON.stringify(payload),
   });
+};
 
 export const returnSale = (payload) =>
   apiRequest('/sales/return', {
@@ -1252,3 +1267,270 @@ export const completeTransfer = (transferId) =>
   apiRequest(`/transfers/${transferId}/complete`, {
     method: 'PATCH',
   });
+
+export const getMedicineAlternatives = async (medicineId) => {
+  try {
+    return await apiRequest(`/products/alternatives/${medicineId}`);
+  } catch (err) {
+    if (err?.status === 404) {
+      return { branchAlternatives: [], nearbyBranches: [] };
+    }
+    throw err;
+  }
+};
+
+export const logLostSale = async (payload) => {
+  try {
+    return await apiRequest('/sales/lost', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    if (err?.status === 404) {
+      // Fallback queue in localStorage until backend POST /api/sales/lost is deployed
+      const key = 'pharmacy_lost_sales_local';
+      const prev = JSON.parse(localStorage.getItem(key) || '[]');
+      const entry = { ...payload, created_at: new Date().toISOString(), synced: false };
+      localStorage.setItem(key, JSON.stringify([entry, ...prev].slice(0, 100)));
+      return { localFallback: true, data: entry };
+    }
+    throw err;
+  }
+};
+
+export const getCurrentShift = async () => {
+  try {
+    return await apiRequest('/shifts/current');
+  } catch (err) {
+    if (err?.status === 404) {
+      const saved = localStorage.getItem('pharmacy_active_shift');
+      return { data: saved ? JSON.parse(saved) : null };
+    }
+    throw err;
+  }
+};
+
+export const openShift = async (payload) => {
+  try {
+    return await apiRequest('/shifts/open', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    if (err?.status === 404) {
+      const shift = {
+        shift_id: `SH-${Date.now().toString().slice(-5)}`,
+        opening_cash: Number(payload.opening_cash || 0),
+        opened_at: new Date().toISOString(),
+        status: 'open',
+      };
+      localStorage.setItem('pharmacy_active_shift', JSON.stringify(shift));
+      return { localFallback: true, data: shift };
+    }
+    throw err;
+  }
+};
+
+export const closeShift = async (payload) => {
+  try {
+    return await apiRequest('/shifts/close', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    if (err?.status === 404) {
+      const saved = JSON.parse(localStorage.getItem('pharmacy_active_shift') || 'null');
+      localStorage.removeItem('pharmacy_active_shift');
+      const opening = Number(saved?.opening_cash || 0);
+      const actual = Number(payload.actual_cash || 0);
+      return {
+        localFallback: true,
+        data: {
+          shift_id: saved?.shift_id || payload.shift_id,
+          opening_cash: opening,
+          actual_cash: actual,
+          expected_cash: opening,
+          variance: Number((actual - opening).toFixed(2)),
+          closed_at: new Date().toISOString(),
+          status: 'closed',
+        },
+      };
+    }
+    throw err;
+  }
+};
+
+export const getBranchPnl = async ({ fromDate, toDate } = {}) => {
+  const qp = new URLSearchParams();
+  if (fromDate) qp.set('from', fromDate);
+  if (toDate) qp.set('to', toDate);
+  const qs = qp.toString();
+  try {
+    const res = await apiRequest(`/reports/branch-pnl${qs ? `?${qs}` : ''}`);
+    const rows = Array.isArray(res) ? res : res?.data?.branches || res?.branches || res?.data || res?.items || [];
+    const normalized = rows.map((r) => {
+      const revenue = Number(r.revenue ?? r.total_revenue ?? r.sales ?? 0);
+      const cogs = Number(r.cogs ?? r.total_cogs ?? 0);
+      const scrapLoss = Number(r.scrap_loss ?? r.scrapLoss ?? r.expiry_loss ?? 0);
+      const opex = Number(r.opex ?? r.total_opex ?? 0);
+      const grossProfit = Number(r.gross_profit ?? r.grossProfit ?? revenue - cogs);
+      const netProfit = Number(r.net_profit ?? r.netProfit ?? revenue - cogs - scrapLoss - opex);
+      const marginPct = revenue > 0 ? Number(((netProfit / revenue) * 100).toFixed(2)) : 0;
+      return {
+        branchId: r.branch_id ?? r.branchId ?? r.id,
+        branchName: r.branch_name ?? r.branchName ?? `Branch #${r.branch_id ?? r.id}`,
+        revenue,
+        cogs,
+        grossProfit,
+        scrapLoss,
+        opex,
+        netProfit,
+        marginPct,
+        isBleeding: netProfit < 0,
+      };
+    });
+    return { items: normalized, source: 'api' };
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+
+    const [branchesRes, salesRaw, scrapsRaw, invRes] = await Promise.all([
+      apiRequest('/branches').catch(() => []),
+      apiRequest('/sales?type=sale&limit=500').catch(() => []),
+      apiRequest('/inventory/scraps').catch(() => []),
+      getInventory({ limit: 500 }).catch(() => ({ items: [] })),
+    ]);
+
+    const costByBatch = new Map();
+    for (const item of invRes.items || []) {
+      if (item.batchId) costByBatch.set(Number(item.batchId), Number(item.purchasePrice || 0));
+    }
+
+    const map = new Map();
+    for (const b of normalizeArray(branchesRes)) {
+      if (b.is_active === false || b.is_active === 0) continue;
+      const id = Number(b.branch_id ?? b.id);
+      map.set(id, {
+        branchId: id,
+        branchName: b.branch_name ?? b.name ?? `Branch #${id}`,
+        revenue: 0,
+        cogs: 0,
+        scrapLoss: 0,
+        opex: Number(b.monthly_opex ?? 0),
+      });
+    }
+
+    for (const s of normalizeArray(salesRaw)) {
+      const d = String(s.created_at || '').slice(0, 10);
+      if (fromDate && d && d < fromDate) continue;
+      if (toDate && d && d > toDate) continue;
+      const bId = Number(s.branch_id);
+      const entry = map.get(bId) || {
+        branchId: bId,
+        branchName: s.branch_name || `Branch #${bId}`,
+        revenue: 0,
+        cogs: 0,
+        scrapLoss: 0,
+        opex: 0,
+      };
+      const qty = Number(s.quantity || 0);
+      const rev = Number(s.line_total ?? qty * Number(s.selling_price || 0));
+      const unitCost = Number(s.purchase_price ?? costByBatch.get(Number(s.batch_id)) ?? Number(s.selling_price || 0) * 0.72);
+      entry.revenue += rev;
+      entry.cogs += qty * unitCost;
+      map.set(bId, entry);
+    }
+
+    for (const sc of normalizeArray(scrapsRaw)) {
+      const d = String(sc.created_at || '').slice(0, 10);
+      if (fromDate && d && d < fromDate) continue;
+      if (toDate && d && d > toDate) continue;
+      const bId = Number(sc.branch_id);
+      const entry = map.get(bId) || {
+        branchId: bId,
+        branchName: sc.branch_name || `Branch #${bId}`,
+        revenue: 0,
+        cogs: 0,
+        scrapLoss: 0,
+        opex: 0,
+      };
+      entry.scrapLoss += Number(sc.total_loss || 0);
+      map.set(bId, entry);
+    }
+
+    const items = Array.from(map.values())
+      .map((r) => {
+        const revenue = Number(r.revenue.toFixed(2));
+        const cogs = Number(r.cogs.toFixed(2));
+        const scrapLoss = Number(r.scrapLoss.toFixed(2));
+        const opex = Number(r.opex.toFixed(2));
+        const grossProfit = Number((revenue - cogs).toFixed(2));
+        const netProfit = Number((revenue - cogs - scrapLoss - opex).toFixed(2));
+        const marginPct = revenue > 0 ? Number(((netProfit / revenue) * 100).toFixed(2)) : 0;
+        return {
+          ...r,
+          revenue,
+          cogs,
+          grossProfit,
+          scrapLoss,
+          opex,
+          netProfit,
+          marginPct,
+          isBleeding: netProfit < 0,
+        };
+      })
+      .sort((a, b) => a.netProfit - b.netProfit);
+
+    return { items, source: 'fallback' };
+  }
+};
+
+export const getEtaReceiptsQueue = async () => {
+  try {
+    const res = await apiRequest('/eta/receipts-queue');
+    const rows = Array.isArray(res) ? res : res?.data || res?.items || [];
+    return { items: rows, source: 'api' };
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+    return { items: [], source: 'fallback' };
+  }
+};
+
+export const retryEtaReceipt = async (receiptQueueId) => {
+  return apiRequest(`/eta/receipts-queue/${receiptQueueId}/retry`, { method: 'POST' });
+};
+
+export const getDeliverySettlements = async () => {
+  try {
+    const res = await apiRequest('/delivery/settlements');
+    const rows = Array.isArray(res) ? res : res?.data || res?.items || [];
+    return { items: rows, source: 'api' };
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+    return { items: [], source: 'fallback' };
+  }
+};
+
+export const settleDeliveryOrder = async (orderId, payload = {}) => {
+  return apiRequest(`/delivery/settlements/${orderId}/settle`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};
+
+export const getInsuranceClaimsAging = async () => {
+  try {
+    const res = await apiRequest('/insurance/claims-aging');
+    const rows = Array.isArray(res) ? res : res?.data || res?.items || [];
+    return { items: rows, source: 'api' };
+  } catch (err) {
+    if (err?.status !== 404) throw err;
+    return { items: [], source: 'fallback' };
+  }
+};
+
+export const markInsuranceClaimPaid = async (claimId, payload = {}) => {
+  return apiRequest(`/insurance/claims/${claimId}/collect`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};

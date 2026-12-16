@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, Printer } from 'lucide-react';
-import { getAiRoiReport, getInventoryValuation, getReportsOverview } from '../services/pharmacyApi';
-import { canApprove, getUser } from '../services/authStore';
+import { Download, Printer, TrendingUp } from 'lucide-react';
+import { getAiRoiReport, getBranchPnl, getInventoryValuation, getReportsOverview } from '../services/pharmacyApi';
+import { canApprove, canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
-import { AsyncState, Button, Card, PageHeader } from '../components/ui';
+import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { DonutChart, SalesChart } from '../components/Charts';
 import { formatDateTime } from '../utils/dateUtils';
 
@@ -32,8 +32,11 @@ function downloadCsv(filename, headers, rows) {
 
 export default function Reports() {
   const { tr } = usePreferences();
+  const isAdmin = canManageAdmin(getUser());
   const [searchParams, setSearchParams] = useSearchParams();
-  const isAuditTab = searchParams.get('tab') === 'audit';
+  const activeTab = searchParams.get('tab') || 'overview';
+  const isAuditTab = activeTab === 'audit';
+  const isPnlTab = activeTab === 'pnl' && isAdmin;
   const canViewFinancials = canApprove(getUser());
   const roiReqSeqRef = useRef(0);
   const [data, setData] = useState(null);
@@ -43,6 +46,8 @@ export default function Reports() {
   const [roiAiOnly, setRoiAiOnly] = useState(false);
   const [roiLoading, setRoiLoading] = useState(false);
   const [roiError, setRoiError] = useState('');
+  const [pnlRows, setPnlRows] = useState([]);
+  const [pnlLoading, setPnlLoading] = useState(false);
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'medicine'
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -95,6 +100,38 @@ export default function Reports() {
     }
   };
 
+  useEffect(() => {
+    if (!isPnlTab || dateRangeInvalid) return;
+    let active = true;
+    setPnlLoading(true);
+    getBranchPnl({ fromDate, toDate })
+      .then((res) => {
+        if (!active) return;
+        setPnlRows(res.items || []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setPnlLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isPnlTab, fromDate, toDate, dateRangeInvalid]);
+
+  const pnlTotals = useMemo(() => {
+    return pnlRows.reduce(
+      (acc, r) => ({
+        revenue: acc.revenue + Number(r.revenue || 0),
+        cogs: acc.cogs + Number(r.cogs || 0),
+        scrapLoss: acc.scrapLoss + Number(r.scrapLoss || 0),
+        opex: acc.opex + Number(r.opex || 0),
+        netProfit: acc.netProfit + Number(r.netProfit || 0),
+        bleedingCount: acc.bleedingCount + (r.isBleeding ? 1 : 0),
+      }),
+      { revenue: 0, cogs: 0, scrapLoss: 0, opex: 0, netProfit: 0, bleedingCount: 0 },
+    );
+  }, [pnlRows]);
+
   const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
 
   const toLocalDateKey = (iso) => {
@@ -134,6 +171,24 @@ export default function Reports() {
   const pagedSales = filteredSales.slice((safeSalesPage - 1) * PAGE_SIZE, safeSalesPage * PAGE_SIZE);
 
   const handleExportCsv = () => {
+    if (isPnlTab) {
+      downloadCsv(
+        'branch-pnl-report.csv',
+        ['Branch', 'Revenue (EGP)', 'COGS (EGP)', 'Gross Profit (EGP)', 'Scrap / Expiry Loss (EGP)', 'OPEX (EGP)', 'Net Profit (EGP)', 'Margin %', 'Status'],
+        pnlRows.map((r) => [
+          r.branchName,
+          r.revenue,
+          r.cogs,
+          r.grossProfit,
+          r.scrapLoss,
+          r.opex,
+          r.netProfit,
+          `${r.marginPct}%`,
+          r.isBleeding ? 'Bleeding' : 'Profitable',
+        ]),
+      );
+      return;
+    }
     if (isAuditTab) {
       downloadCsv(
         'audit-logs-report.csv',
@@ -196,12 +251,23 @@ export default function Reports() {
   return (
     <div>
       <PageHeader
-        title={isAuditTab ? tr('Audit Logs', 'سجل التدقيق') : tr('Reports', 'التقارير')}
+        title={
+          isAuditTab
+            ? tr('Audit Logs', 'سجل التدقيق')
+            : isPnlTab
+              ? tr('Branch P&L Comparison', 'مقارنة أرباح وخسائر الفروع')
+              : tr('Reports', 'التقارير')
+        }
         action={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <Button variant={!isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({})}>
+            <Button variant={!isAuditTab && !isPnlTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({})}>
               {tr('Reports Overview', 'نظرة عامة للتقارير')}
             </Button>
+            {isAdmin && (
+              <Button variant={isPnlTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({ tab: 'pnl' })}>
+                <TrendingUp size={14} /> {tr('Branch P&L', 'أرباح وخسائر الفروع')}
+              </Button>
+            )}
             <Button variant={isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({ tab: 'audit' })}>
               {tr('Audit Logs', 'سجل التدقيق')}
             </Button>
@@ -251,7 +317,126 @@ export default function Reports() {
       </Card>
 
       <AsyncState loading={loading} error={error}>
-        {isAuditTab ? (
+        {isPnlTab ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
+              <Card>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>{tr('Total Revenue', 'إجمالي المبيعات')}</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px' }}>EGP {pnlTotals.revenue.toLocaleString()}</div>
+              </Card>
+              <Card>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>{tr('Scrap / Expiry Loss (Isolated)', 'خسائر الإكسباير والهالك (منفصلة)')}</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px', color: '#fbbf24' }}>EGP {pnlTotals.scrapLoss.toLocaleString()}</div>
+              </Card>
+              <Card>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>{tr('Total OPEX', 'المصاريف التشغيلية (OPEX)')}</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px' }}>EGP {pnlTotals.opex.toLocaleString()}</div>
+              </Card>
+              <Card>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>{tr('Net Profit', 'صافي الربح')}</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px', color: pnlTotals.netProfit < 0 ? '#fb7185' : '#34d399' }}>
+                  EGP {pnlTotals.netProfit.toLocaleString()}
+                </div>
+              </Card>
+              <Card style={{ borderColor: pnlTotals.bleedingCount > 0 ? 'rgba(244,63,94,0.45)' : undefined }}>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>{tr('Bleeding Branches', 'فروع نازفة (خاسرة)')}</div>
+                <div style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px', color: pnlTotals.bleedingCount > 0 ? '#fb7185' : '#34d399' }}>
+                  {pnlTotals.bleedingCount}
+                </div>
+              </Card>
+            </div>
+
+            {pnlRows.length > 0 && (
+              <Card>
+                <h3 style={{ margin: '0 0 12px', fontSize: '15px', fontWeight: 700 }}>
+                  {tr('Net Profit Visual Comparison by Branch', 'مقارنة مرئية لصافي ربح كل فرع')}
+                </h3>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {(() => {
+                    const maxAbs = Math.max(1, ...pnlRows.map((r) => Math.abs(r.netProfit)));
+                    return pnlRows.map((r) => {
+                      const pct = Math.min(100, Math.round((Math.abs(r.netProfit) / maxAbs) * 100));
+                      return (
+                        <div key={r.branchId} style={{ display: 'grid', gridTemplateColumns: '160px 1fr 120px', gap: '12px', alignItems: 'center' }}>
+                          <span style={{ fontSize: '13px', fontWeight: 700, color: r.isBleeding ? '#fda4af' : 'var(--text-primary)' }}>
+                            {r.branchName}
+                          </span>
+                          <div style={{ height: '10px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                            <div
+                              style={{
+                                width: `${pct}%`,
+                                height: '100%',
+                                borderRadius: '999px',
+                                background: r.isBleeding ? '#f43f5e' : '#10b981',
+                              }}
+                            />
+                          </div>
+                          <span style={{ fontSize: '12.5px', fontWeight: 800, textAlign: 'end', color: r.isBleeding ? '#fb7185' : '#34d399' }}>
+                            EGP {r.netProfit.toLocaleString()}
+                          </span>
+                        </div>
+                      );
+                    });
+                  })()}
+                </div>
+              </Card>
+            )}
+
+            <Card>
+              <AsyncState loading={pnlLoading} error="" empty={!pnlLoading && pnlRows.length === 0} emptyMessage={tr('No branch P&L data yet.', 'لا توجد بيانات أرباح وخسائر للفروع.')}>
+                <div className="table-scroll">
+                  <table className="clean-table">
+                    <thead>
+                      <tr>
+                        <th>{tr('Branch', 'الفرع')}</th>
+                        <th>{tr('Revenue', 'المبيعات')}</th>
+                        <th>{tr('COGS', 'تكلفة المبيعات')}</th>
+                        <th>{tr('Gross Profit', 'مجمل الربح')}</th>
+                        <th>{tr('Scrap / Expiry Loss', 'خسائر الإكسباير')}</th>
+                        <th>{tr('OPEX', 'المصاريف التشغيلية')}</th>
+                        <th>{tr('Net Profit', 'صافي الربح')}</th>
+                        <th>{tr('Margin %', 'الهامش %')}</th>
+                        <th>{tr('Status', 'الحالة')}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pnlRows.map((r) => (
+                        <tr
+                          key={r.branchId}
+                          style={r.isBleeding ? { background: 'rgba(244, 63, 94, 0.12)' } : undefined}
+                        >
+                          <td style={{ fontWeight: 700, color: r.isBleeding ? '#fda4af' : 'var(--text-primary)' }}>
+                            {r.branchName}
+                          </td>
+                          <td>EGP {r.revenue.toLocaleString()}</td>
+                          <td>EGP {r.cogs.toLocaleString()}</td>
+                          <td>EGP {r.grossProfit.toLocaleString()}</td>
+                          <td style={{ color: r.scrapLoss > 0 ? '#fbbf24' : 'var(--text-muted)', fontWeight: 700 }}>
+                            EGP {r.scrapLoss.toLocaleString()}
+                          </td>
+                          <td>EGP {r.opex.toLocaleString()}</td>
+                          <td style={{ fontWeight: 800, color: r.isBleeding ? '#fb7185' : '#34d399' }}>
+                            EGP {r.netProfit.toLocaleString()}
+                          </td>
+                          <td style={{ fontWeight: 700, color: r.isBleeding ? '#fb7185' : '#34d399' }}>
+                            {r.marginPct}%
+                          </td>
+                          <td>
+                            {r.isBleeding ? (
+                              <StatusBadge status="rejected" label={tr('Bleeding', 'فرع نازف')} />
+                            ) : (
+                              <StatusBadge status="completed" label={tr('Profitable', 'رابح')} />
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </AsyncState>
+            </Card>
+          </div>
+        ) : isAuditTab ? (
           <Card>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>

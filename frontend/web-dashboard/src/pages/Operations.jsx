@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowLeftRight, Check, ClipboardCheck, ClipboardList, Flame, MapPin, Plus, Printer, RefreshCw, RotateCcw, ShoppingCart, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Check, ClipboardCheck, ClipboardList, FileCheck2, Flame, MapPin, Plus, Printer, RefreshCw, RotateCcw, ShoppingCart, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import M5OperationsPanel from '../components/M5OperationsPanel';
 import M7OrderpointsPanel from '../components/M7OrderpointsPanel';
+import M8CompliancePanel from '../components/M8CompliancePanel';
 import M8LocationsPanel from '../components/M8LocationsPanel';
 import { getInventory } from '../services/inventoryApi';
 import {
@@ -22,6 +23,7 @@ import {
 } from '../services/pharmacyApi';
 import { canApprove, canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
+import { parseGs1DataMatrix } from '../utils/gs1Parser';
 import { AsyncState, Button, Card, ModalPortal, PageHeader, StatusBadge } from '../components/ui';
 import { formatDateTime } from '../utils/dateUtils';
 import { printOperationDocument } from '../utils/printReceipt';
@@ -77,7 +79,7 @@ export default function Operations() {
   const { lang, tr } = usePreferences();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const VALID_TABS = ['transfers', 'purchases', 'receiving', 'scrap', 'cycle-counts', 'supplier-returns', 'orderpoints', 'locations'];
+  const VALID_TABS = ['transfers', 'purchases', 'receiving', 'scrap', 'cycle-counts', 'supplier-returns', 'orderpoints', 'locations', 'compliance'];
   const [tab, setTab] = useState(VALID_TABS.includes(tabParam) ? tabParam : 'transfers');
   const [transfers, setTransfers] = useState([]);
   const [purchases, setPurchases] = useState([]);
@@ -523,6 +525,9 @@ export default function Operations() {
         <Button variant={tab === 'locations' ? 'primary' : 'secondary'} onClick={() => switchTab('locations')}>
           <MapPin size={15} /> {tr('Sub-Locations', 'المواقع الداخلية')}
         </Button>
+        <Button variant={tab === 'compliance' ? 'primary' : 'secondary'} onClick={() => switchTab('compliance')}>
+          <FileCheck2 size={15} /> {tr('ETA · Delivery · Insurance', 'الضرائب · الدليفري · التأمين')}
+        </Button>
       </div>
 
       {showForm && (tab === 'transfers' || tab === 'purchases') && (
@@ -768,6 +773,8 @@ export default function Operations() {
             </AsyncState>
           </Card>
         </div>
+      ) : tab === 'compliance' ? (
+        <M8CompliancePanel />
       ) : tab === 'locations' ? (
         <M8LocationsPanel branches={branches} fullInventory={fullInventory} />
       ) : tab === 'orderpoints' ? (
@@ -989,10 +996,37 @@ export default function Operations() {
                 {receiveLines.map((line, idx) => (
                   <div key={line.purchase_item_id} style={{ padding: '12px', borderRadius: '14px', background: 'var(--bg-muted)', border: '1px solid var(--border-soft)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
-                      <strong style={{ fontSize: '14px', color: '#f8fafc' }}>{line.medicine_name}</strong>
-                      <span style={{ fontSize: '12px', color: '#7dd3fc' }}>
+                      <strong style={{ fontSize: '14px', color: 'var(--text-primary)' }}>{line.medicine_name}</strong>
+                      <span style={{ fontSize: '12px', color: 'var(--forest)' }}>
                         {tr(`Ordered: ${line.ordered} · Received: ${line.already} · Remaining: ${line.remaining}`, `المطلوب: ${line.ordered} · المستلم: ${line.already} · المتبقي: ${line.remaining}`)}
                       </span>
+                    </div>
+                    <div style={{ marginBottom: '8px' }}>
+                      <input
+                        type="text"
+                        placeholder={tr('Scan 2D GS1 DataMatrix (01/10/17/21) to auto-fill Batch & Expiry...', 'امسح باركود 2D GS1 لتعبئة التشغيلة والصلاحية تلقائياً...')}
+                        className="field-input"
+                        style={{ fontSize: '12px', paddingBlock: '6px' }}
+                        onKeyDown={(e) => {
+                          if (e.key !== 'Enter') return;
+                          e.preventDefault();
+                          const gs1 = parseGs1DataMatrix(e.currentTarget.value);
+                          if (gs1) {
+                            setReceiveLines((prev) =>
+                              prev.map((x, i) =>
+                                i === idx
+                                  ? {
+                                      ...x,
+                                      batch_number: gs1.batchNumber || x.batch_number,
+                                      expiry_date: gs1.expiryDate || x.expiry_date,
+                                    }
+                                  : x,
+                              ),
+                            );
+                            e.currentTarget.value = '';
+                          }
+                        }}
+                      />
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
                       <div>

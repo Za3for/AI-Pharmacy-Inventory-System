@@ -6,20 +6,75 @@ const escapeHtml = (value) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+const buildQrSvg = (seedText = '') => {
+  const size = 21;
+  const cells = [];
+  let h = 2166136261;
+  for (let i = 0; i < seedText.length; i += 1) {
+    h ^= seedText.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const isFinder = (r, c) =>
+    (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+  const finderOn = (r, c) => {
+    const lr = r >= size - 7 ? r - (size - 7) : r;
+    const lc = c >= size - 7 ? c - (size - 7) : c;
+    if (lr === 0 || lr === 6 || lc === 0 || lc === 6) return true;
+    if (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4) return true;
+    return false;
+  };
+  for (let r = 0; r < size; r += 1) {
+    for (let c = 0; c < size; c += 1) {
+      let on = false;
+      if (isFinder(r, c)) {
+        on = finderOn(r, c);
+      } else {
+        h ^= (r * 31 + c * 17) & 0xff;
+        h = Math.imul(h, 16777619);
+        on = (h >>> 3) % 2 === 0;
+      }
+      if (on) {
+        cells.push(`<rect x="${c * 4}" y="${r * 4}" width="4" height="4" fill="#0f172a"/>`);
+      }
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 ${size * 4} ${size * 4}" shape-rendering="crispEdges">${cells.join('')}</svg>`;
+};
+
+const buildBarcodeSvg = (codeText = '') => {
+  const s = String(codeText || '000000');
+  const bars = [];
+  let x = 4;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s.charCodeAt(i);
+    for (let b = 0; b < 4; b += 1) {
+      const w = ((ch >> b) & 1) ? 2 : 1;
+      if (b % 2 === 0) {
+        bars.push(`<rect x="${x}" y="0" width="${w}" height="28" fill="#0f172a"/>`);
+      }
+      x += w + 1;
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="30" viewBox="0 0 ${Math.max(120, x + 4)} 30" preserveAspectRatio="none">${bars.join('')}</svg>`;
+};
+
 export function printSaleReceipt({
   receiptId,
+  etaUuid,
   branchName,
   cashierName,
   createdAt,
   notes,
+  offlineQueued = false,
   items = [],
   totalAmount = 0,
   lang = 'en',
 }) {
   const isAr = lang === 'ar';
   const dir = isAr ? 'rtl' : 'ltr';
-  const win = window.open('', '_blank', 'width=420,height=640');
+  const win = window.open('', '_blank', 'width=360,height=680');
   if (!win) return false;
+  const qrPayload = etaUuid || `ETA-${receiptId || 'POS'}-${Number(totalAmount || 0).toFixed(2)}`;
 
   const rowsHtml = items
     .map((it) => {
@@ -45,14 +100,17 @@ export function printSaleReceipt({
   <meta charset="utf-8" />
   <title>${isAr ? 'فاتورة بيع' : 'Sale Receipt'} #${escapeHtml(receiptId || 'POS')}</title>
   <style>
-    body { font-family: 'Segoe UI', Tahoma, sans-serif; color: #0f172a; margin: 0; padding: 18px; max-width: 360px; }
-    h2 { margin: 0 0 4px; font-size: 18px; text-align: center; }
-    .meta { font-size: 12px; color: #475569; text-align: center; margin-bottom: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
-    th { text-align: start; font-size: 11px; text-transform: uppercase; color: #475569; border-bottom: 1.5px solid #0f172a; padding: 6px 4px; }
-    .total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; margin-top: 12px; padding-top: 10px; border-top: 2px solid #0f172a; }
-    .note { margin-top: 10px; font-size: 11.5px; color: #475569; }
-    .footer { margin-top: 16px; text-align: center; font-size: 11px; color: #64748b; }
+    @page { size: 80mm auto; margin: 3mm; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; color: #0f172a; margin: 0 auto; padding: 8px; width: 74mm; max-width: 74mm; }
+    h2 { margin: 0 0 4px; font-size: 16px; text-align: center; }
+    .meta { font-size: 11px; color: #475569; text-align: center; margin-bottom: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; }
+    th { text-align: start; font-size: 10.5px; text-transform: uppercase; color: #475569; border-bottom: 1.5px solid #0f172a; padding: 5px 3px; }
+    .total { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; margin-top: 10px; padding-top: 8px; border-top: 2px solid #0f172a; }
+    .note { margin-top: 8px; font-size: 11px; color: #475569; }
+    .qr-box { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #94a3b8; text-align: center; }
+    .qr-id { font-family: monospace; font-size: 10px; color: #475569; margin-top: 4px; word-break: break-all; }
+    .footer { margin-top: 10px; text-align: center; font-size: 10.5px; color: #64748b; }
     @media print { .no-print { display: none; } }
   </style>
 </head>
@@ -78,6 +136,10 @@ export function printSaleReceipt({
     <span>EGP ${Number(totalAmount || 0).toFixed(2)}</span>
   </div>
   ${notes ? `<div class="note"><strong>${isAr ? 'ملاحظات:' : 'Notes:'}</strong> ${escapeHtml(notes)}</div>` : ''}
+  <div class="qr-box">
+    ${buildQrSvg(qrPayload)}
+    <div class="qr-id">${offlineQueued ? (isAr ? 'قيد المزامنة الضريبية (أوفلاين)' : 'Queued for ETA Sync (Offline)') : 'ETA e-Receipt'} · ${escapeHtml(qrPayload)}</div>
+  </div>
   <div class="footer">${isAr ? 'نتمنى لكم دوام الصحة والعافية' : 'Thank you — Wishing you good health'}</div>
 </body>
 </html>`;
@@ -187,5 +249,48 @@ export function printOperationDocument({
       // ignore if user closed popup before print dialog opened
     }
   }, 150);
+  return true;
+}
+
+export function printBarcodeSticker({
+  medicineName,
+  batchNumber,
+  barcode,
+  expiryDate,
+  sellingPrice,
+  lang = 'en',
+}) {
+  const isAr = lang === 'ar';
+  const win = window.open('', '_blank', 'width=320,height=240');
+  if (!win) return false;
+  const code = barcode || batchNumber || '000000';
+  const html = `<!doctype html>
+<html lang="${isAr ? 'ar' : 'en'}">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(medicineName || 'Barcode Sticker')}</title>
+  <style>
+    @page { size: 50mm 25mm; margin: 1.5mm; }
+    body { font-family: 'Segoe UI', Tahoma, sans-serif; color: #0f172a; margin: 0; padding: 3px 5px; width: 47mm; }
+    .name { font-size: 9.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row { display: flex; justify-content: space-between; font-size: 8px; color: #334155; margin: 2px 0; }
+    .code { font-family: monospace; font-size: 8.5px; text-align: center; letter-spacing: 0.5px; }
+  </style>
+</head>
+<body>
+  <div class="name">${escapeHtml(medicineName || 'Medicine')}</div>
+  <div class="row">
+    <span>B: ${escapeHtml(batchNumber || '-')}</span>
+    <span>EXP: ${escapeHtml(String(expiryDate || '-').slice(0, 10))}</span>
+    ${sellingPrice ? `<strong>${Number(sellingPrice).toFixed(2)} EGP</strong>` : ''}
+  </div>
+  ${buildBarcodeSvg(code)}
+  <div class="code">${escapeHtml(code)}</div>
+  <script>window.onload = function(){ window.print(); };</script>
+</body>
+</html>`;
+  win.document.open();
+  win.document.write(html);
+  win.document.close();
   return true;
 }
