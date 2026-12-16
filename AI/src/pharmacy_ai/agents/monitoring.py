@@ -31,6 +31,7 @@ def generate_monitoring_alerts(
     config: PolicyConfig,
     as_of: date,
     criticality_by_medicine: dict[str, int] | None = None,
+    liquidity_by_branch: dict[str, dict[str, float]] | None = None,
 ) -> list[AlertContract]:
     """Generate stable Agent 1 alerts without mutating inputs."""
     n3_by_key = {(r.branch_id, r.medicine_id): r for r in surplus_deficit_results}
@@ -85,5 +86,53 @@ def generate_monitoring_alerts(
             elif days_left <= 180:
                 trace = _trace(demand.branch_id, demand.medicine_id, as_of, [f"Batch {batch.batch_id} has {days_left} day(s) remaining (90-180d distributor return window)."], ["M7 3-tier expiry classification: 90-180 days is eligible for supplier/distributor return."], batch_id=batch.batch_id, expiry_date=batch.expiry_date.isoformat())
                 alerts.append(_alert(demand, AlertType.NEAR_EXPIRY, AlertSeverity.INFO, batch.unreserved_quantity, 180.0, f"Distributor return window ({days_left}d left, 90-180d): eligible for supplier return.", trace, batch_id=batch.batch_id, metrics={"expiry_date": batch.expiry_date.isoformat(), "days_until_expiry": days_left, "criticality": criticality, "expiry_tier": "SUPPLIER_RETURN_WINDOW", "recommended_action": "RETURN_TO_DISTRIBUTOR"}))
+
+    # M8 (P-26, P-27): Branch-level Liquidity Gap alert (overdue insurance claims + dead stock vs daily cash)
+    if liquidity_by_branch:
+        first_demand_by_branch: dict[str, DemandAverageResult] = {}
+        for d in demand_results:
+            first_demand_by_branch.setdefault(d.branch_id, d)
+        for bid, liq in sorted(liquidity_by_branch.items()):
+            anchor = first_demand_by_branch.get(bid)
+            if anchor is None:
+                continue
+            avg_cash = float(liq.get("avg_daily_cash_egp") or 0.0)
+            overdue_claims = float(liq.get("overdue_insurance_claims_egp") or 0.0)
+            dead_val = float(liq.get("dead_stock_value_egp") or 0.0)
+            tied_up = overdue_claims + dead_val
+            threshold = max(avg_cash * 5.0, 5000.0)
+            if tied_up > threshold and tied_up > 0.0:
+                sev = AlertSeverity.CRITICAL if (avg_cash > 0 and tied_up > avg_cash * 10.0) else AlertSeverity.HIGH
+                trace = _trace(
+                    bid,
+                    anchor.medicine_id,
+                    as_of,
+                    [
+                        f"Overdue insurance claims = EGP {overdue_claims:,.2f}; dead stock value = EGP {dead_val:,.2f}.",
+                        f"Total tied-up liquidity = EGP {tied_up:,.2f} vs danger threshold EGP {threshold:,.2f} (avg daily cash EGP {avg_cash:,.2f}).",
+                    ],
+                    ["M8 P-26/P-27: Early liquidity gap alert when overdue insurance claims + dead stock exceed safe daily cash coverage."],
+                    avg_daily_cash_egp=avg_cash,
+                    overdue_insurance_claims_egp=overdue_claims,
+                    dead_stock_value_egp=dead_val,
+                )
+                alerts.append(
+                    _alert(
+                        anchor,
+                        AlertType.LIQUIDITY_GAP,
+                        sev,
+                        tied_up,
+                        threshold,
+                        f"Liquidity gap warning: EGP {tied_up:,.0f} tied in overdue insurance claims (EGP {overdue_claims:,.0f}) and dead stock (EGP {dead_val:,.0f}) vs avg daily cash EGP {avg_cash:,.0f}.",
+                        trace,
+                        metrics={
+                            "avg_daily_cash_egp": round(avg_cash, 2),
+                            "overdue_insurance_claims_egp": round(overdue_claims, 2),
+                            "dead_stock_value_egp": round(dead_val, 2),
+                            "tied_up_liquidity_egp": round(tied_up, 2),
+                        },
+                    )
+                )
+
     unique = {alert.alert_id: alert for alert in alerts}
     return sorted(unique.values(), key=lambda a: (a.branch_id, a.medicine_id, a.alert_type.value, a.batch_id or ""))

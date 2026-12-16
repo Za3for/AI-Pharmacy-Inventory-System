@@ -453,6 +453,16 @@ def try_gemini_copilot(
             "branches": rows,
         }
 
+    def tool_get_monthly_value_proof(days: int = 30) -> dict[str, Any]:
+        """Get Monthly Value Proof summary per branch and chain-wide for the Pilot owner. Admin only (M8)."""
+        role_name = str((context or {}).get("roleName") or "").lower()
+        if scoped_branch_id is not None or role_name != "admin":
+            return {"error": "Access denied: Monthly Value Proof executive summaries are restricted to system admins only."}
+        fn = getattr(repo, "get_monthly_value_proof", None)
+        if not callable(fn):
+            return {"period_days": max(1, int(days)), "as_of": as_of.isoformat(), "branches": []}
+        return fn(as_of, days=max(1, int(days)))
+
     pending_action_card: dict[str, Any] | None = None
 
     def tool_propose_purchase_order(
@@ -573,6 +583,7 @@ def try_gemini_copilot(
         "tool_get_medicine_alternatives": tool_get_medicine_alternatives,
         "tool_get_top_lost_sales": tool_get_top_lost_sales,
         "tool_get_branch_pnl": tool_get_branch_pnl,
+        "tool_get_monthly_value_proof": tool_get_monthly_value_proof,
         "tool_propose_purchase_order": tool_propose_purchase_order,
         "tool_propose_recommendation_decision": tool_propose_recommendation_decision,
     }

@@ -1093,6 +1093,148 @@ class SqlInventoryRepository:
         report.sort(key=lambda x: x["net_profit"])
         return report
 
+    # ---- M8: Liquidity Gap Metrics & Monthly Value Proof ----------------------
+    def get_branch_liquidity_metrics(
+        self,
+        as_of: date,
+        *,
+        branch_id: str | None = None,
+    ) -> dict[str, dict[str, float]]:
+        """Compute per-branch avg_daily_cash_egp, overdue_insurance_claims_egp, and dead_stock_value_egp."""
+        branches = [b for b in self.get_branches() if b.is_active and (branch_id is None or b.branch_id == branch_id)]
+        start_30 = f"{(as_of - timedelta(days=29)).isoformat()} 00:00:00"
+        start_90 = f"{(as_of - timedelta(days=89)).isoformat()} 00:00:00"
+        end_dt = f"{(as_of + timedelta(days=1)).isoformat()} 00:00:00"
+        claim_cutoff = f"{(as_of - timedelta(days=30)).isoformat()} 00:00:00"
+
+        cash_by_branch: dict[str, float] = {}
+        try:
+            c_rows = self._query(
+                "SELECT branch_id, COALESCE(SUM(total_amount), 0) AS total_sales "
+                "FROM sales WHERE created_at >= %s AND created_at < %s GROUP BY branch_id",
+                [start_30, end_dt],
+            )
+            for r in c_rows:
+                cash_by_branch[str(r["branch_id"])] = float(r["total_sales"] or 0.0) / 30.0
+        except Exception:
+            pass
+
+        claims_by_branch: dict[str, float] = {}
+        for sql_try in (
+            "SELECT branch_id, COALESCE(SUM(claim_amount - COALESCE(paid_amount, 0)), 0) AS overdue "
+            "FROM insurance_claims WHERE status IN ('pending', 'overdue', 'submitted') AND created_at <= %s GROUP BY branch_id",
+            "SELECT branch_id, COALESCE(SUM(insurance_claim), 0) AS overdue "
+            "FROM sales WHERE insurance_claim > 0 AND created_at <= %s GROUP BY branch_id",
+        ):
+            try:
+                cl_rows = self._query(sql_try, [claim_cutoff])
+                for r in cl_rows:
+                    claims_by_branch[str(r["branch_id"])] = float(r["overdue"] or 0.0)
+                break
+            except Exception:
+                continue
+
+        dead_by_branch: dict[str, float] = {}
+        try:
+            d_rows = self._query(
+                "SELECT i.branch_id, COALESCE(SUM(i.quantity * b.purchase_price), 0) AS dead_val "
+                "FROM inventory i "
+                "JOIN batches b ON b.batch_id = i.batch_id "
+                "WHERE i.quantity > 0 AND b.expiry_date > %s "
+                "AND NOT EXISTS ("
+                "  SELECT 1 FROM sale_items si JOIN sales s ON s.sale_id = si.sale_id "
+                "  JOIN batches sb ON sb.batch_id = si.batch_id "
+                "  WHERE s.branch_id = i.branch_id AND sb.medicine_id = b.medicine_id "
+                "  AND s.created_at >= %s AND s.created_at < %s"
+                ") GROUP BY i.branch_id",
+                [as_of.isoformat(), start_90, end_dt],
+            )
+            for r in d_rows:
+                dead_by_branch[str(r["branch_id"])] = float(r["dead_val"] or 0.0)
+        except Exception:
+            pass
+
+        return {
+            br.branch_id: {
+                "avg_daily_cash_egp": round(cash_by_branch.get(br.branch_id, 0.0), 2),
+                "overdue_insurance_claims_egp": round(claims_by_branch.get(br.branch_id, 0.0), 2),
+                "dead_stock_value_egp": round(dead_by_branch.get(br.branch_id, 0.0), 2),
+            }
+            for br in branches
+        }
+
+    def get_monthly_value_proof(
+        self,
+        as_of: date,
+        *,
+        days: int = 30,
+    ) -> dict[str, Any]:
+        """Compile per-branch and chain-wide Monthly Value Proof summary for the Pilot owner."""
+        start_dt = f"{(as_of - timedelta(days=max(1, days) - 1)).isoformat()} 00:00:00"
+        end_dt = f"{(as_of + timedelta(days=1)).isoformat()} 00:00:00"
+        branches = [b for b in self.get_branches() if b.is_active]
+
+        transfer_saved: dict[str, tuple[int, float]] = {}
+        try:
+            t_rows = self._query(
+                "SELECT r.target_branch_id AS branch_id, COUNT(*) AS cnt, "
+                "COALESCE(SUM(r.recommended_quantity * COALESCE(bp.avg_sell, 0)), 0) AS saved_egp "
+                "FROM ai_recommendations r "
+                "LEFT JOIN (SELECT medicine_id, AVG(selling_price) AS avg_sell FROM batches WHERE selling_price > 0 GROUP BY medicine_id) bp "
+                "  ON bp.medicine_id = r.medicine_id "
+                "WHERE r.recommendation_type = 'transfer' AND r.status IN ('approved', 'executed') "
+                "AND r.created_at >= %s AND r.created_at < %s "
+                "GROUP BY r.target_branch_id",
+                [start_dt, end_dt],
+            )
+            for r in t_rows:
+                transfer_saved[str(r["branch_id"])] = (int(r["cnt"] or 0), float(r["saved_egp"] or 0.0))
+        except Exception:
+            pass
+
+        expiry_saved: dict[str, float] = {}
+        try:
+            e_rows = self._query(
+                "SELECT i.branch_id, COALESCE(SUM(i.quantity * b.purchase_price), 0) AS at_risk_flagged "
+                "FROM inventory i JOIN batches b ON b.batch_id = i.batch_id "
+                "WHERE i.quantity > 0 AND b.expiry_date > %s AND b.expiry_date <= %s "
+                "GROUP BY i.branch_id",
+                [as_of.isoformat(), (as_of + timedelta(days=180)).isoformat()],
+            )
+            for r in e_rows:
+                expiry_saved[str(r["branch_id"])] = float(r["at_risk_flagged"] or 0.0)
+        except Exception:
+            pass
+
+        liq_map = self.get_branch_liquidity_metrics(as_of)
+        per_branch: list[dict[str, Any]] = []
+        for br in branches:
+            cnt, t_egp = transfer_saved.get(br.branch_id, (0, 0.0))
+            exp_egp = expiry_saved.get(br.branch_id, 0.0)
+            liq = liq_map.get(br.branch_id, {})
+            total_val = round(t_egp + (exp_egp * 0.25), 2)
+            per_branch.append(
+                {
+                    "branch_id": br.branch_id,
+                    "branch_name": br.name,
+                    "approved_ai_transfers_count": cnt,
+                    "transfers_value_saved_egp": round(t_egp, 2),
+                    "expiry_window_protected_egp": round(exp_egp, 2),
+                    "dead_stock_value_egp": round(float(liq.get("dead_stock_value_egp") or 0.0), 2),
+                    "overdue_insurance_claims_egp": round(float(liq.get("overdue_insurance_claims_egp") or 0.0), 2),
+                    "estimated_monthly_value_proof_egp": total_val,
+                }
+            )
+
+        return {
+            "period_days": days,
+            "as_of": as_of.isoformat(),
+            "chain_total_value_proof_egp": round(sum(b["estimated_monthly_value_proof_egp"] for b in per_branch), 2),
+            "chain_transfers_saved_egp": round(sum(b["transfers_value_saved_egp"] for b in per_branch), 2),
+            "chain_expiry_protected_egp": round(sum(b["expiry_window_protected_egp"] for b in per_branch), 2),
+            "branches": per_branch,
+        }
+
     def get_tracked_medicine_ids(self, branch_id: str | None = None) -> set[str]:
         """Return only active medicine IDs stocked in inventory or configured in branch_orderpoints,
         avoiding 27.6k-catalog N+1 explosions in chatbot & monitoring loops."""

@@ -56,6 +56,7 @@ class AlertType(str, Enum):
     EXPIRED_STOCK = "EXPIRED_STOCK"
     DATA_QUALITY = "DATA_QUALITY"
     UNUSUAL_CONSUMPTION = "UNUSUAL_CONSUMPTION"
+    LIQUIDITY_GAP = "LIQUIDITY_GAP"
 
 
 class AlertSeverity(str, Enum):

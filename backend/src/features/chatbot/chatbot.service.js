@@ -87,6 +87,9 @@ const buildClinicalRefusal = (question, scopedBranchId) => {
 
 const detectIntent = (question) => {
   const q = question.toLowerCase();
+  if (/(value\s*proof|إثبات\s*القيمة|اثبات\s*القيمه|ملخص\s*القيمة|عائد\s*الذكاء|roi\s*summary)/.test(q)) {
+    return "value_proof";
+  }
   if (/(p&l|pnl|opex|خسران|خسارة|ربحية\s*الفروع|صافي\s*ربح\s*الفرع|الفروع\s*النازفة)/.test(q)) {
     return "branch_pnl";
   }
@@ -124,6 +127,48 @@ const runReadOnlyAssistant = async (question, scopedBranchId, userRoleName = "")
   const intent = detectIntent(question);
   const isAr = isArabicQuestion(question);
   const roleLower = String(userRoleName || "").toLowerCase();
+
+  if (intent === "value_proof") {
+    if (roleLower !== "admin") {
+      return {
+        intent,
+        answer: isAr
+          ? "عذراً، ملخص إثبات القيمة (Value Proof) متاح للأدمن فقط."
+          : "Access denied: Monthly Value Proof reports are restricted to system admins only.",
+        data: { access_denied: true },
+      };
+    }
+    const [rows] = await pool.execute(
+      `SELECT br.branch_id, br.branch_name,
+              COUNT(r.recommendation_id) AS approved_transfers,
+              COALESCE(SUM(r.recommended_quantity * COALESCE(bp.avg_sell, 0)), 0) AS saved_egp
+       FROM branches br
+       LEFT JOIN ai_recommendations r
+         ON r.target_branch_id = br.branch_id
+        AND r.recommendation_type = 'transfer'
+        AND r.status IN ('approved', 'executed')
+        AND r.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
+       LEFT JOIN (
+         SELECT medicine_id, AVG(selling_price) AS avg_sell
+         FROM batches WHERE selling_price > 0 GROUP BY medicine_id
+       ) bp ON bp.medicine_id = r.medicine_id
+       WHERE br.is_active = TRUE
+       GROUP BY br.branch_id, br.branch_name`,
+    );
+    const totalSaved = rows.reduce((s, r) => s + Number(r.saved_egp || 0), 0);
+    const lines = rows.map((r) =>
+      isAr
+        ? `• **${r.branch_name}**: ${r.approved_transfers} تحويل معتمد (قيمة موفرة ≈ ${Number(r.saved_egp || 0).toFixed(0)} ج.م)`
+        : `• **${r.branch_name}**: ${r.approved_transfers} approved transfer(s) (≈ EGP ${Number(r.saved_egp || 0).toFixed(0)})`,
+    );
+    return {
+      intent,
+      answer: isAr
+        ? `ملخص إثبات القيمة (Value Proof — آخر 30 يوم): إجمالي القيمة المحققة ≈ **${totalSaved.toFixed(0)} ج.م**\n${lines.join("\n")}`
+        : `Monthly Value Proof (Last 30 days): Chain total ≈ **EGP ${totalSaved.toFixed(0)}**\n${lines.join("\n")}`,
+      data: { total_saved_egp: totalSaved, branches: rows },
+    };
+  }
 
   if (intent === "branch_pnl") {
     if (roleLower !== "admin") {
