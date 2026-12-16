@@ -393,6 +393,43 @@ def try_gemini_copilot(
             return {"suppliers": [], "branch_orderpoints": []}
         return fn(branch_id=bid, limit=25)
 
+    def tool_get_medicine_alternatives(
+        medicine_query: str,
+        branch_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Find in-stock inventory alternatives sharing the same active ingredient (P-08). Strictly operational stock availability only — never prescribe dosages."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        mid = _resolve_medicine_id(medicine_query, repo)
+        if mid is None:
+            return {"error": f"Medicine '{medicine_query}' not found."}
+        fn = getattr(repo, "get_medicine_alternatives", None)
+        if not callable(fn):
+            return {"medicine_id": mid, "alternatives": [], "note": "Live SQL alternatives lookup unavailable."}
+        res = fn(mid, branch_id=bid, limit=10)
+        res["safety_note"] = "Operational stock match by active ingredient only; licensed pharmacist must confirm dispensing suitability."
+        return res
+
+    def tool_get_top_lost_sales(
+        days: int = 7,
+        branch_id: str | None = None,
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        """Get top medicines with logged lost sales over the last `days` (default 7 = this week) and their estimated lost value (P-07)."""
+        bid = _resolve_branch_id(branch_id, scoped_branch_id, repo)
+        fn = getattr(repo, "get_lost_sales_summary", None)
+        if not callable(fn):
+            return {"days": max(1, int(days)), "branch_id": bid, "items": [], "note": "lost_sales_log unavailable in this repo."}
+        items = fn(branch_id=bid, days=max(1, int(days)), limit=max(1, min(int(limit), 25)))
+        total_val = round(sum(float(x.get("estimated_lost_value") or 0.0) for x in items), 2)
+        total_units = round(sum(float(x.get("lost_units") or 0.0) for x in items), 2)
+        return {
+            "days": max(1, int(days)),
+            "branch_id": bid,
+            "total_lost_units": total_units,
+            "total_estimated_lost_value_egp": total_val,
+            "top_items": items,
+        }
+
     pending_action_card: dict[str, Any] | None = None
 
     def tool_propose_purchase_order(
@@ -510,6 +547,8 @@ def try_gemini_copilot(
         "tool_get_ai_recommendations": tool_get_ai_recommendations,
         "tool_get_monitoring_notifications_and_audits": tool_get_monitoring_notifications_and_audits,
         "tool_get_suppliers_and_orderpoints": tool_get_suppliers_and_orderpoints,
+        "tool_get_medicine_alternatives": tool_get_medicine_alternatives,
+        "tool_get_top_lost_sales": tool_get_top_lost_sales,
         "tool_propose_purchase_order": tool_propose_purchase_order,
         "tool_propose_recommendation_decision": tool_propose_recommendation_decision,
     }

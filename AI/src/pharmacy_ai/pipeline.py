@@ -70,6 +70,13 @@ def run_inventory_pipeline_batch(
     for r in n3_results:
         n3_by_med.setdefault(r.medicine_id, []).append(r)
 
+    lost_fn = getattr(repo, "get_lost_sales_map", None)
+    lost_sales_map: dict[tuple[str, str], float] = lost_fn() if callable(lost_fn) else {}
+    med_crit_map: dict[str, int] = {
+        m.medicine_id: int(getattr(m, "criticality", 1))
+        for m in repo.get_medicines()
+    }
+
     precomputed_by_key = {}
     for med_id, med_n3_list in sorted(n3_by_med.items()):
         eligible_targets = []
@@ -82,6 +89,14 @@ def run_inventory_pipeline_batch(
             if not blocking_flags:
                 eligible_targets.append(t)
         if eligible_targets:
+            eligible_targets.sort(
+                key=lambda t: (
+                    -lost_sales_map.get((t.branch_id, med_id), 0.0),
+                    -med_crit_map.get(med_id, 1),
+                    -float(t.deficit or 0.0),
+                    t.branch_id,
+                )
+            )
             med_recs = optimize_transfers_for_medicine(
                 eligible_targets,
                 med_n3_list,
@@ -110,6 +125,8 @@ def run_inventory_pipeline_batch(
                 config=config,
                 as_of=as_of,
                 precomputed_transfer=precomputed_by_key.get(key),
+                lost_sales_units=lost_sales_map.get(key, 0.0),
+                med_criticality=med_crit_map.get(demand.medicine_id, 1),
             )
         )
 

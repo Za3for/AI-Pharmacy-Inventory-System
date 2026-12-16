@@ -87,6 +87,12 @@ const buildClinicalRefusal = (question, scopedBranchId) => {
 
 const detectIntent = (question) => {
   const q = question.toLowerCase();
+  if (/(lost\s*sale|missed\s*sale|مبيعات\s*ضائع|مبيعات\s*فايت|ضاعت\s*مبيعات)/.test(q)) {
+    return "lost_sales";
+  }
+  if (/(alternative|substitute|same\s+active\s+ingredient|البديل|بديل\s+متاح|المادة\s*الفعالة|الماده\s*الفعاله)/.test(q)) {
+    return "alternatives";
+  }
   if (/(recommend|suggest|توصي|توصية|توصيات|اقتراح|اقتراحات|موافق|موافقناش|معلق)/.test(q)) {
     return "recommendations";
   }
@@ -115,6 +121,66 @@ const runReadOnlyAssistant = async (question, scopedBranchId, userRoleName = "")
   const intent = detectIntent(question);
   const isAr = isArabicQuestion(question);
   const roleLower = String(userRoleName || "").toLowerCase();
+
+  if (intent === "lost_sales") {
+    try {
+      const params = [7];
+      let branchClause = "";
+      if (scopedBranchId) {
+        branchClause = "AND l.branch_id = ?";
+        params.push(Number(scopedBranchId));
+      }
+      const [rows] = await pool.execute(
+        `SELECT l.medicine_id, m.medicine_name, COUNT(*) AS events_count,
+                COALESCE(SUM(l.quantity), 0) AS lost_units,
+                COALESCE(SUM(l.estimated_value), 0) AS lost_value
+         FROM lost_sales_log l
+         JOIN medicines m ON m.medicine_id = l.medicine_id
+         WHERE l.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY) ${branchClause}
+         GROUP BY l.medicine_id, m.medicine_name
+         ORDER BY lost_units DESC, lost_value DESC
+         LIMIT 10`,
+        params,
+      );
+      if (!rows.length) {
+        return {
+          intent,
+          answer: isAr ? "لا توجد مبيعات ضائعة مسجلة خلال آخر 7 أيام." : "No lost sales logged in the last 7 days.",
+          data: [],
+        };
+      }
+      const lines = rows.map((r, i) =>
+        isAr
+          ? `${i + 1}. **${r.medicine_name}**: ${Number(r.lost_units)} وحدة ضائعة (≈ ${Number(r.lost_value).toFixed(0)} ج.م)`
+          : `${i + 1}. **${r.medicine_name}**: ${Number(r.lost_units)} lost unit(s) (≈ EGP ${Number(r.lost_value).toFixed(0)})`,
+      );
+      return {
+        intent,
+        answer: isAr
+          ? `أكثر ${rows.length} أصناف ضاعت مبيعاتها خلال آخر 7 أيام:\n${lines.join("\n")}`
+          : `Top ${rows.length} lost-sales medicine(s) over the last 7 days:\n${lines.join("\n")}`,
+        data: rows,
+      };
+    } catch {
+      return {
+        intent,
+        answer: isAr
+          ? "سجل المبيعات الضائعة (`lost_sales_log`) غير مفعّل في قاعدة البيانات بعد."
+          : "Lost sales log (`lost_sales_log`) is not enabled in the database yet.",
+        data: [],
+      };
+    }
+  }
+
+  if (intent === "alternatives") {
+    return {
+      intent,
+      answer: isAr
+        ? "للبحث عن البدائل بنفس المادة الفعالة، تأكد من تشغيل خدمة الـ AI Copilot (Gemini) أو استخدام شاشة المبيعات الفورية."
+        : "To look up in-stock alternatives by active ingredient, please ensure the AI Copilot service is active or use the POS alternatives lookup.",
+      data: [],
+    };
+  }
 
   if (intent === "recommendations") {
     const qLower = question.toLowerCase();

@@ -823,6 +823,192 @@ class SqlInventoryRepository:
 
         return {"suppliers": suppliers, "branch_orderpoints": orderpoints}
 
+    # ---- M6: Lost Sales & Active-Ingredient Alternatives (Contract-First) ------
+    def get_lost_sales_map(
+        self,
+        *,
+        days: int = 14,
+        branch_id: str | None = None,
+    ) -> dict[tuple[str, str], float]:
+        """Return {(branch_id, medicine_id): lost_units} from lost_sales_log over the last `days`."""
+        today = self._status_date or date.today()
+        cutoff = f"{(today - timedelta(days=max(1, days) - 1)).isoformat()} 00:00:00"
+        where = ["l.created_at >= %s"]
+        params: list[Any] = [cutoff]
+        if branch_id is not None:
+            where.append("l.branch_id = %s")
+            params.append(self._int_or_none(branch_id))
+        where_sql = " AND ".join(where)
+        for qty_col in ("requested_quantity", "quantity"):
+            try:
+                rows = self._query(
+                    f"SELECT l.branch_id, l.medicine_id, COALESCE(SUM(l.{qty_col}), 0) AS lost_units "
+                    f"FROM lost_sales_log l WHERE {where_sql} "
+                    "GROUP BY l.branch_id, l.medicine_id",
+                    params,
+                )
+                return {
+                    (str(r["branch_id"]), str(r["medicine_id"])): float(r["lost_units"] or 0.0)
+                    for r in rows
+                    if float(r["lost_units"] or 0.0) > 0.0
+                }
+            except Exception:
+                continue
+        return {}
+
+    def get_lost_sales_summary(
+        self,
+        *,
+        branch_id: str | None = None,
+        days: int = 7,
+        limit: int = 10,
+    ) -> list[dict[str, Any]]:
+        """Return top medicines by lost sales units and estimated value over the last `days`."""
+        today = self._status_date or date.today()
+        cutoff = f"{(today - timedelta(days=max(1, days) - 1)).isoformat()} 00:00:00"
+        where = ["l.created_at >= %s"]
+        params: list[Any] = [cutoff]
+        if branch_id is not None:
+            where.append("l.branch_id = %s")
+            params.append(self._int_or_none(branch_id))
+        where_sql = " AND ".join(where)
+        lim = int(max(1, min(limit, 50)))
+
+        for qty_col, val_expr in (
+            ("requested_quantity", "COALESCE(SUM(l.estimated_value), 0)"),
+            ("quantity", "COALESCE(SUM(l.estimated_value), 0)"),
+            ("requested_quantity", "COALESCE(SUM(l.requested_quantity * COALESCE(bp.avg_price, 0)), 0)"),
+            ("quantity", "COALESCE(SUM(l.quantity * COALESCE(bp.avg_price, 0)), 0)"),
+        ):
+            try:
+                rows = self._query(
+                    f"SELECT l.medicine_id, m.medicine_name, COUNT(*) AS lost_events_count, "
+                    f"COALESCE(SUM(l.{qty_col}), 0) AS lost_units, {val_expr} AS estimated_lost_value "
+                    "FROM lost_sales_log l "
+                    "JOIN medicines m ON m.medicine_id = l.medicine_id "
+                    "LEFT JOIN (SELECT medicine_id, AVG(selling_price) AS avg_price FROM batches WHERE selling_price > 0 GROUP BY medicine_id) bp "
+                    "  ON bp.medicine_id = l.medicine_id "
+                    f"WHERE {where_sql} "
+                    "GROUP BY l.medicine_id, m.medicine_name "
+                    f"ORDER BY lost_units DESC, estimated_lost_value DESC LIMIT {lim}",
+                    params,
+                )
+                return [
+                    {
+                        "medicine_id": str(r["medicine_id"]),
+                        "medicine_name": str(r["medicine_name"]),
+                        "lost_events_count": int(r["lost_events_count"] or 0),
+                        "lost_units": round(float(r["lost_units"] or 0.0), 2),
+                        "estimated_lost_value": round(float(r["estimated_lost_value"] or 0.0), 2),
+                    }
+                    for r in rows
+                ]
+            except Exception:
+                continue
+        return []
+
+    def get_medicine_alternatives(
+        self,
+        medicine_id: str,
+        *,
+        branch_id: str | None = None,
+        limit: int = 10,
+    ) -> dict[str, Any]:
+        """Find in-stock alternatives sharing the same active_ingredient (or generic_name fallback)."""
+        mid = self._int_or_none(medicine_id)
+        if mid is None or mid < 0:
+            return {"error": f"Invalid medicine_id: {medicine_id}"}
+
+        target_row: dict[str, Any] | None = None
+        match_col = "active_ingredient"
+        for col in ("active_ingredient", "generic_name"):
+            try:
+                rows = self._query(
+                    f"SELECT medicine_id, medicine_name, {col} AS ingredient, category_id, unit "
+                    "FROM medicines WHERE medicine_id = %s LIMIT 1",
+                    [mid],
+                )
+                if rows:
+                    target_row = rows[0]
+                    match_col = col
+                    if target_row.get("ingredient"):
+                        break
+            except Exception:
+                continue
+
+        if not target_row:
+            return {"error": f"Medicine #{medicine_id} not found."}
+
+        ingredient = str(target_row.get("ingredient") or "").strip()
+        today = (self._status_date or date.today()).isoformat()
+        lim = int(max(1, min(limit, 25)))
+
+        where_stock = [
+            "m.is_active = TRUE",
+            "m.medicine_id <> %s",
+            "i.quantity - i.reserved_quantity > 0",
+            "b.expiry_date > %s",
+        ]
+        params: list[Any] = [mid, today]
+        if ingredient:
+            where_stock.append(f"LOWER(TRIM(m.{match_col})) = LOWER(TRIM(%s))")
+            params.append(ingredient)
+            match_basis = match_col
+        elif target_row.get("category_id") is not None:
+            where_stock.append("m.category_id = %s")
+            params.append(int(target_row["category_id"]))
+            match_basis = "category_id"
+        else:
+            return {
+                "medicine_id": str(target_row["medicine_id"]),
+                "medicine_name": str(target_row["medicine_name"]),
+                "active_ingredient": None,
+                "match_basis": "none",
+                "alternatives": [],
+                "note": "No active_ingredient or category metadata available to match alternatives.",
+            }
+
+        if branch_id is not None:
+            where_stock.append("i.branch_id = %s")
+            params.append(self._int_or_none(branch_id))
+
+        try:
+            alt_rows = self._query(
+                "SELECT m.medicine_id, m.medicine_name, m.unit, i.branch_id, br.branch_name, "
+                "COALESCE(SUM(i.quantity - i.reserved_quantity), 0) AS available_units, "
+                "MAX(b.selling_price) AS selling_price "
+                "FROM medicines m "
+                "JOIN batches b ON b.medicine_id = m.medicine_id "
+                "JOIN inventory i ON i.batch_id = b.batch_id "
+                "JOIN branches br ON br.branch_id = i.branch_id "
+                f"WHERE {' AND '.join(where_stock)} "
+                "GROUP BY m.medicine_id, m.medicine_name, m.unit, i.branch_id, br.branch_name "
+                f"ORDER BY available_units DESC, m.medicine_name LIMIT {lim}",
+                params,
+            )
+            alternatives = [
+                {
+                    "medicine_id": str(r["medicine_id"]),
+                    "medicine_name": str(r["medicine_name"]),
+                    "unit": str(r.get("unit") or "unit"),
+                    "branch_id": str(r["branch_id"]),
+                    "branch_name": str(r["branch_name"]),
+                    "available_units": round(float(r["available_units"] or 0.0), 2),
+                    "selling_price": round(float(r["selling_price"] or 0.0), 2),
+                }
+                for r in alt_rows
+            ]
+        except Exception:
+            alternatives = []
+
+        return {
+            "medicine_id": str(target_row["medicine_id"]),
+            "medicine_name": str(target_row["medicine_name"]),
+            "active_ingredient": ingredient or None,
+            "match_basis": match_basis,
+            "alternatives": alternatives,
+        }
+
     def get_tracked_medicine_ids(self, branch_id: str | None = None) -> set[str]:
         """Return only active medicine IDs stocked in inventory or configured in branch_orderpoints,
         avoiding 27.6k-catalog N+1 explosions in chatbot & monitoring loops."""

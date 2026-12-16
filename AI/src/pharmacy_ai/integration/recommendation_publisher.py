@@ -166,7 +166,11 @@ def _feedback_confidence_score(
 def publish_recommendations(pipelines: Iterable[InventoryPipelineResult], client: BackendClient | None, *, dry_run: bool = False) -> PublishReport:
     """Send payloads, skipping any (type, target, medicine, source) that already has a PENDING recommendation."""
     report = PublishReport(dry_run=dry_run)
-    for pipeline in pipelines:
+    ordered_pipelines = sorted(
+        list(pipelines),
+        key=lambda p: (-float(getattr(p.decision, "priority_score", 0.0) or 0.0), p.decision.branch_id, p.decision.medicine_id),
+    )
+    for pipeline in ordered_pipelines:
         report.payloads.extend(build_recommendation_payloads(pipeline))
     report.payloads = consolidate_transfer_payloads(report.payloads)
     if dry_run or client is None:

@@ -42,6 +42,8 @@ class DecisionResult(BaseModel):
     snapshot_at: datetime
     algorithm_version: str = Field(min_length=1)
     requires_manual_review: bool
+    lost_sales_units: float = Field(default=0.0, ge=0.0)
+    priority_score: float = Field(default=0.0, ge=0.0)
     data_quality_flags: list[str] = Field(default_factory=list)
     calculation_trace: CalculationTrace
     reason: str = Field(min_length=1)
@@ -79,6 +81,8 @@ def decide_inventory_action(
     as_of: date,
     *,
     precomputed_transfer: RecommendationContract | None = None,
+    lost_sales_units: float = 0.0,
+    med_criticality: int = 1,
 ) -> DecisionResult:
     """Run Agent 2 for one target branch/medicine snapshot."""
     decision_id = f"DEC-{target.branch_id}-{target.medicine_id}-{target.snapshot_at.date().isoformat()}"
@@ -105,6 +109,11 @@ def decide_inventory_action(
     if abs(remaining - transfer.uncovered_quantity) > 1e-6:
         return _manual(target, "N4 uncovered quantity does not match its proposed source allocation.", ["N4_UNCOVERED_MISMATCH"], [f"N4 allocated {allocated:.4f}; expected uncovered {remaining:.4f}; received {transfer.uncovered_quantity:.4f}."])
     steps = ["Validated matching N2/N3 snapshot.", f"Target deficit = {target.deficit:.4f}.", f"N4 allocated {allocated:.4f} units from {len(transfer.proposed_sources)} batch source item(s)."]
+    lost_units = max(0.0, float(lost_sales_units or 0.0))
+    priority_score = round(float(target.deficit) + (lost_units * 10.0) + (max(1, int(med_criticality)) * 25.0), 2)
+    lost_tag = f" [LOST_SALES_PRIORITY: {lost_units:g} units]" if lost_units > 0 else ""
+    if lost_units > 0:
+        steps.append(f"Lost sales priority boost applied: {lost_units:g} unit(s) logged in lost_sales_log (priority_score={priority_score:.2f}).")
     flags: list[str] = list(info_flags)
     purchase: RecommendationContract | None = None
     purchase_result: PurchaseCalculationResult | None = None
@@ -115,13 +124,13 @@ def decide_inventory_action(
         purchase = to_purchase_recommendation(purchase_result, target)
         flags.extend(purchase_result.data_quality_flags)
         steps.append(f"N5 calculated purchase quantity = {purchase_result.purchase_quantity:.4f}.")
-        final = transfer.model_copy(update={"type": RecommendationType.TRANSFER_AND_PURCHASE, "uncovered_quantity": purchase_result.purchase_quantity, "requires_manual_review": True, "reason": f"Transfer allocated {allocated:.2f}; purchase quantity {purchase_result.purchase_quantity:.2f} covers the remaining need."}) if allocated > 0 else purchase
+        final = transfer.model_copy(update={"type": RecommendationType.TRANSFER_AND_PURCHASE, "uncovered_quantity": purchase_result.purchase_quantity, "requires_manual_review": True, "reason": f"Transfer allocated {allocated:.2f}; purchase quantity {purchase_result.purchase_quantity:.2f} covers the remaining need.{lost_tag}"}) if allocated > 0 else purchase.model_copy(update={"reason": f"{purchase.reason}{lost_tag}"})
         status = DecisionStatus.TRANSFER_AND_PURCHASE if allocated > 0 else DecisionStatus.PURCHASE
         steps.append(f"Final type = {status.value}.")
         trace = _final_trace(target, steps, flags, transfer.calculation_trace.rejected_alternatives + purchase.calculation_trace.rejected_alternatives)
         final = final.model_copy(update={"calculation_trace": trace})
-        return DecisionResult(decision_id=decision_id, branch_id=target.branch_id, medicine_id=target.medicine_id, status=status, recommendation=final, transfer_recommendation=transfer if allocated > 0 else None, purchase_recommendation=purchase, snapshot_at=target.snapshot_at, algorithm_version=target.algorithm_version, requires_manual_review=True, data_quality_flags=list(dict.fromkeys(flags)), calculation_trace=trace, reason=f"Transfer allocated {allocated:.2f}; purchase covers {purchase_result.purchase_quantity:.2f}.")
+        return DecisionResult(decision_id=decision_id, branch_id=target.branch_id, medicine_id=target.medicine_id, status=status, recommendation=final, transfer_recommendation=transfer if allocated > 0 else None, purchase_recommendation=purchase, snapshot_at=target.snapshot_at, algorithm_version=target.algorithm_version, requires_manual_review=True, lost_sales_units=lost_units, priority_score=priority_score, data_quality_flags=list(dict.fromkeys(flags)), calculation_trace=trace, reason=f"Transfer allocated {allocated:.2f}; purchase covers {purchase_result.purchase_quantity:.2f}.{lost_tag}")
     steps.append("N4 covered the full deficit; N5 was not called.")
     trace = _final_trace(target, steps, flags, transfer.calculation_trace.rejected_alternatives)
-    final = transfer.model_copy(update={"calculation_trace": trace})
-    return DecisionResult(decision_id=decision_id, branch_id=target.branch_id, medicine_id=target.medicine_id, status=DecisionStatus.TRANSFER, recommendation=final, transfer_recommendation=final, snapshot_at=target.snapshot_at, algorithm_version=target.algorithm_version, requires_manual_review=transfer.requires_manual_review, data_quality_flags=flags, calculation_trace=trace, reason="Transfer covers the full target deficit.")
+    final = transfer.model_copy(update={"calculation_trace": trace, "reason": f"{transfer.reason}{lost_tag}"})
+    return DecisionResult(decision_id=decision_id, branch_id=target.branch_id, medicine_id=target.medicine_id, status=DecisionStatus.TRANSFER, recommendation=final, transfer_recommendation=final, snapshot_at=target.snapshot_at, algorithm_version=target.algorithm_version, requires_manual_review=transfer.requires_manual_review, lost_sales_units=lost_units, priority_score=priority_score, data_quality_flags=flags, calculation_trace=trace, reason=f"Transfer covers the full target deficit.{lost_tag}")
