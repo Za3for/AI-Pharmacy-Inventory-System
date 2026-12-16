@@ -118,6 +118,29 @@ def decide_inventory_action(
     purchase: RecommendationContract | None = None
     purchase_result: PurchaseCalculationResult | None = None
     if remaining > 0:
+        # M7 (P-06, P-22): Block new cash purchase if another branch holds untransferred surplus or dead stock
+        allocated_by_branch: dict[str, float] = {}
+        for prop in transfer.proposed_sources:
+            allocated_by_branch[prop.branch_id] = allocated_by_branch.get(prop.branch_id, 0.0) + prop.quantity
+        trapped_branches = [
+            s.branch_id
+            for s in sources
+            if (
+                max(0.0, float(s.surplus or 0.0)) - allocated_by_branch.get(s.branch_id, 0.0) > 1e-6
+                or (
+                    s.base_available_stock > 0
+                    and (s.average_daily_demand == 0.0 or "ZERO_DEMAND" in s.data_quality_flags)
+                    and allocated_by_branch.get(s.branch_id, 0.0) <= 0.0
+                )
+            )
+        ]
+        if trapped_branches:
+            return _manual(
+                target,
+                f"Overstocking trap (M7 P-06/P-22): new cash purchase blocked because branch(es) {', '.join(trapped_branches)} hold unused surplus/dead stock. Rebalance or review holding cost first.",
+                ["OVERSTOCK_TRAP_BLOCKED_PURCHASE"],
+                steps + [f"Blocked new cash purchase: unused surplus/dead stock detected in branch(es) {', '.join(trapped_branches)}."],
+            )
         purchase_result = calculate_purchase_recommendation(target, transfer, repo, config, as_of)
         if purchase_result is None:
             return _manual(target, "N5 returned no purchase result for a positive uncovered quantity.", ["INVALID_N5_RESULT"], steps + ["N5 was expected but returned no result."])

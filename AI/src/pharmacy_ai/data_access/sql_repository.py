@@ -1009,6 +1009,90 @@ class SqlInventoryRepository:
             "alternatives": alternatives,
         }
 
+    # ---- M7: Branch P&L (Admin-only, separates Scrap/Expiry from OPEX) -------
+    def get_branch_pnl_report(
+        self,
+        *,
+        start_date: date,
+        end_date: date,
+    ) -> list[dict[str, Any]]:
+        """Compute per-branch P&L: Revenue - COGS - Scrap/Expiry Loss - OPEX."""
+        s_dt = f"{start_date.isoformat()} 00:00:00"
+        e_dt = f"{(end_date + timedelta(days=1)).isoformat()} 00:00:00"
+
+        branches = [b for b in self.get_branches() if b.is_active]
+        rev_by_branch: dict[str, tuple[float, float]] = {}
+        try:
+            s_rows = self._query(
+                "SELECT s.branch_id, COALESCE(SUM(si.line_total), 0) AS revenue, "
+                "COALESCE(SUM(si.quantity * b.purchase_price), 0) AS cogs "
+                "FROM sales s "
+                "JOIN sale_items si ON si.sale_id = s.sale_id "
+                "JOIN batches b ON b.batch_id = si.batch_id "
+                "WHERE s.created_at >= %s AND s.created_at < %s "
+                "GROUP BY s.branch_id",
+                [s_dt, e_dt],
+            )
+            for r in s_rows:
+                rev_by_branch[str(r["branch_id"])] = (float(r["revenue"] or 0.0), float(r["cogs"] or 0.0))
+        except Exception:
+            pass
+
+        scrap_by_branch: dict[str, float] = {}
+        try:
+            sc_rows = self._query(
+                "SELECT sm.branch_id, COALESCE(SUM(sm.quantity * b.purchase_price), 0) AS scrap_loss "
+                "FROM stock_movements sm "
+                "JOIN batches b ON b.batch_id = sm.batch_id "
+                "WHERE sm.movement_type IN ('scrap', 'expired') "
+                "AND sm.created_at >= %s AND sm.created_at < %s "
+                "GROUP BY sm.branch_id",
+                [s_dt, e_dt],
+            )
+            for r in sc_rows:
+                scrap_by_branch[str(r["branch_id"])] = float(r["scrap_loss"] or 0.0)
+        except Exception:
+            pass
+
+        opex_by_branch: dict[str, float] = {}
+        for col_expr in ("COALESCE(SUM(amount), 0)", "COALESCE(SUM(total_amount), 0)"):
+            try:
+                op_rows = self._query(
+                    f"SELECT branch_id, {col_expr} AS opex "
+                    "FROM branch_opex "
+                    "WHERE created_at >= %s AND created_at < %s "
+                    "GROUP BY branch_id",
+                    [s_dt, e_dt],
+                )
+                for r in op_rows:
+                    opex_by_branch[str(r["branch_id"])] = float(r["opex"] or 0.0)
+                break
+            except Exception:
+                continue
+
+        report: list[dict[str, Any]] = []
+        for br in branches:
+            rev, cogs = rev_by_branch.get(br.branch_id, (0.0, 0.0))
+            gross = rev - cogs
+            scrap = scrap_by_branch.get(br.branch_id, 0.0)
+            opex = opex_by_branch.get(br.branch_id, 0.0)
+            net_profit = gross - scrap - opex
+            report.append(
+                {
+                    "branch_id": br.branch_id,
+                    "branch_name": br.name,
+                    "revenue": round(rev, 2),
+                    "cogs": round(cogs, 2),
+                    "gross_profit": round(gross, 2),
+                    "scrap_expiry_loss": round(scrap, 2),
+                    "opex": round(opex, 2),
+                    "net_profit": round(net_profit, 2),
+                    "is_losing": net_profit < 0,
+                }
+            )
+        report.sort(key=lambda x: x["net_profit"])
+        return report
+
     def get_tracked_medicine_ids(self, branch_id: str | None = None) -> set[str]:
         """Return only active medicine IDs stocked in inventory or configured in branch_orderpoints,
         avoiding 27.6k-catalog N+1 explosions in chatbot & monitoring loops."""

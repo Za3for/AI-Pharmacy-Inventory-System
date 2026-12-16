@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 import sys
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from pharmacy_ai.config import PolicyConfig
@@ -430,6 +430,29 @@ def try_gemini_copilot(
             "top_items": items,
         }
 
+    def tool_get_branch_pnl(
+        days: int = 30,
+        start_date: str | None = None,
+        end_date: str | None = None,
+    ) -> dict[str, Any]:
+        """Get per-branch P&L (Revenue, COGS, Gross Profit, Scrap/Expiry Loss separated from OPEX, Net Profit). Admin only (P-28)."""
+        role_name = str((context or {}).get("roleName") or "").lower()
+        if scoped_branch_id is not None or role_name != "admin":
+            return {"error": "Access denied: Branch P&L and OPEX reports are restricted to system admins only."}
+        eff_end = date.fromisoformat(end_date) if end_date else as_of
+        eff_start = date.fromisoformat(start_date) if start_date else (eff_end - timedelta(days=max(1, int(days)) - 1))
+        fn = getattr(repo, "get_branch_pnl_report", None)
+        if not callable(fn):
+            return {"start_date": eff_start.isoformat(), "end_date": eff_end.isoformat(), "branches": []}
+        rows = fn(start_date=eff_start, end_date=eff_end)
+        losing = [r for r in rows if r.get("is_losing")]
+        return {
+            "start_date": eff_start.isoformat(),
+            "end_date": eff_end.isoformat(),
+            "losing_branches_count": len(losing),
+            "branches": rows,
+        }
+
     pending_action_card: dict[str, Any] | None = None
 
     def tool_propose_purchase_order(
@@ -549,6 +572,7 @@ def try_gemini_copilot(
         "tool_get_suppliers_and_orderpoints": tool_get_suppliers_and_orderpoints,
         "tool_get_medicine_alternatives": tool_get_medicine_alternatives,
         "tool_get_top_lost_sales": tool_get_top_lost_sales,
+        "tool_get_branch_pnl": tool_get_branch_pnl,
         "tool_propose_purchase_order": tool_propose_purchase_order,
         "tool_propose_recommendation_decision": tool_propose_recommendation_decision,
     }
