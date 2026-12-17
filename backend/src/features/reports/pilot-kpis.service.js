@@ -156,7 +156,7 @@ const getPilotKpis = async ({ branchId = null, days = 30 } = {}, user) => {
          SUM(CASE WHEN LOWER(status) IN ('dismissed','false_positive','ignored') THEN 1 ELSE 0 END) AS dismissed_alerts,
          SUM(CASE WHEN LOWER(status) IN ('dismissed','false_positive','ignored','resolved','acknowledged','actioned') THEN 1 ELSE 0 END) AS resolved_alerts
        FROM inventory_alerts
-       WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+       WHERE detected_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
          ${scopedBranchId ? "AND branch_id = ?" : ""}`,
       [windowDays, ...branchParam],
     );

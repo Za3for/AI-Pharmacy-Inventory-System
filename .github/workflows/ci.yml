@@ -29,6 +29,13 @@ jobs:
       - name: Production dependency vulnerability audit
         run: npm audit --omit=dev --audit-level=high
       - name: Run unit test suite
+        env:
+          NODE_ENV: test
+          DB_HOST: 127.0.0.1
+          DB_USER: ci_test
+          DB_PASSWORD: ci_test_password
+          DB_NAME: ci_test_db
+          JWT_SECRET: ci-test-jwt-secret-key-at-least-32-chars
         run: node --test --test-force-exit tests/unit/*.test.js
 
   frontend:
