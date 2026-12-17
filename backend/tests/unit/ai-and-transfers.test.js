@@ -33,6 +33,7 @@ describe("Transfers, AI Recommendations, Notifications & Chatbot Unit Tests", ()
   beforeEach(() => {
     mock.method(auditLogger, "logAudit", async () => {});
     mock.method(pool, "getConnection", async () => mockConn);
+    mock.method(pool, "execute", async () => [[]]);
   });
 
   afterEach(() => {

@@ -1,6 +1,7 @@
 const { describe, it, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
 
+const pool = require("../../src/config/db");
 const saleService = require("../../src/features/sales/sale.service");
 const saleRepository = require("../../src/features/sales/sale.repository");
 const complianceService = require("../../src/features/compliance/compliance.service");
@@ -16,6 +17,8 @@ const orig = {
   findInsuranceClaimById: complianceRepository.findInsuranceClaimById,
   collectInsuranceClaim: complianceRepository.collectInsuranceClaim,
   logAudit: auditLogger.logAudit,
+  poolExecute: pool.execute,
+  poolGetConnection: pool.getConnection,
 };
 
 afterEach(() => {
@@ -27,6 +30,8 @@ afterEach(() => {
   complianceRepository.findInsuranceClaimById = orig.findInsuranceClaimById;
   complianceRepository.collectInsuranceClaim = orig.collectInsuranceClaim;
   auditLogger.logAudit = orig.logAudit;
+  pool.execute = orig.poolExecute;
+  pool.getConnection = orig.poolGetConnection;
 });
 
 describe("Milestone M8 — Offline Idempotency, ETA Queue, Insurance Claims & Delivery Custody", () => {
@@ -104,6 +109,14 @@ describe("Milestone M8 — Offline Idempotency, ETA Queue, Insurance Claims & De
   });
 
   it("SEC-M8-01: atomic UPDATE guard rejects concurrent double-settle and double-collect when affectedRows === 0", async () => {
+    pool.execute = async () => [[]];
+    pool.getConnection = async () => ({
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+      execute: async () => [[]],
+    });
     let auditCount = 0;
     auditLogger.logAudit = async () => {
       auditCount += 1;

@@ -11,8 +11,10 @@ const pool = require("../../src/config/db");
 test("R1.1: chatbotService.executeChatbotAction passes 3 arguments (recId, {}, user) to approveRecommendation", async () => {
   const origApprove = recommendationService.approveRecommendation;
   const origLog = auditLogger.logAudit;
+  const origExecute = pool.execute;
   let capturedArgs = null;
 
+  pool.execute = async () => [[]];
   recommendationService.approveRecommendation = async (...args) => {
     capturedArgs = args;
     return { recommendation_id: args[0], status: "approved" };
@@ -38,6 +40,7 @@ test("R1.1: chatbotService.executeChatbotAction passes 3 arguments (recId, {}, u
   } finally {
     recommendationService.approveRecommendation = origApprove;
     auditLogger.logAudit = origLog;
+    pool.execute = origExecute;
   }
 });
 
