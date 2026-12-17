@@ -557,7 +557,7 @@ export const getReportsOverview = async () => {
       ? apiRequest('/branches').catch(() => [])
       : Promise.resolve([]),
     canViewFinancialSummary
-      ? apiRequest('/reports/inventory-valuation').catch(() => null)
+      ? apiRequest('/reports/valuation').catch(() => null)
       : Promise.resolve(null),
   ]);
 
