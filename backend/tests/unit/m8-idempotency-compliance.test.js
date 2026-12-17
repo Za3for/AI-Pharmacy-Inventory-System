@@ -91,6 +91,7 @@ describe("Milestone M8 — Offline Idempotency, ETA Queue, Insurance Claims & De
     });
     complianceRepository.collectInsuranceClaim = async () => {
       collectedCalled = true;
+      return 1;
     };
     const collected = await complianceService.collectInsuranceClaim(
       8,
@@ -100,5 +101,38 @@ describe("Milestone M8 — Offline Idempotency, ETA Queue, Insurance Claims & De
     assert.equal(collectedCalled, true);
     assert.equal(collected.status, "collected");
     assert.equal(collected.collected_amount, 420);
+  });
+
+  it("SEC-M8-01: atomic UPDATE guard rejects concurrent double-settle and double-collect when affectedRows === 0", async () => {
+    let auditCount = 0;
+    auditLogger.logAudit = async () => {
+      auditCount += 1;
+    };
+
+    complianceRepository.findDeliveryById = async () => ({
+      custody_id: 6,
+      branch_id: 1,
+      cod_amount: 300,
+      status: "out_for_delivery",
+    });
+    complianceRepository.settleDelivery = async () => 0; // lost race to concurrent request
+    await assert.rejects(
+      () => complianceService.settleDeliveryOrder(6, {}, { userId: 2, roleName: "manager", branchId: 1 }),
+      (err) => err.statusCode === 400 && /already settled/i.test(err.message),
+    );
+
+    complianceRepository.findInsuranceClaimById = async () => ({
+      claim_id: 9,
+      branch_id: 1,
+      claim_amount: 500,
+      status: "pending",
+    });
+    complianceRepository.collectInsuranceClaim = async () => 0; // lost race to concurrent request
+    await assert.rejects(
+      () => complianceService.collectInsuranceClaim(9, {}, { userId: 2, roleName: "manager", branchId: 1 }),
+      (err) => err.statusCode === 400 && /already collected/i.test(err.message),
+    );
+
+    assert.equal(auditCount, 0, "lost race must NOT write duplicate audit logs");
   });
 });

@@ -159,13 +159,15 @@ const findDeliveryById = async (custodyId) => {
 };
 
 const settleDelivery = async (custodyId, { settledAmount, settledBy, notes = null }) => {
-  await pool.execute(
+  const [result] = await pool.execute(
     `UPDATE delivery_custody
      SET status = 'settled', settled_amount = ?, settled_by = ?, settled_at = NOW(),
          notes = COALESCE(?, notes)
-     WHERE custody_id = ?`,
+     WHERE custody_id = ?
+       AND status <> 'settled'`,
     [settledAmount, settledBy, notes, custodyId],
   );
+  return result.affectedRows;
 };
 
 const findInsuranceClaimsAging = async ({ branchId = null, limit = 100 } = {}) => {
@@ -209,13 +211,15 @@ const findInsuranceClaimById = async (claimId) => {
 };
 
 const collectInsuranceClaim = async (claimId, { collectedAmount, collectedBy, notes = null }) => {
-  await pool.execute(
+  const [result] = await pool.execute(
     `UPDATE insurance_claims
      SET status = 'collected', collected_amount = ?, collected_by = ?, collected_at = NOW(),
          notes = COALESCE(?, notes)
-     WHERE claim_id = ?`,
+     WHERE claim_id = ?
+       AND status <> 'collected'`,
     [collectedAmount, collectedBy, notes, claimId],
   );
+  return result.affectedRows;
 };
 
 module.exports = {

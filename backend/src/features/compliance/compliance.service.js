@@ -43,11 +43,14 @@ const settleDeliveryOrder = async (custodyId, { settled_amount, notes = null } =
     throw new AppError("settled_amount must be a non-negative number.", 400);
   }
 
-  await complianceRepository.settleDelivery(custodyId, {
+  const affected = await complianceRepository.settleDelivery(custodyId, {
     settledAmount: Number(amount.toFixed(2)),
     settledBy: user.userId,
     notes,
   });
+  if (!affected) {
+    throw new AppError("Delivery custody record is already settled.", 400);
+  }
   await auditLogger.logAudit({
     userId: user.userId,
     action: "DELIVERY_CUSTODY_SETTLED",
@@ -77,11 +80,14 @@ const collectInsuranceClaim = async (claimId, { collected_amount, notes = null }
     throw new AppError("collected_amount must be a non-negative number.", 400);
   }
 
-  await complianceRepository.collectInsuranceClaim(claimId, {
+  const affected = await complianceRepository.collectInsuranceClaim(claimId, {
     collectedAmount: Number(amount.toFixed(2)),
     collectedBy: user.userId,
     notes,
   });
+  if (!affected) {
+    throw new AppError("Insurance claim is already collected.", 400);
+  }
   await auditLogger.logAudit({
     userId: user.userId,
     action: "INSURANCE_CLAIM_COLLECTED",
