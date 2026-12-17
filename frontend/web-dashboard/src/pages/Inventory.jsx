@@ -405,7 +405,7 @@ export default function Inventory() {
                       <td>{bName}</td>
                       <td>{batchNum}</td>
                       <td>{renderExpiry(exp)}</td>
-                      <td style={{ fontWeight: 700, color: qty < (i.minThreshold || 10) ? '#fb7185' : 'var(--text-primary)' }}>
+                      <td style={{ fontWeight: 700, color: qty < (i.effectiveMinStock ?? i.minThreshold ?? 10) ? '#fb7185' : 'var(--text-primary)' }}>
                         {qty}
                       </td>
                       {tab !== 'all' && (
@@ -413,7 +413,7 @@ export default function Inventory() {
                       )}
                       <td>
                         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                          {tab !== 'all' && (
+                          {tab !== 'all' && ['admin', 'manager', 'inventory_staff', 'central_management', 'system_admin', 'branch_manager'].includes(getUser()?.role) && (
                             <>
                               <Button
                                 variant="secondary"
@@ -441,6 +441,7 @@ export default function Inventory() {
                                 barcode: i.barcode || '',
                                 expiryDate: exp,
                                 sellingPrice: i.sellingPrice || i.selling_price || 0,
+                                lang,
                               })
                             }
                           >

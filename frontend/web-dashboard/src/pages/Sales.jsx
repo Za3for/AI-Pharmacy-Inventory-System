@@ -94,7 +94,8 @@ export default function Sales() {
         getMedicineUoms().catch(() => ({ items: [] })),
         getCurrentShift().catch(() => ({ data: null })),
       ]);
-      setActiveShift(shiftRes?.data || shiftRes || null);
+      const shiftObj = shiftRes && 'data' in shiftRes ? shiftRes.data : shiftRes;
+      setActiveShift(shiftObj && (shiftObj.shift_id || shiftObj.id) ? shiftObj : null);
       const todayIso = new Date().toISOString().slice(0, 10);
       setAnalytics(anRes);
       setSalesHistory(histRes.items || []);
@@ -668,12 +669,18 @@ export default function Sales() {
       })),
     };
 
+    const offlineScope = {
+      userId: user?.id ?? user?.userId ?? null,
+      branchId: user?.branchId ?? user?.branch_id ?? null,
+    };
+
     const queueLocally = async () => {
       await enqueueOfflineSale(salePayload, {
+        ...offlineScope,
         itemCount: lines.length,
         totalAmount: lines.reduce((s, l) => s + Number(l.quantity || 0) * Number(l.unitPrice || 0), 0),
       });
-      const qList = await listOfflineSales();
+      const qList = await listOfflineSales(offlineScope);
       setOfflineQueueCount(qList.length);
       const offlineReceipt = {
         receiptId: `OFF-${idempotencyKey.slice(-6).toUpperCase()}`,
@@ -797,11 +804,16 @@ export default function Sales() {
     completeSaleRef.current = (autoPrint) => handleRegisterSale(null, autoPrint);
   });
 
+  const getOfflineScope = () => ({
+    userId: user?.id ?? user?.userId ?? null,
+    branchId: user?.branchId ?? user?.branch_id ?? null,
+  });
+
   const handleSyncOfflineQueue = async () => {
     if (syncingQueue) return;
     setSyncingQueue(true);
     try {
-      const res = await syncOfflineSales((payload) => createSale(payload));
+      const res = await syncOfflineSales((payload) => createSale(payload), getOfflineScope());
       setOfflineQueueCount(res.remaining);
       if (res.synced > 0) {
         setNotice(
@@ -818,7 +830,7 @@ export default function Sales() {
   };
 
   useEffect(() => {
-    listOfflineSales().then((list) => {
+    listOfflineSales(getOfflineScope()).then((list) => {
       setOfflineQueueCount(list.length);
       if (list.length > 0 && typeof navigator !== 'undefined' && navigator.onLine !== false) {
         handleSyncOfflineQueue();
@@ -840,13 +852,14 @@ export default function Sales() {
 
   useEffect(() => {
     const onShiftShortcut = (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (e.ctrlKey || e.metaKey || e.repeat) return;
       const active = document.activeElement;
       const tag = active?.tagName?.toUpperCase() || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || active?.isContentEditable) {
         return;
       }
-      if (e.key === 'o' || e.key === 'O' || e.key === 'خ') {
+      // Require Alt+O or F8 so hands-free HID barcode scanners typing 'o'/'O' never open the shift modal mid-scan
+      if (e.key === 'F8' || (e.altKey && (e.key === 'o' || e.key === 'O' || e.key === 'خ'))) {
         if (shiftModalOpen) return;
         e.preventDefault();
         setClosedShiftSummary(null);

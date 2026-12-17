@@ -543,11 +543,12 @@ export const getReportsOverview = async () => {
 
   const role = getUser()?.role || '';
   const canViewSales = ['admin', 'manager', 'pharmacist', 'central_management', 'system_admin', 'branch_manager'].includes(role);
+  const canViewFinancialSummary = canApprove(getUser());
 
   const isAdminUser = canManageAdmin(getUser());
-  const [inv, salesRows, rawSales, auditRows, branchRows] = await Promise.all([
+  const [inv, salesRows, rawSales, auditRows, branchRows, valuationRes] = await Promise.all([
     getInventory({ page: 1, limit: 200 }).catch(() => ({ items: [] })),
-    canViewSales ? apiRequest('/reports/sales-summary').catch(() => []) : Promise.resolve([]),
+    canViewFinancialSummary ? apiRequest('/reports/sales-summary').catch(() => []) : Promise.resolve([]),
     canViewSales ? apiRequest('/sales?type=sale&limit=100').catch(() => []) : Promise.resolve([]),
     isAdminUser
       ? apiRequest('/reports/audit-logs?limit=200').catch(() => [])
@@ -555,6 +556,9 @@ export const getReportsOverview = async () => {
     isAdminUser
       ? apiRequest('/branches').catch(() => [])
       : Promise.resolve([]),
+    canViewFinancialSummary
+      ? apiRequest('/reports/inventory-valuation').catch(() => null)
+      : Promise.resolve(null),
   ]);
 
   const byBranch = new Map();
@@ -563,9 +567,20 @@ export const getReportsOverview = async () => {
       byBranch.set(b.branch_name, 0);
     }
   }
+  const valuationBranches = valuationRes?.branches || valuationRes?.data?.branches || [];
+  if (Array.isArray(valuationBranches) && valuationBranches.length > 0) {
+    for (const vb of valuationBranches) {
+      const name = vb.branch_name || vb.branchName;
+      if (name) {
+        byBranch.set(name, Number(vb.total_units ?? vb.totalUnits ?? 0));
+      }
+    }
+  }
   const byMed = new Map();
   for (const row of inv.items || []) {
-    byBranch.set(row.branchName, (byBranch.get(row.branchName) || 0) + row.quantity);
+    if (!Array.isArray(valuationBranches) || valuationBranches.length === 0) {
+      byBranch.set(row.branchName, (byBranch.get(row.branchName) || 0) + row.quantity);
+    }
     const existing = byMed.get(row.medicineId) || {
       medicineId: row.medicineId,
       name: row.medicineName,
@@ -886,10 +901,11 @@ export const getSalesAnalytics = async () => {
   }
 
   const canViewBranches = canManageAdmin(getUser()) || ['manager', 'branch_manager'].includes(getUser()?.role);
+  const canViewSummary = canApprove(getUser());
   const [rawSales, rawReturns, summaryRows, rawBranches] = await Promise.all([
     apiRequest('/sales?type=sale&limit=500'),
     apiRequest('/sales?type=return&limit=500').catch(() => []),
-    apiRequest('/reports/sales-summary?days=365'),
+    canViewSummary ? apiRequest('/reports/sales-summary?days=365').catch(() => []) : Promise.resolve([]),
     canViewBranches ? apiRequest('/branches').catch(() => []) : Promise.resolve([]),
   ]);
 

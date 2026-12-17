@@ -92,11 +92,12 @@ export default function Users() {
       if (activateImmediately && createdUser?.user_id) {
         await approveUser(createdUser.user_id);
       }
+      const defaultRole = roles.find((r) => r.role_name !== 'admin') || roles[0];
       setForm({
         fullName: '',
         email: '',
         password: '',
-        roleId: roles[0]?.role_id ? String(roles[0].role_id) : '',
+        roleId: defaultRole?.role_id ? String(defaultRole.role_id) : '',
         branchId: '',
         newBranchName: '',
         newBranchCode: '',

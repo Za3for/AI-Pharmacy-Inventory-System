@@ -238,8 +238,11 @@ def try_gemini_copilot(
         mid = _resolve_medicine_id(medicine_query, repo) if medicine_query else None
         if medicine_query and mid is None:
             return {"error": f"Medicine '{medicine_query}' not found."}
-        s_date = date.fromisoformat(start_date) if start_date else None
-        e_date = date.fromisoformat(end_date) if end_date else None
+        try:
+            s_date = date.fromisoformat(start_date) if start_date else None
+            e_date = date.fromisoformat(end_date) if end_date else None
+        except ValueError:
+            return {"error": "Invalid date format; expected YYYY-MM-DD."}
         return get_sales_and_profit_summary(
             repo,
             as_of,

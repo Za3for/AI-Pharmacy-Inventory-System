@@ -160,8 +160,8 @@ const findDeliveryById = async (custodyId) => {
   return rows[0] || null;
 };
 
-const settleDelivery = async (custodyId, { settledAmount, settledBy, notes = null }) => {
-  const [result] = await pool.execute(
+const settleDelivery = async (custodyId, { settledAmount, settledBy, notes = null }, executor = pool) => {
+  const [result] = await executor.execute(
     `UPDATE delivery_custody
      SET status = 'settled', settled_amount = ?, settled_by = ?, settled_at = NOW(),
          notes = COALESCE(?, notes)

@@ -60,6 +60,25 @@ const ensureM12Schema = async (conn) => {
        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     );
 
+    // Upgrade pre-42aa10f tables that still have single-column PRIMARY KEY (idempotency_key)
+    try {
+      const [pkCols] = await conn.query(
+        `SELECT COLUMN_NAME
+         FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'sale_idempotency_keys'
+           AND INDEX_NAME = 'PRIMARY'`,
+      );
+      const pkNames = new Set(pkCols.map((r) => String(r.COLUMN_NAME || "").toLowerCase()));
+      if (pkNames.size > 0 && !pkNames.has("branch_id")) {
+        await conn.query(
+          `ALTER TABLE sale_idempotency_keys DROP PRIMARY KEY, ADD PRIMARY KEY (branch_id, idempotency_key)`,
+        );
+      }
+    } catch (pkErr) {
+      console.warn("[ensureM12Schema] PK migration check warning:", pkErr?.message || pkErr);
+    }
+
     // 3. ETA e-Receipt Async Sync Queue (UUID + QR without blocking POS)
     await conn.query(
       `CREATE TABLE IF NOT EXISTS eta_receipts_queue (

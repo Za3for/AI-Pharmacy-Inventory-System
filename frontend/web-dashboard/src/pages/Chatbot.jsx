@@ -279,23 +279,24 @@ export default function Chatbot() {
 
   const handleActionDecision = async (messageId, actionCard, decision) => {
     if (!actionCard) return;
+    const originThreadId = activeThread?.id;
     if (decision === 'cancel') {
-      setMessages((prev) =>
+      updateThreadMessages(originThreadId, (prev) =>
         prev.map((m) => (m.id === messageId ? { ...m, actionStatus: 'cancelled' } : m)),
       );
       return;
     }
 
-    setMessages((prev) =>
+    updateThreadMessages(originThreadId, (prev) =>
       prev.map((m) => (m.id === messageId ? { ...m, actionStatus: 'executing', actionError: null } : m)),
     );
     try {
       await executeChatbotAction(actionCard.action_type, actionCard.payload);
-      setMessages((prev) =>
+      updateThreadMessages(originThreadId, (prev) =>
         prev.map((m) => (m.id === messageId ? { ...m, actionStatus: 'confirmed' } : m)),
       );
     } catch (err) {
-      setMessages((prev) =>
+      updateThreadMessages(originThreadId, (prev) =>
         prev.map((m) =>
           m.id === messageId ? { ...m, actionStatus: 'pending', actionError: err.message } : m,
         ),

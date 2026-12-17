@@ -62,7 +62,7 @@ const isClinicalMedicalQuery = (question, history = []) => {
   const texts = [String(question || "")];
   if (Array.isArray(history)) {
     for (const turn of history.slice(-4)) {
-      if (turn && String(turn.role || "").toLowerCase() === "user") {
+      if (turn && String(turn.role || turn.sender || "").toLowerCase() === "user") {
         texts.push(String(turn.text || turn.content || ""));
       }
     }
@@ -180,44 +180,18 @@ const runReadOnlyAssistant = async (question, scopedBranchId, userRoleName = "")
         data: { access_denied: true },
       };
     }
-    const [salesRows] = await pool.execute(
-      `SELECT br.branch_id, br.branch_name,
-              COALESCE(SUM(si.line_total), 0) AS revenue,
-              COALESCE(SUM(si.quantity * b.purchase_price), 0) AS cogs
-       FROM branches br
-       LEFT JOIN sales s ON s.branch_id = br.branch_id AND s.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
-       LEFT JOIN sale_items si ON si.sale_id = s.sale_id
-       LEFT JOIN batches b ON b.batch_id = si.batch_id
-       WHERE br.is_active = TRUE
-       GROUP BY br.branch_id, br.branch_name`,
-    );
-    const [scrapRows] = await pool.execute(
-      `SELECT sm.branch_id, COALESCE(SUM(sm.quantity * b.purchase_price), 0) AS scrap_loss
-       FROM stock_movements sm
-       JOIN batches b ON b.batch_id = sm.batch_id
-       WHERE sm.movement_type IN ('scrap', 'expired')
-         AND sm.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)
-       GROUP BY sm.branch_id`,
-    );
-    const scrapMap = new Map(scrapRows.map((r) => [Number(r.branch_id), Number(r.scrap_loss || 0)]));
-    const pnl = salesRows.map((r) => {
-      const rev = Number(r.revenue || 0);
-      const cogs = Number(r.cogs || 0);
-      const scrap = scrapMap.get(Number(r.branch_id)) || 0;
-      const net = rev - cogs - scrap;
-      return { branch_id: r.branch_id, branch_name: r.branch_name, revenue: rev, cogs, scrap_loss: scrap, net_profit: net };
-    });
-    pnl.sort((a, b) => a.net_profit - b.net_profit);
+    const pnlReport = await reportRepository.getBranchPnlReport({ branchId: scopedBranchId });
+    const pnl = (pnlReport?.branches || []).slice().sort((a, b) => Number(a.net_profit || 0) - Number(b.net_profit || 0));
     const lines = pnl.map((r) =>
       isAr
-        ? `• **${r.branch_name}**: إيراد ${r.revenue.toFixed(0)} ج.م | تكلفة ${r.cogs.toFixed(0)} | إعدام/إكسباير ${r.scrap_loss.toFixed(0)} | صافي ${r.net_profit.toFixed(0)} ج.م`
-        : `• **${r.branch_name}**: Rev EGP ${r.revenue.toFixed(0)} | COGS ${r.cogs.toFixed(0)} | Scrap ${r.scrap_loss.toFixed(0)} | Net EGP ${r.net_profit.toFixed(0)}`,
+        ? `• **${r.branch_name}**: إيراد ${Number(r.revenue || 0).toFixed(0)} ج.م | تكلفة ${Number(r.cogs || 0).toFixed(0)} | إعدام/إكسباير ${Number(r.scrap_loss || 0).toFixed(0)} | مصاريف تشغيلية ${Number(r.opex_total || 0).toFixed(0)} | صافي ${Number(r.net_profit || 0).toFixed(0)} ج.م`
+        : `• **${r.branch_name}**: Rev EGP ${Number(r.revenue || 0).toFixed(0)} | COGS ${Number(r.cogs || 0).toFixed(0)} | Scrap ${Number(r.scrap_loss || 0).toFixed(0)} | OPEX ${Number(r.opex_total || 0).toFixed(0)} | Net EGP ${Number(r.net_profit || 0).toFixed(0)}`,
     );
     return {
       intent,
       answer: isAr
-        ? `تقرير ربحية الفروع (آخر 30 يوم — مع فصل خسائر الإكسباير):\n${lines.join("\n")}`
-        : `Branch P&L Summary (Last 30 days — Scrap separated):\n${lines.join("\n")}`,
+        ? `تقرير ربحية الفروع (آخر 30 يوم — شامل المصاريف التشغيلية والمرتجعات):\n${lines.join("\n")}`
+        : `Branch P&L Summary (Last 30 days — includes OPEX & returns):\n${lines.join("\n")}`,
       data: pnl,
     };
   }
@@ -231,13 +205,18 @@ const runReadOnlyAssistant = async (question, scopedBranchId, userRoleName = "")
         params.push(Number(scopedBranchId));
       }
       const [rows] = await pool.execute(
-        `SELECT l.medicine_id, m.medicine_name, COUNT(*) AS events_count,
-                COALESCE(SUM(l.quantity), 0) AS lost_units,
-                COALESCE(SUM(l.estimated_value), 0) AS lost_value
+        `SELECT l.medicine_id, COALESCE(m.medicine_name, MAX(l.medicine_name), 'Unknown') AS medicine_name,
+                COUNT(*) AS events_count,
+                COALESCE(SUM(l.requested_quantity), 0) AS lost_units,
+                COALESCE(SUM(l.requested_quantity * COALESCE(bp.avg_price, 0)), 0) AS lost_value
          FROM lost_sales_log l
-         JOIN medicines m ON m.medicine_id = l.medicine_id
+         LEFT JOIN medicines m ON m.medicine_id = l.medicine_id
+         LEFT JOIN (
+           SELECT medicine_id, AVG(selling_price) AS avg_price
+           FROM batches WHERE selling_price > 0 GROUP BY medicine_id
+         ) bp ON bp.medicine_id = l.medicine_id
          WHERE l.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY) ${branchClause}
-         GROUP BY l.medicine_id, m.medicine_name
+         GROUP BY l.medicine_id, COALESCE(m.medicine_name, l.medicine_name, 'Unknown')
          ORDER BY lost_units DESC, lost_value DESC
          LIMIT 10`,
         params,

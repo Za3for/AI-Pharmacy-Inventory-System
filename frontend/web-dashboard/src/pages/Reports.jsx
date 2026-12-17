@@ -48,6 +48,7 @@ export default function Reports() {
   const [roiError, setRoiError] = useState('');
   const [pnlRows, setPnlRows] = useState([]);
   const [pnlLoading, setPnlLoading] = useState(false);
+  const [pnlError, setPnlError] = useState('');
   const [chartMode, setChartMode] = useState('daily'); // 'daily' | 'medicine'
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -106,12 +107,16 @@ export default function Reports() {
     if (!isPnlTab || dateRangeInvalid) return;
     let active = true;
     setPnlLoading(true);
+    setPnlError('');
     getBranchPnl({ fromDate, toDate })
       .then((res) => {
         if (!active) return;
         setPnlRows(res.items || []);
       })
-      .catch(() => {})
+      .catch((err) => {
+        if (!active) return;
+        setPnlError(err?.message || tr('Failed to load Branch P&L report.', 'فشل تحميل تقرير أرباح وخسائر الفروع.'));
+      })
       .finally(() => {
         if (active) setPnlLoading(false);
       });
@@ -268,9 +273,11 @@ export default function Reports() {
                 <TrendingUp size={14} /> {tr('Branch P&L', 'أرباح وخسائر الفروع')}
               </Button>
             )}
-            <Button variant={isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({ tab: 'audit' })}>
-              {tr('Audit Logs', 'سجل التدقيق')}
-            </Button>
+            {isAdmin && (
+              <Button variant={isAuditTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({ tab: 'audit' })}>
+                {tr('Audit Logs', 'سجل التدقيق')}
+              </Button>
+            )}
             <Button variant="secondary" onClick={handleExportCsv} disabled={loading || !data}>
               <Download size={14} /> {tr('Export CSV', 'تصدير CSV')}
             </Button>
@@ -383,7 +390,7 @@ export default function Reports() {
             )}
 
             <Card>
-              <AsyncState loading={pnlLoading} error="" empty={!pnlLoading && pnlRows.length === 0} emptyMessage={tr('No branch P&L data yet.', 'لا توجد بيانات أرباح وخسائر للفروع.')}>
+              <AsyncState loading={pnlLoading} error={pnlError} empty={!pnlLoading && !pnlError && pnlRows.length === 0} emptyMessage={tr('No branch P&L data yet.', 'لا توجد بيانات أرباح وخسائر للفروع.')}>
                 <div className="table-scroll">
                   <table className="clean-table">
                     <thead>

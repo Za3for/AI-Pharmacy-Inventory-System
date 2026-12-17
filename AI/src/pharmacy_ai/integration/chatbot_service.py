@@ -137,7 +137,7 @@ def _is_clinical_medical_query(question: str, history: list[dict[str, Any]] | No
     texts = [question or ""]
     if history:
         for turn in history[-4:]:
-            if isinstance(turn, dict) and str(turn.get("role", "")).lower() == "user":
+            if isinstance(turn, dict) and str(turn.get("role") or turn.get("sender") or "").lower() == "user":
                 texts.append(str(turn.get("text") or turn.get("content") or ""))
     for txt in texts:
         cleaned = _CLINICAL_INVENTORY_EXCLUSION_RE.sub(" ", txt)
@@ -257,8 +257,16 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
         else ("كل الفروع" if is_ar else "All Branches")
     )
 
-    # 1. Data quality summary
+    # 1. Data quality summary (admin / chain-wide only — prevents cross-branch leakage)
     if any(w in lowered for w in _QUALITY_WORDS):
+        role_lower = str(context.get("roleName") or "").lower()
+        if context.get("branchId") not in (None, "") or (role_lower and role_lower != "admin"):
+            msg = (
+                "عذراً، تقرير جودة البيانات العام للسلسلة متاح للأدمن فقط."
+                if is_ar
+                else "Access denied: chain-wide data quality summary is restricted to system admins only."
+            )
+            return {"answer": msg, "data": {"access_denied": True}}
         summary = get_data_quality_summary(repo, as_of)
         if is_ar:
             msg = (
@@ -344,8 +352,8 @@ def answer_question(question: str, context: dict[str, Any] | None, repo: Invento
 
     # 3. Pending AI Recommendations
     if any(w in lowered for w in _RECOMMENDATION_WORDS):
-        branch_filter = "AND r.target_branch_id = %s" if branch_id is not None else ""
-        params = [int(branch_id)] if branch_id is not None else []
+        branch_filter = "AND (r.target_branch_id = %s OR r.source_branch_id = %s)" if branch_id is not None else ""
+        params = [int(branch_id), int(branch_id)] if branch_id is not None else []
         recs = _sql_query(
             repo,
             f"""

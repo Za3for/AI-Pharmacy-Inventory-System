@@ -64,7 +64,7 @@ const ensureM11Schema = async (conn) => {
          total_cost_value DECIMAL(12,2) NOT NULL DEFAULT 0.00,
          status ENUM('pending','settled') NOT NULL DEFAULT 'pending',
          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-         INDEX idx_inter_entity_transfer (transfer_id),
+         UNIQUE KEY uq_inter_entity_transfer (transfer_id),
          INDEX idx_inter_entity_branches (source_branch_id, destination_branch_id, status)
        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     );

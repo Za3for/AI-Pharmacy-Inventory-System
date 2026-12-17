@@ -76,8 +76,14 @@ const recordSale = async (
         branch_id: targetBranchId,
         created_by: user.userId,
       });
-      if (reserved.alreadyExists && reserved.existing && Object.keys(reserved.existing).length > 0) {
-        return { ...reserved.existing, idempotent_replay: true };
+      if (reserved.alreadyExists) {
+        if (reserved.existing && Object.keys(reserved.existing).length > 0) {
+          return { ...reserved.existing, idempotent_replay: true };
+        }
+        throw new AppError(
+          "A sale with this Idempotency-Key is already in progress. Please retry shortly.",
+          409,
+        );
       }
     }
 
@@ -266,16 +272,10 @@ const recordSale = async (
       }
     }
 
-    // HIGH-02 & CRIT-04: Reconcile and persist exact payment split against server-computed grandTotal
-    const explicitSplitProvided =
-      cash_amount !== undefined ||
-      Number(card_amount || 0) > 0 ||
-      Number(insurance_copay || 0) > 0 ||
-      Number(insurance_claim || 0) > 0;
-
-    let resolvedCash = Number(cash_amount || 0);
+    // HIGH-02, CRIT-04 & HIGH-05: Reconcile and enforce exact payment totals against server-computed grandTotal
+    let resolvedCash = cash_amount !== undefined ? Number(cash_amount) : 0;
     let resolvedCard = Number(card_amount || 0);
-    const resolvedCopay = Number(insurance_copay || 0);
+    let resolvedCopay = Number(insurance_copay || 0);
     const resolvedClaim = Number(insurance_claim || 0);
 
     if (resolvedClaim > grandTotal + 0.01) {
@@ -285,20 +285,54 @@ const recordSale = async (
       );
     }
 
-    if (!explicitSplitProvided) {
-      if (payment_method === "cash") resolvedCash = grandTotal;
-      else if (payment_method === "card") resolvedCard = grandTotal;
-    } else {
-      const splitSum = Number((resolvedCash + resolvedCard + resolvedCopay + resolvedClaim).toFixed(2));
-      if (payment_method === "split" && Math.abs(splitSum - grandTotal) > 0.01) {
+    if (payment_method === "cash") {
+      if (cash_amount === undefined) {
+        resolvedCash = grandTotal;
+      } else if (Math.abs(resolvedCash - grandTotal) > 0.01) {
         throw new AppError(
-          `Split payment sum (${splitSum}) must equal sale total (${grandTotal}).`,
+          `Cash payment amount (${resolvedCash}) must equal sale total (${grandTotal}).`,
           400,
         );
       }
-      if (splitSum > grandTotal + 0.01) {
+      if (resolvedCard > 0.01 || resolvedCopay > 0.01 || resolvedClaim > 0.01) {
+        throw new AppError("Use payment_method='split' when combining multiple payment tenders.", 400);
+      }
+    } else if (payment_method === "card") {
+      if (resolvedCard === 0 && cash_amount === undefined) {
+        resolvedCard = grandTotal;
+      } else if (Math.abs(resolvedCard - grandTotal) > 0.01) {
         throw new AppError(
-          `Payment split total (${splitSum}) cannot exceed sale total (${grandTotal}).`,
+          `Card payment amount (${resolvedCard}) must equal sale total (${grandTotal}).`,
+          400,
+        );
+      }
+      if (resolvedCash > 0.01 || resolvedCopay > 0.01 || resolvedClaim > 0.01) {
+        throw new AppError("Use payment_method='split' when combining multiple payment tenders.", 400);
+      }
+    } else if (payment_method === "insurance") {
+      if (resolvedCopay === 0 && resolvedCash === 0 && resolvedCard === 0 && resolvedClaim < grandTotal - 0.01) {
+        resolvedCopay = Number((grandTotal - resolvedClaim).toFixed(2));
+      }
+      const insSum = Number((resolvedCash + resolvedCard + resolvedCopay + resolvedClaim).toFixed(2));
+      if (Math.abs(insSum - grandTotal) > 0.01) {
+        throw new AppError(
+          `Insurance payment total (${insSum}) must equal sale total (${grandTotal}).`,
+          400,
+        );
+      }
+    } else if (payment_method === "delivery" || sales_channel === "DELIVERY") {
+      const codCheck = cash_amount !== undefined ? Number(cash_amount) : grandTotal;
+      if (codCheck <= 0 || codCheck > grandTotal + 0.01) {
+        throw new AppError(
+          `Delivery COD amount (${codCheck}) must be greater than 0 and cannot exceed sale total (${grandTotal}).`,
+          400,
+        );
+      }
+    } else {
+      const splitSum = Number((resolvedCash + resolvedCard + resolvedCopay + resolvedClaim).toFixed(2));
+      if (Math.abs(splitSum - grandTotal) > 0.01) {
+        throw new AppError(
+          `Split payment sum (${splitSum}) must equal sale total (${grandTotal}).`,
           400,
         );
       }
@@ -485,10 +519,10 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
 
     const refundAmount = Number((quantity * Number(batch.selling_price)).toFixed(2));
 
-    // MED-01: Enqueue ETA CREDIT_NOTE for customer return
+    // MED-01 & MED-03: Enqueue ETA CREDIT_NOTE for customer return (sale_id is NULL since movementId is not a sales.sale_id)
     const etaCreditNote = await complianceRepository.enqueueEtaReceiptTx(conn, {
       branch_id: targetBranchId,
-      sale_id: movementId,
+      sale_id: null,
       receipt_type: "CREDIT_NOTE",
       total_amount: refundAmount,
     });

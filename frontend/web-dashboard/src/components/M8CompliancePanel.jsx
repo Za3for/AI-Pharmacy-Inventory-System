@@ -126,14 +126,16 @@ export default function M8CompliancePanel() {
             EGP {summary.deliveryOpen.toLocaleString()}
           </div>
         </Card>
-        <Card>
-          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-            {tr('Overdue Insurance Claims (>30d)', 'مطالبات تأمين متأخرة (>30 يوم)')}
-          </div>
-          <div style={{ fontSize: '22px', fontWeight: 800, marginTop: '4px', color: summary.insOverdue > 0 ? '#fb7185' : '#34d399' }}>
-            EGP {summary.insOverdue.toLocaleString()}
-          </div>
-        </Card>
+        {canMutateCompliance && (
+          <Card>
+            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+              {tr('Overdue Insurance Claims (>30d)', 'مطالبات تأمين متأخرة (>30 يوم)')}
+            </div>
+            <div style={{ fontSize: '22px', fontWeight: 800, marginTop: '4px', color: summary.insOverdue > 0 ? '#fb7185' : '#34d399' }}>
+              EGP {summary.insOverdue.toLocaleString()}
+            </div>
+          </Card>
+        )}
       </div>
 
       {notice && (
@@ -156,9 +158,11 @@ export default function M8CompliancePanel() {
             <Button variant={subTab === 'delivery' ? 'primary' : 'secondary'} onClick={() => setSubTab('delivery')}>
               <Truck size={14} /> {tr('Delivery Custody', 'عهدة الدليفري')} ({deliveryItems.length})
             </Button>
-            <Button variant={subTab === 'insurance' ? 'primary' : 'secondary'} onClick={() => setSubTab('insurance')}>
-              <ShieldAlert size={14} /> {tr('Insurance Claims Aging', 'أعمار مطالبات التأمين')} ({insuranceItems.length})
-            </Button>
+            {canMutateCompliance && (
+              <Button variant={subTab === 'insurance' ? 'primary' : 'secondary'} onClick={() => setSubTab('insurance')}>
+                <ShieldAlert size={14} /> {tr('Insurance Claims Aging', 'أعمار مطالبات التأمين')} ({insuranceItems.length})
+              </Button>
+            )}
           </div>
           <Button variant="secondary" onClick={loadAll} disabled={loading}>
             <RefreshCw size={14} /> {tr('Refresh', 'تحديث')}
@@ -261,7 +265,7 @@ export default function M8CompliancePanel() {
                         <td style={{ fontWeight: 700 }}>EGP {Number(d.cod_amount ?? d.total_amount ?? 0).toFixed(2)}</td>
                         <td><StatusBadge status={d.status || 'pending'} /></td>
                         <td>
-                          {!settled ? (
+                          {!settled && canMutateCompliance ? (
                             <Button
                               variant="secondary"
                               style={{ padding: '4px 10px', fontSize: '12px' }}
@@ -270,8 +274,10 @@ export default function M8CompliancePanel() {
                             >
                               <CheckCircle2 size={13} /> {tr('Settle Custody', 'تسوية العهدة')}
                             </Button>
-                          ) : (
+                          ) : settled ? (
                             tr('Settled', 'تمت التسوية')
+                          ) : (
+                            '—'
                           )}
                         </td>
                       </tr>
@@ -312,7 +318,7 @@ export default function M8CompliancePanel() {
                         </td>
                         <td><StatusBadge status={c.status || 'pending'} /></td>
                         <td>
-                          {!collected ? (
+                          {!collected && canMutateCompliance ? (
                             <Button
                               variant="secondary"
                               style={{ padding: '4px 10px', fontSize: '12px' }}
@@ -321,8 +327,10 @@ export default function M8CompliancePanel() {
                             >
                               <CheckCircle2 size={13} /> {tr('Mark Collected', 'تم التحصيل')}
                             </Button>
-                          ) : (
+                          ) : collected ? (
                             tr('Collected', 'محصّلة')
+                          ) : (
+                            '—'
                           )}
                         </td>
                       </tr>

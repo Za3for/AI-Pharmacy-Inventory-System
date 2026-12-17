@@ -525,9 +525,11 @@ export default function Operations() {
         <Button variant={tab === 'locations' ? 'primary' : 'secondary'} onClick={() => switchTab('locations')}>
           <MapPin size={15} /> {tr('Sub-Locations', 'المواقع الداخلية')}
         </Button>
-        <Button variant={tab === 'compliance' ? 'primary' : 'secondary'} onClick={() => switchTab('compliance')}>
-          <FileCheck2 size={15} /> {tr('ETA · Delivery · Insurance', 'الضرائب · الدليفري · التأمين')}
-        </Button>
+        {approver && (
+          <Button variant={tab === 'compliance' ? 'primary' : 'secondary'} onClick={() => switchTab('compliance')}>
+            <FileCheck2 size={15} /> {tr('ETA · Delivery · Insurance', 'الضرائب · الدليفري · التأمين')}
+          </Button>
+        )}
       </div>
 
       {showForm && (tab === 'transfers' || tab === 'purchases') && (

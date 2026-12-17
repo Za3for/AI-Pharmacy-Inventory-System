@@ -189,7 +189,7 @@ export default function M7OrderpointsPanel({ branches = [], medicines = [] }) {
           loading={loading}
           error={error}
           empty={!loading && rules.length === 0}
-          emptyText={tr('No custom branch orderpoints yet. Branches default to global medicine minimum stock.', 'لا توجد قواعد مخصصة للفروع بعد. الفروع تستخدم الحد الأدنى العام للدواء تلقائياً.')}
+          emptyMessage={tr('No custom branch orderpoints yet. Branches default to global medicine minimum stock.', 'لا توجد قواعد مخصصة للفروع بعد. الفروع تستخدم الحد الأدنى العام للدواء تلقائياً.')}
         >
           <div className="table-scroll">
             <table className="clean-table">

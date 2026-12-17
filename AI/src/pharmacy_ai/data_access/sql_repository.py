@@ -958,10 +958,6 @@ class SqlInventoryRepository:
             where_stock.append(f"LOWER(TRIM(m.{match_col})) = LOWER(TRIM(%s))")
             params.append(ingredient)
             match_basis = match_col
-        elif target_row.get("category_id") is not None:
-            where_stock.append("m.category_id = %s")
-            params.append(int(target_row["category_id"]))
-            match_basis = "category_id"
         else:
             return {
                 "medicine_id": str(target_row["medicine_id"]),
@@ -969,7 +965,7 @@ class SqlInventoryRepository:
                 "active_ingredient": None,
                 "match_basis": "none",
                 "alternatives": [],
-                "note": "No active_ingredient or category metadata available to match alternatives.",
+                "note": "No active_ingredient metadata available to match clinically equivalent alternatives.",
             }
 
         if branch_id is not None:
@@ -1059,20 +1055,37 @@ class SqlInventoryRepository:
             pass
 
         opex_by_branch: dict[str, float] = {}
+        start_ym = s_dt[:7]
+        end_ym = (e_dt[:7] if len(e_dt) >= 7 else start_ym)
         for col_expr in ("COALESCE(SUM(amount), 0)", "COALESCE(SUM(total_amount), 0)"):
-            try:
-                op_rows = self._query(
+            loaded_opex = False
+            for opex_sql, opex_params in (
+                (
+                    f"SELECT branch_id, {col_expr} AS opex "
+                    "FROM branch_opex "
+                    "WHERE (period_month IS NOT NULL AND period_month BETWEEN %s AND %s) "
+                    "   OR (period_month IS NULL AND created_at >= %s AND created_at < %s) "
+                    "GROUP BY branch_id",
+                    [start_ym, end_ym, s_dt, e_dt],
+                ),
+                (
                     f"SELECT branch_id, {col_expr} AS opex "
                     "FROM branch_opex "
                     "WHERE created_at >= %s AND created_at < %s "
                     "GROUP BY branch_id",
                     [s_dt, e_dt],
-                )
-                for r in op_rows:
-                    opex_by_branch[str(r["branch_id"])] = float(r["opex"] or 0.0)
+                ),
+            ):
+                try:
+                    op_rows = self._query(opex_sql, opex_params)
+                    for r in op_rows:
+                        opex_by_branch[str(r["branch_id"])] = float(r["opex"] or 0.0)
+                    loaded_opex = True
+                    break
+                except Exception:
+                    continue
+            if loaded_opex:
                 break
-            except Exception:
-                continue
 
         report: list[dict[str, Any]] = []
         for br in branches:

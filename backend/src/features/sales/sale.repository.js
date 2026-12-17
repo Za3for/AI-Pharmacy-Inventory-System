@@ -330,14 +330,15 @@ const findLostSales = async ({ branchId = null, days = 30, limit = 100 } = {}) =
   }));
 };
 
-const findIdempotentSale = async (idempotencyKey, branchId, executor = pool) => {
+const findIdempotentSale = async (idempotencyKey, branchId, executor = pool, { forUpdate = false } = {}) => {
   if (!idempotencyKey) return null;
   try {
+    const lockClause = forUpdate ? " FOR UPDATE" : "";
     const [rows] = await executor.execute(
       `SELECT idempotency_key, branch_id, sale_id, response_json
        FROM sale_idempotency_keys
        WHERE idempotency_key = ? AND branch_id = ?
-       LIMIT 1`,
+       LIMIT 1${lockClause}`,
       [idempotencyKey, branchId],
     );
     if (!rows[0]) return null;
@@ -363,7 +364,7 @@ const reserveIdempotentSaleTx = async (conn, { idempotency_key, branch_id, creat
       return { alreadyExists: false, existing: null };
     }
     if (err?.code === "ER_DUP_ENTRY" || err?.errno === 1062) {
-      const existing = await findIdempotentSale(idempotency_key, branch_id, conn);
+      const existing = await findIdempotentSale(idempotency_key, branch_id, conn, { forUpdate: true });
       return { alreadyExists: true, existing };
     }
     throw err;

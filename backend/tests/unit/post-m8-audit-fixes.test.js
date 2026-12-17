@@ -150,4 +150,116 @@ describe("Post-M8 Audit Regression Tests (CRIT-04..06, HIGH-01..02, MED-04)", ()
       (err) => err.statusCode === 400 && /cannot be retried/i.test(err.message),
     );
   });
+
+  it("HIGH-01 & HIGH-05: recordSale throws 409 on in-progress duplicate idempotency key and blocks cash_amount=0 bypass", async () => {
+    const fakeConn = {
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+      execute: async () => [[], []],
+    };
+    pool.getConnection = async () => fakeConn;
+    userRepository.findBranchById = async () => ({ branch_id: 1, is_active: true });
+    productRepository.findMedicineById = async () => ({ medicine_id: 1, is_active: true });
+    saleRepository.lockFefoBatchesForMedicine = async () => [
+      { inventory_id: 10, batch_id: 20, batch_number: "B1", quantity: 10, available_quantity: 10, selling_price: 50 },
+    ];
+    saleRepository.createSaleInvoice = async () => 502;
+    saleRepository.deductInventoryQuantity = async () => {};
+    saleRepository.createSaleItem = async () => 1;
+    inventoryRepository.insertStockMovement = async () => 1;
+    inventoryRepository.reconcileSellableLocationsTx = async () => {};
+
+    // HIGH-01: duplicate key with empty/null existing must throw 409 (never fall through)
+    saleRepository.reserveIdempotentSaleTx = async () => ({ alreadyExists: true, existing: {} });
+    await assert.rejects(
+      () =>
+        saleService.recordSale(
+          { idempotency_key: "dup-in-progress", payment_method: "cash", items: [{ medicine_id: 1, quantity: 2 }] },
+          { userId: 3, roleName: "pharmacist", branchId: 1 },
+        ),
+      (err) => err.statusCode === 409,
+    );
+
+    // HIGH-05: payment_method='cash' with explicit cash_amount=0 must be rejected with 400
+    saleRepository.reserveIdempotentSaleTx = async () => ({ alreadyExists: false, existing: null });
+    await assert.rejects(
+      () =>
+        saleService.recordSale(
+          { payment_method: "cash", cash_amount: 0, items: [{ medicine_id: 1, quantity: 2 }] },
+          { userId: 3, roleName: "pharmacist", branchId: 1 },
+        ),
+      (err) => err.statusCode === 400 && /Cash payment amount/i.test(err.message),
+    );
+  });
+
+  it("HIGH-02: Node multi-turn clinical safety guard inspects normalized { sender: 'user' } history", async () => {
+    const chatbotService = require("../../src/features/chatbot/chatbot.service");
+    const res = await chatbotService.askChatbot(
+      {
+        question: "What about Augmentin?",
+        history: [{ sender: "user", text: "Is Panadol safe for pregnancy?" }],
+      },
+      { userId: 3, roleName: "pharmacist", branchId: 1 },
+    );
+    assert.equal(res.source, "clinical_safety_guard");
+    assert.equal(res.intent, "clinical_safety_guard");
+  });
+
+  it("MED-02: settleDeliveryOrder treats null/empty settled_amount as full cod_amount and logs cash_ledger", async () => {
+    const fakeConn = {
+      beginTransaction: async () => {},
+      commit: async () => {},
+      rollback: async () => {},
+      release: () => {},
+    };
+    pool.getConnection = async () => fakeConn;
+    complianceRepository.findDeliveryById = async () => ({
+      custody_id: 7,
+      branch_id: 1,
+      cod_amount: 350,
+      status: "out_for_delivery",
+    });
+    let persistedAmount = null;
+    complianceRepository.settleDelivery = async (_id, { settledAmount }) => {
+      persistedAmount = settledAmount;
+      return 1;
+    };
+    let ledgerEntry = null;
+    shiftRepository.recordShiftCashMovementIfOpenTx = async (_conn, entry) => {
+      ledgerEntry = entry;
+    };
+    auditLogger.logAudit = async () => {};
+
+    const out = await complianceService.settleDeliveryOrder(
+      7,
+      { settled_amount: null },
+      { userId: 2, roleName: "manager", branchId: 1 },
+    );
+    assert.equal(out.settled_amount, 350);
+    assert.equal(persistedAmount, 350);
+    assert.equal(ledgerEntry?.amount, 350);
+    assert.equal(ledgerEntry?.entry_type, "sale_cash");
+  });
+
+  it("MED-05: recordBranchOpex rejects invalid period_month and non-numeric branch_id with 400", async () => {
+    const reportService = require("../../src/features/reports/report.service");
+    await assert.rejects(
+      () =>
+        reportService.recordBranchOpex(
+          { branch_id: "abc", amount: 500, period_month: "2026-12" },
+          { userId: 1, roleName: "admin", branchId: null },
+        ),
+      (err) => err.statusCode === 400 && /branch_id/i.test(err.message),
+    );
+    await assert.rejects(
+      () =>
+        reportService.recordBranchOpex(
+          { branch_id: 1, amount: 500, period_month: "12-2026" },
+          { userId: 1, roleName: "admin", branchId: null },
+        ),
+      (err) => err.statusCode === 400 && /period_month/i.test(err.message),
+    );
+  });
 });

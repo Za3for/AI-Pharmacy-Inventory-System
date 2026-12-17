@@ -478,7 +478,7 @@ export default function M5OperationsPanel({
             )}
           </div>
         </div>
-        <AsyncState loading={loading} error={error} empty={!loading && rows.length === 0} emptyText={tr('No records yet.', 'لا توجد سجلات حتى الآن.')}>
+        <AsyncState loading={loading} error={error} empty={!loading && rows.length === 0} emptyMessage={tr('No records yet.', 'لا توجد سجلات حتى الآن.')}>
           {mode === 'scrap' && (
             <div className="table-scroll">
               <table className="clean-table">
@@ -1048,7 +1048,7 @@ export default function M5OperationsPanel({
                           .slice(0, 30)
                           .map((po) => (
                             <option key={po.id} value={po.id}>
-                              PO #{po.id} — {po.supplierName || 'Supplier'} ({po.status})
+                              PO #{po.id} — {po.supplier || po.supplierName || 'Supplier'} ({po.status})
                             </option>
                           ))}
                       </select>
