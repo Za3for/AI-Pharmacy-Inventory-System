@@ -62,10 +62,8 @@ export default function Dashboard() {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
-  const loadAll = () => {
-    setError('');
-    setLoading(true);
-    return Promise.all([
+  const fetchDashboardData = () =>
+    Promise.all([
       getDashboardSummary(),
       canViewSales ? getSalesHistory(100, 'sale').catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       needsBranchOpsLists ? getTransfers().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
@@ -73,54 +71,84 @@ export default function Dashboard() {
       isAdmin ? getBranches().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       isAdmin ? getUsers().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       isAdmin ? getAiAlerts({ severity: 'Critical', status: 'Open' }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-    ])
-      .then(([sum, salesRes, trRes, puRes, brRes, usRes, critRes]) => {
-        const allSales = salesRes.items || [];
-        const localToday = toLocalDateKey(new Date());
-        const dayMap = new Map();
-        const todaysRows = [];
-        for (const s of allSales) {
-          const day = toLocalDateKey(s.createdAt);
-          if (day === localToday) todaysRows.push(s);
-          if (day) {
-            const entry = dayMap.get(day) || { label: day, revenueEgp: 0, units: 0 };
-            entry.revenueEgp += Number(s.totalPrice || 0);
-            entry.units += Number(s.quantity || 0);
-            dayMap.set(day, entry);
-          }
+    ]).then(([sum, salesRes, trRes, puRes, brRes, usRes, critRes]) => {
+      const allSales = salesRes.items || [];
+      const localToday = toLocalDateKey(new Date());
+      const dayMap = new Map();
+      const todaysRows = [];
+      for (const s of allSales) {
+        const day = toLocalDateKey(s.createdAt);
+        if (day === localToday) todaysRows.push(s);
+        if (day) {
+          const entry = dayMap.get(day) || { label: day, revenueEgp: 0, units: 0 };
+          entry.revenueEgp += Number(s.totalPrice || 0);
+          entry.units += Number(s.quantity || 0);
+          dayMap.set(day, entry);
         }
-        const salesByDay = Array.from(dayMap.values())
-          .sort((a, b) => a.label.localeCompare(b.label))
-          .slice(-7);
+      }
+      const salesByDay = Array.from(dayMap.values())
+        .sort((a, b) => a.label.localeCompare(b.label))
+        .slice(-7);
 
-        const branchItems = brRes.items || [];
-        const branchStock = isAdmin
-          ? branchItems
-              .filter((b) => b.status === 'active')
-              .map((b) => ({ branchName: b.name, units: Number(b.totalUnits || 0) }))
-          : [{ branchName: user?.branchName || 'Branch', units: Number(sum?.kpis?.totalUnits || 0) }];
+      const branchItems = brRes.items || [];
+      const branchStock = isAdmin
+        ? branchItems
+            .filter((b) => b.status === 'active')
+            .map((b) => ({ branchName: b.name, units: Number(b.totalUnits || 0) }))
+        : [{ branchName: user?.branchName || 'Branch', units: Number(sum?.kpis?.totalUnits || 0) }];
 
-        setSummary(sum);
-        setReports({ branchStock, salesByDay });
-        setTodaySales(todaysRows);
-        setTransfers(trRes.items || []);
-        setPurchases(puRes.items || []);
-        if (isAdmin) {
-          const criticalItems = Array.isArray(critRes) ? critRes : (critRes?.items || []);
-          setAdminMeta({
-            branchesCount: branchItems.length,
-            usersCount: (usRes.items || []).length,
-            criticalAlertsCount: criticalItems.length,
-          });
-        }
-        setLastUpdated(new Date());
-      })
+      return {
+        sum,
+        reports: { branchStock, salesByDay },
+        todaysRows,
+        transfers: trRes.items || [],
+        purchases: puRes.items || [],
+        adminMeta: isAdmin
+          ? {
+              branchesCount: branchItems.length,
+              usersCount: (usRes.items || []).length,
+              criticalAlertsCount: (Array.isArray(critRes) ? critRes : (critRes?.items || [])).length,
+            }
+          : null,
+      };
+    });
+
+  const applyDashboardData = (data) => {
+    setSummary(data.sum);
+    setReports(data.reports);
+    setTodaySales(data.todaysRows);
+    setTransfers(data.transfers);
+    setPurchases(data.purchases);
+    if (data.adminMeta) setAdminMeta(data.adminMeta);
+    setLastUpdated(new Date());
+  };
+
+  const loadAll = () => {
+    setError('');
+    setLoading(true);
+    return fetchDashboardData()
+      .then(applyDashboardData)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    loadAll();
+    let active = true;
+    fetchDashboardData()
+      .then((data) => {
+        if (!active) return;
+        setError('');
+        applyDashboardData(data);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role]);
 

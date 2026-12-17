@@ -65,10 +65,12 @@ export default function M8LocationsPanel({ branches = [], fullInventory = [] }) 
     notes: '',
   });
 
-  useEffect(() => {
-    if (!locForm.branchId && defaultBranchId) setLocForm((p) => ({ ...p, branchId: defaultBranchId }));
-    if (!moveForm.branchId && defaultBranchId) setMoveForm((p) => ({ ...p, branchId: defaultBranchId }));
-  }, [defaultBranchId, locForm.branchId, moveForm.branchId]);
+  if (!locForm.branchId && defaultBranchId) {
+    setLocForm((p) => ({ ...p, branchId: defaultBranchId }));
+  }
+  if (!moveForm.branchId && defaultBranchId) {
+    setMoveForm((p) => ({ ...p, branchId: defaultBranchId }));
+  }
 
   const loadAll = () => {
     setLoading(true);
@@ -88,7 +90,28 @@ export default function M8LocationsPanel({ branches = [], fullInventory = [] }) 
   };
 
   useEffect(() => {
-    loadAll();
+    let active = true;
+    Promise.all([
+      getBranchLocations(),
+      getLocationStock(),
+      getLocationMoves(),
+    ])
+      .then(([locRes, stkRes, movRes]) => {
+        if (!active) return;
+        setError('');
+        setLocations(locRes.items || []);
+        setStockRows(stkRes.items || []);
+        setMoves(movRes.items || []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load sub-locations.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

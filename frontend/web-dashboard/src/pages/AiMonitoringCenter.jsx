@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Activity,
@@ -97,13 +97,6 @@ const WORKFLOW_STATUS_LABELS_AR = {
   Failed: 'فشل',
 };
 
-const SEVERITY_LABELS_AR = {
-  Info: 'معلومة',
-  Warning: 'تحذير',
-  Error: 'خطأ',
-  Critical: 'حرج',
-};
-
 const _MON_AR = {
   name: 'الوكيل 1: وكيل المراقبة (Monitoring)',
   roleTag: 'مراقبة فقط (Read-Only)',
@@ -199,12 +192,14 @@ export default function AiMonitoringCenter() {
       ? initialTabParam
       : 'overview',
   );
-
-  useEffect(() => {
+  const [prevTabParam, setPrevTabParam] = useState(initialTabParam);
+  if (prevTabParam !== initialTabParam) {
+    setPrevTabParam(initialTabParam);
     if (['overview', 'alerts', 'audit', 'simulation', 'analytics', 'settings'].includes(initialTabParam)) {
       setActiveTab(initialTabParam);
     }
-  }, [initialTabParam]);
+  }
+  const [snapshotTime, setSnapshotTime] = useState(0);
   const [alertSeverityFilter, setAlertSeverityFilter] = useState('');
   const [auditInitialSection, setAuditInitialSection] = useState('summary');
   const [navNonce, setNavNonce] = useState(0);
@@ -242,39 +237,45 @@ export default function AiMonitoringCenter() {
   // Workflow Filter
   const [workflowStatusFilter, setWorkflowStatusFilter] = useState('all');
 
-  const loadData = (rangeOverride = historyRange) => {
-    setError('');
-    return Promise.all([
+  const fetchMonitoringBundle = useCallback((rangeOverride) =>
+    Promise.all([
       fetchMonitoringSnapshot(),
       getMonitoringStatus().catch(() => null),
       getLiveAgentsTelemetry().catch(() => []),
       getMonitoringHistory({ range: rangeOverride }).catch(() => null),
-    ])
-      .then(([snap, st, ag, hist]) => {
-        if (Array.isArray(ag) && ag.length > 0 && snap?.agents) {
-          const agMap = new Map(ag.map((x) => [x.agent_id, x]));
-          snap.agents = snap.agents.map((a) => {
-            const live = agMap.get(a.id);
-            if (!live) return a;
-            const total = live.total_executions > 0 ? live.total_executions : a.totalExecutions;
-            const ok = live.total_executions > 0 ? live.successful_executions : a.successfulExecutions;
-            const fail = live.total_executions > 0 ? live.failed_executions : a.failedExecutions;
-            return {
-              ...a,
-              status: live.status || a.status,
-              lastExecutionAt: live.last_execution_attempt || a.lastExecutionAt,
-              lastSuccessAt: live.last_successful_execution || a.lastSuccessAt,
-              nextScheduledAt: live.next_scheduled_execution || null,
-              totalExecutions: total,
-              successfulExecutions: ok,
-              failedExecutions: fail,
-              successRate: total > 0 ? Number(((ok / total) * 100).toFixed(1)) : 100,
-              avgDurationMs: live.avg_execution_duration_ms > 0 ? live.avg_execution_duration_ms : a.avgDurationMs,
-              liveMetrics: live.latest_metrics || {},
-            };
-          });
-        }
+    ]).then(([snap, st, ag, hist]) => {
+      if (Array.isArray(ag) && ag.length > 0 && snap?.agents) {
+        const agMap = new Map(ag.map((x) => [x.agent_id, x]));
+        snap.agents = snap.agents.map((a) => {
+          const live = agMap.get(a.id);
+          if (!live) return a;
+          const total = live.total_executions > 0 ? live.total_executions : a.totalExecutions;
+          const ok = live.total_executions > 0 ? live.successful_executions : a.successfulExecutions;
+          const fail = live.total_executions > 0 ? live.failed_executions : a.failedExecutions;
+          return {
+            ...a,
+            status: live.status || a.status,
+            lastExecutionAt: live.last_execution_attempt || a.lastExecutionAt,
+            lastSuccessAt: live.last_successful_execution || a.lastSuccessAt,
+            nextScheduledAt: live.next_scheduled_execution || null,
+            totalExecutions: total,
+            successfulExecutions: ok,
+            failedExecutions: fail,
+            successRate: total > 0 ? Number(((ok / total) * 100).toFixed(1)) : 100,
+            avgDurationMs: live.avg_execution_duration_ms > 0 ? live.avg_execution_duration_ms : a.avgDurationMs,
+            liveMetrics: live.latest_metrics || {},
+          };
+        });
+      }
+      return { snap, st, hist };
+    }), []);
+
+  const loadData = (rangeOverride = historyRange) => {
+    setError('');
+    return fetchMonitoringBundle(rangeOverride)
+      .then(({ snap, st, hist }) => {
         setSnapshot(snap);
+        setSnapshotTime(Date.now());
         if (st) setLiveStatus(st);
         if (hist) setHistoryData(hist);
       })
@@ -283,9 +284,27 @@ export default function AiMonitoringCenter() {
   };
 
   useEffect(() => {
-    if (isAdmin) loadData();
-    else setLoading(false);
-  }, [isAdmin]);
+    if (!isAdmin) return undefined;
+    let active = true;
+    fetchMonitoringBundle(historyRange)
+      .then(({ snap, st, hist }) => {
+        if (!active) return;
+        setError('');
+        setSnapshot(snap);
+        setSnapshotTime(Date.now());
+        if (st) setLiveStatus(st);
+        if (hist) setHistoryData(hist);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load AI monitoring telemetry');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAdmin, historyRange, fetchMonitoringBundle]);
 
   const handleAdminAction = async (agent, actionType) => {
     setBusyAction(`${agent.id}:${actionType}`);
@@ -339,12 +358,12 @@ export default function AiMonitoringCenter() {
   const filteredLogs = useMemo(() => {
     const list = snapshot?.logs || [];
     const q = logSearch.trim().toLowerCase();
-    const now = Date.now();
+    const now = snapshotTime;
     return list.filter((log) => {
       if (logAgentFilter !== 'all' && log.agentId !== logAgentFilter) return false;
       if (logSeverityFilter !== 'all' && log.severity !== logSeverityFilter) return false;
       if (logStatusFilter !== 'all' && log.executionStatus !== logStatusFilter) return false;
-      if (logDateFilter !== 'all') {
+      if (logDateFilter !== 'all' && now > 0) {
         const ts = new Date(log.timestamp).getTime();
         const ageHours = (now - ts) / 3600000;
         if (logDateFilter === 'today' && ageHours > 24) return false;
@@ -357,7 +376,7 @@ export default function AiMonitoringCenter() {
       }
       return true;
     });
-  }, [snapshot, logSearch, logAgentFilter, logSeverityFilter, logStatusFilter, logDateFilter]);
+  }, [snapshot, snapshotTime, logSearch, logAgentFilter, logSeverityFilter, logStatusFilter, logDateFilter]);
 
   const filteredWorkflows = useMemo(() => {
     const list = snapshot?.workflows || [];

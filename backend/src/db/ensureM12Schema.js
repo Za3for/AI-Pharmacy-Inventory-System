@@ -28,6 +28,13 @@ const hasColumn = async (conn, tableName, columnName) => {
 
 const ensureM12Schema = async (conn) => {
   try {
+    // 0. Server-Side JWT Revocation (`users.token_version`)
+    if (await hasTable(conn, "users")) {
+      if (!(await hasColumn(conn, "users", "token_version"))) {
+        await conn.query(`ALTER TABLE users ADD COLUMN token_version INT NOT NULL DEFAULT 1`);
+      }
+    }
+
     // 1. Additive payment-split & channel columns on `sales` if table exists
     if (await hasTable(conn, "sales")) {
       const salesCols = [

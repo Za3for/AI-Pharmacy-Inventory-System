@@ -49,7 +49,22 @@ export default function Suppliers() {
   };
 
   useEffect(() => {
-    loadAll();
+    let active = true;
+    getSuppliers()
+      .then((res) => {
+        if (!active) return;
+        setError('');
+        setSuppliers(res.items || []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load suppliers');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

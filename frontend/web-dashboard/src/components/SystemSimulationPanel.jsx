@@ -47,8 +47,30 @@ export default function SystemSimulationPanel() {
   };
 
   useEffect(() => {
-    loadAll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    Promise.all([
+      apiRequest('/simulation/infra'),
+      apiRequest('/simulation/runs'),
+    ])
+      .then(([infraRes, runsRes]) => {
+        if (!active) return;
+        setError('');
+        setInfra(infraRes?.data ?? infraRes ?? null);
+        const list = Array.isArray(runsRes) ? runsRes : runsRes?.data || [];
+        setRuns(list);
+        if (list.length > 0) {
+          setActiveRun((prev) => prev || list[0]);
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load simulation center');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

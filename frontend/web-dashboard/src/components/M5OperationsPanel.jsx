@@ -94,18 +94,29 @@ export default function M5OperationsPanel({
   const [srPickBatchId, setSrPickBatchId] = useState('');
   const [srPickQty, setSrPickQty] = useState(1);
 
-  useEffect(() => {
-    if (!scrapForm.branchId && defaultBranchId) {
-      setScrapForm((p) => ({ ...p, branchId: defaultBranchId }));
-    }
-    if (!ccBranchId && defaultBranchId) setCcBranchId(defaultBranchId);
-    if (!srForm.branchId && defaultBranchId) {
-      setSrForm((p) => ({ ...p, branchId: defaultBranchId }));
-    }
-    if (!srForm.supplierId && suppliers[0]?.id) {
-      setSrForm((p) => ({ ...p, supplierId: String(suppliers[0].id) }));
-    }
-  }, [defaultBranchId, suppliers, scrapForm.branchId, ccBranchId, srForm.branchId, srForm.supplierId]);
+  if (!scrapForm.branchId && defaultBranchId) {
+    setScrapForm((p) => ({ ...p, branchId: defaultBranchId }));
+  }
+  if (!ccBranchId && defaultBranchId) {
+    setCcBranchId(defaultBranchId);
+  }
+  if ((!srForm.branchId && defaultBranchId) || (!srForm.supplierId && suppliers[0]?.id)) {
+    setSrForm((p) => ({
+      ...p,
+      branchId: p.branchId || defaultBranchId,
+      supplierId: p.supplierId || (suppliers[0]?.id ? String(suppliers[0].id) : ''),
+    }));
+  }
+
+  const [prevMode, setPrevMode] = useState(mode);
+  if (prevMode !== mode) {
+    setPrevMode(mode);
+    setRows([]);
+    setModalOpen(false);
+    setFormError('');
+    setNotice('');
+    setLoading(true);
+  }
 
   const loadData = () => {
     setLoading(true);
@@ -123,12 +134,28 @@ export default function M5OperationsPanel({
   };
 
   useEffect(() => {
-    setRows([]);
-    setModalOpen(false);
-    setFormError('');
-    setNotice('');
-    loadData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    const fetcher =
+      mode === 'scrap'
+        ? getScraps
+        : mode === 'cycle-counts'
+          ? getCycleCounts
+          : getSupplierReturns;
+    fetcher()
+      .then((res) => {
+        if (!active) return;
+        setError('');
+        setRows(res.items || []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load records.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [mode]);
 
   useEffect(() => {

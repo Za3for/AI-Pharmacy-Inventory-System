@@ -63,8 +63,17 @@ const setupAdmin = async (req, res) => {
   });
 };
 
+const logout = async (req, res) => {
+  await authService.logout(req.user.userId);
+  return res.status(200).json({
+    success: true,
+    message: "Logged out successfully. Existing tokens have been revoked.",
+  });
+};
+
 module.exports = {
   login,
+  logout,
   changePassword,
   forgotPassword,
   resetPassword,

@@ -37,3 +37,12 @@ venv/
 .vscode/
 .idea/
 
+# Local audit reports, agent tooling & internal scratch docs
+/audit-reports/
+/.agents/
+/.ua/
+/reports/
+/docs/SESSION_HANDOFF.md
+/docs/*.pdf
+
+

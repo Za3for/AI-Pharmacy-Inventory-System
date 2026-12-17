@@ -85,10 +85,11 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
 
   // Report sub-view & filters
   const [reportSection, setReportSection] = useState(initialSection); // summary | problems | recommendations | validation | approvals | history
-
-  useEffect(() => {
+  const [prevInitSection, setPrevInitSection] = useState({ initialSection, initialKey });
+  if (prevInitSection.initialSection !== initialSection || prevInitSection.initialKey !== initialKey) {
+    setPrevInitSection({ initialSection, initialKey });
     setReportSection(initialSection);
-  }, [initialSection, initialKey]);
+  }
   const [findingCatFilter, setFindingCatFilter] = useState('all');
   const [findingSevFilter, setFindingSevFilter] = useState('all');
   const [findingSearch, setFindingSearch] = useState('');
@@ -125,17 +126,27 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
   };
 
   useEffect(() => {
-    getBranches().then((r) => setBranches(r.items || [])).catch(() => {});
-    getMedicines({ limit: 200 }).then((r) => setMedicines(r.items || [])).catch(() => {});
-    loadHistory(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    getBranches().then((r) => { if (active) setBranches(r.items || []); }).catch(() => {});
+    getMedicines({ limit: 200 }).then((r) => { if (active) setMedicines(r.items || []); }).catch(() => {});
+    getAuditHistory()
+      .then((items) => {
+        if (!active) return;
+        setHistory(items);
+        if (items.length > 0) {
+          setActiveAuditId((prev) => prev || items[0].audit_id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Load details when activeAuditId changes
   useEffect(() => {
     if (!activeAuditId) return undefined;
     let cancelled = false;
-    setLoadingReport(true);
     getAuditFullDetails(activeAuditId)
       .then((res) => {
         if (cancelled) return;
@@ -241,7 +252,7 @@ export default function AiAuditPanel({ onAuditCompleted, initialSection = 'summa
   const report = activeDetails?.report || null;
   const summary = parseJsonSafe(report?.summary_json, {});
   const insights = parseJsonSafe(report?.insights_json, []);
-  const findings = activeDetails?.findings || [];
+  const findings = useMemo(() => activeDetails?.findings || [], [activeDetails?.findings]);
   const recommendations = activeDetails?.recommendations || [];
   const validations = activeDetails?.validations || [];
   const pendingApprovals = recommendations.filter((r) => r.approval_status === 'PENDING' && r.validation_status === 'VALIDATED');

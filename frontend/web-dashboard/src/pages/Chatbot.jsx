@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, CheckCircle2, MessageSquare, Plus, ShieldAlert, Trash2, User, XCircle } from 'lucide-react';
 import { askChatbotStream, executeChatbotAction, getBranches } from '../services/pharmacyApi';
 import { canManageAdmin, getUser } from '../services/authStore';
@@ -121,7 +121,10 @@ export default function Chatbot() {
   const [activeThreadId, setActiveThreadId] = useState(() => threads[0]?.id);
   const streamAbortRef = useRef(null);
   const activeThread = threads.find((th) => th.id === activeThreadId) || threads[0];
-  const messages = activeThread?.messages || [makeGreetingMessage()];
+  const messages = useMemo(
+    () => activeThread?.messages || [makeGreetingMessage()],
+    [activeThread],
+  );
 
   const updateThreadMessages = (targetThreadId, updater) => {
     setThreads((prevThreads) =>
@@ -138,12 +141,6 @@ export default function Chatbot() {
         };
       }),
     );
-  };
-
-  const setMessages = (updater) => {
-    const targetId = activeThread?.id;
-    if (!targetId) return;
-    updateThreadMessages(targetId, updater);
   };
 
   const createNewChat = () => {

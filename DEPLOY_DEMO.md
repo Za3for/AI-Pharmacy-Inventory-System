@@ -42,7 +42,7 @@
 لضمان أن خدمة الـ AI والشات بوت تتصل بقاعدة البيانات بصلاحية **`SELECT` فقط** (كما هو موثق في [`README.md`](./README.md) و[`THREAT_MODEL.md`](./THREAT_MODEL.md)):
 
 ```sql
-CREATE USER IF NOT EXISTS 'ai_agents_ro'@'%' IDENTIFIED BY 'AiReadOnly2026!';
+CREATE USER IF NOT EXISTS 'ai_agents_ro'@'%' IDENTIFIED BY '<STRONG_READONLY_PASSWORD>';
 GRANT SELECT ON railway.* TO 'ai_agents_ro'@'%';
 FLUSH PRIVILEGES;
 ```
@@ -78,7 +78,7 @@ FLUSH PRIVILEGES;
 | `DB_HOST` | `your-mysql-host` | عنوان خادم MySQL |
 | `DB_PORT` | `3306` | منفذ MySQL |
 | `DB_USER` | `ai_agents_ro` | مستخدم القراءة فقط (`SELECT` فقط) |
-| `DB_PASSWORD` | `AiReadOnly2026!` | كلمة مرور مستخدم القراءة فقط |
+| `DB_PASSWORD` | `<strong-readonly-db-password>` | كلمة مرور مستخدم القراءة فقط (تُضبط في Railway Variables فقط) |
 | `DB_NAME` | `railway` | اسم قاعدة البيانات |
 | `AI_AGENT_API_KEY` | `strong-shared-secret` | مطابق تماماً لقيمة الباك إند |
 | `PORT` / `CHATBOT_PORT` | `8001` | منفذ تشغيل خدمة بايثون |
@@ -99,28 +99,15 @@ FLUSH PRIVILEGES;
 
 ```bash
 cd backend
-npm run seed:demo
+ALLOW_DEMO_SEED=true npm run seed:demo
 ```
 
-**ماذا يجهّز هذا الأمر؟**
-- تصفير أي طلبات `pending` قديمة لفرع المعادي (`Maadi Branch`) إلى `cancelled` بدون حذف قيود `stock_movements`.
-- **`Augmentin 1g Tablets` (`Min = 20`):** فرع المعادي = `5` (نقص واضح)، الفرع الرئيسي = `100` (فائض جاهز للنقل)، فرع الزمالك = `20`.
-- **`Amoxil 500mg Capsules`:** فرع المعادي = `40` (جاهز لاختبار البيع والمرتجع POS).
-- **`Cefotax 1g Vial` (`Min = 20`):** فرع المعادي = `3` وبقية الفروع = `5` (لا يوجد فائض — جاهز لاختبار طلب الشراء).
+> **حماية الإنتاج:** سكربتات الـ Seed محظورة تلقائياً عند `NODE_ENV=production` ولا تعمل محلياً إلا عند تمرير `ALLOW_DEMO_SEED=true` صراحةً.
 
 ---
 
-## 5. حسابات الدخول للديمو واللجنة
+## 5. إعداد الحسابات (بدون تخزين كلمات مرور في التوثيق)
 
-### أ) الحساب الحي المنشور (`Live Demo`)
-| الدور (`Role`) | النطاق (`Branch Scope`) | البريد الإلكتروني (`Email`) | كلمة المرور (`Password`) |
-| :--- | :--- | :--- | :--- |
-| **System Admin** | جميع الفروع (`All Branches`) | `msalah130272@gmail.com` | `Ogb@1ghpwqr#` |
-
-### ب) الحسابات المولّدة محلياً عبر `npm run seed:demo`
-| الدور (`Role`) | النطاق (`Branch Scope`) | البريد الإلكتروني (`Email`) | كلمة المرور (`Password`) |
-| :--- | :--- | :--- | :--- |
-| **System Admin** | جميع الفروع (`All Branches`) | `memo@gmail.com` | `Memo@1234` |
-| **Branch Manager** | فرع المعادي (`Maadi Branch #2`) | `test.mg@gmail.com` | `Manager@1234567` |
-| **Pharmacist** | فرع المعادي (`Maadi Branch #2`) | `test.pharma@gmail.com` | `Pharma@1234` |
-| **Inventory Staff** | فرع المعادي (`Maadi Branch #2`) | `test.staff@gmail.com` | `Staff@1234` |
+- **حسابات الإنتاج:** يتم إنشاء أول Admin عبر `POST /api/auth/setup-admin` باستخدام `INITIAL_ADMIN_SETUP_SECRET` المخزّن في متغيرات البيئة (ويُقفل المسار تلقائياً بعد أول إنشاء).
+- **فصل الديمو عن الإنتاج:** لكل سلسلة صيدليات قاعدة بيانات مستقلة (`Dedicated DB`) وبيانات اعتماد منفصلة تماماً عن بيئة الديمو.
+- **حسابات التطوير المحلي:** عند تشغيل `ALLOW_DEMO_SEED=true npm run seed:demo` محلياً فقط، تُنشأ حسابات تجريبية محلية معزولة عن الإنتاج (ولا تُستخدم أبداً على بيئة الإنتاج).

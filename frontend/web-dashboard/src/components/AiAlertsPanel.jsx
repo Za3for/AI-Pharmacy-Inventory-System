@@ -75,13 +75,14 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
 
   const [branchId, setBranchId] = useState('');
   const [severity, setSeverity] = useState(initialSeverity);
+  const [prevInitSeverity, setPrevInitSeverity] = useState({ initialSeverity, initialKey });
+  if (prevInitSeverity.initialSeverity !== initialSeverity || prevInitSeverity.initialKey !== initialKey) {
+    setPrevInitSeverity({ initialSeverity, initialKey });
+    setSeverity(initialSeverity);
+  }
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('active');
   const [q, setQ] = useState('');
-
-  useEffect(() => {
-    setSeverity(initialSeverity);
-  }, [initialSeverity, initialKey]);
 
   const load = async () => {
     setLoading(true);
@@ -105,7 +106,26 @@ export default function AiAlertsPanel({ onAlertChanged, initialSeverity = '', in
   }, []);
 
   useEffect(() => {
-    load();
+    let active = true;
+    Promise.all([
+      getAiAlerts({ branchId, severity, category, status, q }),
+      getAiAlertStatistics(),
+    ])
+      .then(([aRes, sRes]) => {
+        if (!active) return;
+        setError('');
+        setAlerts(Array.isArray(aRes) ? aRes : []);
+        if (sRes) setStats(sRes);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load AI Alerts');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [branchId, severity, category, status]);
 

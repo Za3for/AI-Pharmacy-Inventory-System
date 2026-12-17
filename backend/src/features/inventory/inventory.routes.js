@@ -1,5 +1,11 @@
 const express = require("express");
+const multer = require("multer");
 const inventoryController = require("./inventory.controller");
+
+const importUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+});
 const {
   validateGetInventoryQuery,
   validateGetMovementsQuery,
@@ -157,6 +163,29 @@ router.get(
   authenticateToken,
   authorizeRoles("admin", "manager", "inventory_staff"),
   inventoryController.getBlindCycleCountTasks,
+);
+
+// Task 4: Excel / CSV Opening-Stock Onboarding Import (Dry-Run Preview + Atomic Commit)
+router.get(
+  "/import-template",
+  authenticateToken,
+  authorizeRoles("admin", "manager", "inventory_staff"),
+  inventoryController.getImportTemplate,
+);
+
+router.get(
+  "/import-history",
+  authenticateToken,
+  authorizeRoles("admin", "manager", "inventory_staff"),
+  inventoryController.getImportHistory,
+);
+
+router.post(
+  "/import-excel",
+  authenticateToken,
+  authorizeRoles("admin", "manager", "inventory_staff"),
+  importUpload.single("file"),
+  inventoryController.importExcel,
 );
 
 module.exports = router;

@@ -168,6 +168,54 @@ const approveRecommendation = async (recommendationId, options, user) => {
       throw new AppError("Only pending recommendations can be approved.", 400);
     }
 
+    // Task 3: AI Recommendation Freshness Check (prevent blind execution if target stock already recovered)
+    if (!options?.force && rec.target_branch_id && typeof saleRepository.lockFefoBatchesForMedicine === "function") {
+      const targetBatches = await saleRepository.lockFefoBatchesForMedicine(
+        conn,
+        rec.target_branch_id,
+        rec.medicine_id,
+      );
+      const liveTargetAvailable = Array.isArray(targetBatches)
+        ? targetBatches.reduce((sum, b) => sum + Number(b.available_quantity || 0), 0)
+        : 0;
+      const medMeta =
+        typeof productRepository.findMedicineById === "function"
+          ? await productRepository.findMedicineById(rec.medicine_id)
+          : null;
+      const minStock = Number(rec.minimum_stock ?? medMeta?.minimum_stock ?? 0);
+      const recQty = Number(rec.recommended_quantity || 0);
+      const staleThreshold = minStock > 0 ? Math.max(minStock * 2, minStock + recQty) : Math.max(recQty * 2, 1);
+
+      if (liveTargetAvailable > 0 && liveTargetAvailable >= staleThreshold) {
+        await recommendationRepository.markReviewedStatus(conn, recommendationId, {
+          status: "expired",
+          reviewedBy: user.userId,
+        });
+        await auditLogger.logAudit(
+          {
+            userId: user.userId,
+            action: "RECOMMENDATION_MARKED_STALE",
+            entityType: "ai_recommendation",
+            entityId: recommendationId,
+            details: {
+              code: "STALE_RECOMMENDATION",
+              target_branch_id: rec.target_branch_id,
+              live_target_available: liveTargetAvailable,
+              stale_threshold: staleThreshold,
+              recommended_quantity: recQty,
+            },
+          },
+          conn,
+        );
+        return {
+          expired: true,
+          statusCode: 409,
+          code: "STALE_RECOMMENDATION",
+          message: `STALE_RECOMMENDATION: Live stock in target branch ${rec.target_branch_id} (${liveTargetAvailable} available) has materially increased above threshold (${staleThreshold}). Recommendation marked as expired — please refresh AI recommendations.`,
+        };
+      }
+    }
+
     if (rec.recommendation_type === "transfer") {
       const batches = await saleRepository.lockFefoBatchesForMedicine(
         conn,
@@ -189,6 +237,44 @@ const approveRecommendation = async (recommendationId, options, user) => {
           expired: true,
           message: `Live stock in source branch ${rec.source_branch_id} is insufficient (${totalAvailable} available, ${rec.recommended_quantity} needed). Recommendation marked as expired.`,
         };
+      }
+
+      // Task 3 (Transfer Source Freshness): verify source branch still retains surplus above minimum_stock
+      if (!options?.force) {
+        const medMeta =
+          typeof productRepository.findMedicineById === "function"
+            ? await productRepository.findMedicineById(rec.medicine_id)
+            : null;
+        const sourceMinStock = Number(rec.source_minimum_stock ?? rec.minimum_stock ?? medMeta?.minimum_stock ?? 0);
+        const remainingAfterTransfer = totalAvailable - Number(rec.recommended_quantity);
+        if (sourceMinStock > 0 && remainingAfterTransfer < sourceMinStock) {
+          await recommendationRepository.markReviewedStatus(conn, recommendationId, {
+            status: "expired",
+            reviewedBy: user.userId,
+          });
+          await auditLogger.logAudit(
+            {
+              userId: user.userId,
+              action: "RECOMMENDATION_MARKED_STALE",
+              entityType: "ai_recommendation",
+              entityId: recommendationId,
+              details: {
+                code: "STALE_RECOMMENDATION",
+                source_branch_id: rec.source_branch_id,
+                source_available: totalAvailable,
+                recommended_quantity: Number(rec.recommended_quantity),
+                source_minimum_stock: sourceMinStock,
+              },
+            },
+            conn,
+          );
+          return {
+            expired: true,
+            statusCode: 409,
+            code: "STALE_RECOMMENDATION",
+            message: `STALE_RECOMMENDATION: Source branch ${rec.source_branch_id} surplus disappeared (${totalAvailable} available, transferring ${rec.recommended_quantity} would drop below minimum stock ${sourceMinStock}). Recommendation marked as expired.`,
+          };
+        }
       }
 
       const transferId = await transferRepository.createTransfer(conn, {
@@ -299,7 +385,9 @@ const approveRecommendation = async (recommendationId, options, user) => {
   });
 
   if (executed?.expired) {
-    throw new AppError(executed.message, 400);
+    const err = new AppError(executed.message, executed.statusCode || 400);
+    if (executed.code) err.code = executed.code;
+    throw err;
   }
 
   const updated = await getRecommendationById(recommendationId, user);

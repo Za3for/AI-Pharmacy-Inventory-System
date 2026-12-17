@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowRightLeft, PackageX, Printer, RotateCcw, Undo2 } from 'lucide-react';
+import { ArrowRightLeft, FileSpreadsheet, PackageX, Printer, RotateCcw, Undo2 } from 'lucide-react';
 import {
   createSupplierReturn,
   getDeadStockItems,
@@ -13,13 +13,16 @@ import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, ModalPortal, PageHeader, StatusBadge } from '../components/ui';
 import { daysUntil } from '../utils/dateUtils';
 import { printBarcodeSticker } from '../utils/printReceipt';
+import InventoryImportModal from '../components/InventoryImportModal';
 
 const EXPIRY_WARNING_DAYS = 30;
 const INV_PAGE_SIZE = 20;
 
 export default function Inventory() {
-  const { tr } = usePreferences();
+  const { tr, lang } = usePreferences();
   const isAdmin = canManageAdmin(getUser());
+  const canImport = ['admin', 'manager', 'inventory_staff', 'central_management', 'system_admin', 'branch_manager'].includes(getUser()?.role);
+  const [importOpen, setImportOpen] = useState(false);
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState('all'); // 'all' | 'returnWindow' | 'deadStock'
   const [items, setItems] = useState([]);
@@ -53,10 +56,13 @@ export default function Inventory() {
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    setSearch(searchParams.get('q') || '');
+  const qParam = searchParams.get('q') || '';
+  const [prevQParam, setPrevQParam] = useState(qParam);
+  if (prevQParam !== qParam) {
+    setPrevQParam(qParam);
+    setSearch(qParam);
     setPage(1);
-  }, [searchParams]);
+  }
 
   const loadSpecialLists = useCallback(async () => {
     setSpecialLoading(true);
@@ -76,8 +82,25 @@ export default function Inventory() {
   }, [branchId]);
 
   useEffect(() => {
-    loadSpecialLists();
-  }, [loadSpecialLists]);
+    let active = true;
+    const params = branchId ? { branchId } : {};
+    Promise.all([
+      getReturnWindowBatches(params),
+      getDeadStockItems(params),
+    ])
+      .then(([rwRes, dsRes]) => {
+        if (!active) return;
+        setReturnWindowItems(rwRes.items || []);
+        setDeadStockItems(dsRes.items || []);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setSpecialLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [branchId]);
 
   const loadMainInventory = useCallback(
     (activeRef = { current: true }) => {
@@ -272,6 +295,11 @@ export default function Inventory() {
             <Button variant={tab === 'deadStock' ? 'primary' : 'secondary'} onClick={() => setTab('deadStock')}>
               <PackageX size={14} /> {tr('Dead Stock (>90d)', 'الراكد (>90 يوم)')} ({deadStockItems.length})
             </Button>
+            {canImport && (
+              <Button variant="secondary" onClick={() => setImportOpen(true)}>
+                <FileSpreadsheet size={14} /> {tr('Import Excel / CSV', 'استيراد Excel / CSV')}
+              </Button>
+            )}
           </div>
         }
       />
@@ -600,6 +628,16 @@ export default function Inventory() {
           </div>
         </ModalPortal>
       )}
+      <InventoryImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        branches={branches}
+        defaultBranchId={branchId || (getUser()?.branchId ? String(getUser().branchId) : '')}
+        onCommitted={() => {
+          setNotice(tr('Opening stock imported successfully.', 'تم استيراد رصيد أول المدة بنجاح.'));
+          setPage(1);
+        }}
+      />
     </div>
   );
 }

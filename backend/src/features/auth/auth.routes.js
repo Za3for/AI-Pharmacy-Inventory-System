@@ -27,6 +27,12 @@ router.post(
   authController.login,
 );
 
+router.post(
+  "/logout",
+  authenticateToken,
+  authController.logout,
+);
+
 router.patch(
   "/change-password",
   authenticateToken,

@@ -1,4 +1,5 @@
 const inventoryService = require("./inventory.service");
+const inventoryImportService = require("./inventory-import.service");
 const AppError = require("../../shared/errors/app-error");
 const { parsePositiveInt } = require("../../shared/utils/validators");
 
@@ -210,6 +211,51 @@ const getBlindCycleCountTasks = async (req, res) => {
   });
 };
 
+const importExcel = async (req, res) => {
+  if (!req.file || !req.file.buffer) {
+    throw new AppError("Please upload a .csv or .xlsx file in field 'file'.", 400);
+  }
+  const branchId = parseOptionalPosInt(req.body?.branch_id ?? req.query?.branch_id, "branch_id");
+  const mode = req.body?.mode ?? req.query?.mode ?? "preview";
+  const force = String(req.body?.force ?? req.query?.force ?? "").toLowerCase() === "true";
+  const result = await inventoryImportService.importOpeningStock(
+    {
+      buffer: req.file.buffer,
+      fileName: req.file.originalname || "import.csv",
+      branchId,
+      mode,
+      force,
+    },
+    req.user,
+  );
+  return res.status(mode === "commit" ? 201 : 200).json({
+    success: true,
+    message:
+      result.mode === "commit"
+        ? `Imported ${result.rows_committed} opening-stock row(s) successfully.`
+        : `Preview generated: ${result.valid_count} valid, ${result.error_count} error(s).`,
+    data: result,
+  });
+};
+
+const getImportTemplate = async (_req, res) => {
+  const csv = inventoryImportService.getCsvTemplate();
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="autonomix-opening-stock-template.csv"');
+  return res.status(200).send(csv);
+};
+
+const getImportHistory = async (req, res) => {
+  const branchId = parseOptionalPosInt(req.query.branch_id, "branch_id");
+  const items = await inventoryImportService.getImportHistory(branchId, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Import history retrieved successfully.",
+    count: items.length,
+    data: items,
+  });
+};
+
 module.exports = {
   getInventory,
   getMovements,
@@ -229,4 +275,7 @@ module.exports = {
   getReturnWindowBatches,
   getDeadStockItems,
   getBlindCycleCountTasks,
+  importExcel,
+  getImportTemplate,
+  getImportHistory,
 };

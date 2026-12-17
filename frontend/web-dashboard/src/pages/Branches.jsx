@@ -3,17 +3,13 @@ import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
-  Boxes,
   Building2,
   MapPin,
   Pencil,
-  Phone,
   Plus,
   Power,
   Search,
   Trash2,
-  User,
-  Users as UsersIcon,
   X,
 } from 'lucide-react';
 import {

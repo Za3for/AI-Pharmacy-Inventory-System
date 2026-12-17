@@ -34,11 +34,9 @@ export default function M7OrderpointsPanel({ branches = [], medicines = [] }) {
     leadTimeDays: 3,
   });
 
-  useEffect(() => {
-    if (!form.branchId && defaultBranchId) {
-      setForm((p) => ({ ...p, branchId: defaultBranchId }));
-    }
-  }, [defaultBranchId, form.branchId]);
+  if (!form.branchId && defaultBranchId) {
+    setForm((p) => ({ ...p, branchId: defaultBranchId }));
+  }
 
   const loadRules = () => {
     setLoading(true);
@@ -50,7 +48,22 @@ export default function M7OrderpointsPanel({ branches = [], medicines = [] }) {
   };
 
   useEffect(() => {
-    loadRules();
+    let active = true;
+    getOrderpoints()
+      .then((res) => {
+        if (!active) return;
+        setError('');
+        setRules(res.items || []);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load reordering rules.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {

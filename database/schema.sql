@@ -4,13 +4,10 @@
 -- Version: 1.1 (Security & Audit Ready)
 -- ==========================================
 
--- WARNING:
--- This script deletes the existing database.
--- Use only during initial development.
+-- Non-destructive base schema initialization.
+-- Do not recreate or wipe an existing production database; use versioned migrations in database/migrations/.
 
-DROP DATABASE IF EXISTS pharmacy_inventory;
-
-CREATE DATABASE pharmacy_inventory
+CREATE DATABASE IF NOT EXISTS pharmacy_inventory
 CHARACTER SET utf8mb4
 COLLATE utf8mb4_unicode_ci;
 

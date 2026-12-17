@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, Droplets, Heart, KeyRound, Languages, LogOut, Menu, Moon, Sparkles } from 'lucide-react';
 import { ROLE_LABELS, canManageAdmin, clearSession, getUser } from '../services/authStore';
+import { logout as logoutApi } from '../services/authApi';
 import { getNotifications } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import ChangePasswordModal from './ChangePasswordModal';
@@ -9,7 +10,6 @@ import ChangePasswordModal from './ChangePasswordModal';
 export default function Navbar({ onToggleMenu }) {
   const navigate = useNavigate();
   const { lang, toggleLang, uiTheme, setUiTheme, t, tr } = usePreferences();
-  const [quickQuery, setQuickQuery] = useState('');
   const [pwdOpen, setPwdOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const user = getUser();
@@ -45,15 +45,15 @@ export default function Navbar({ onToggleMenu }) {
     .slice(0, 2)
     .toUpperCase();
 
-  const handleLogout = () => {
-    clearSession();
-    navigate('/login', { replace: true });
-  };
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-    if (!quickQuery.trim()) return;
-    navigate(`/inventory?q=${encodeURIComponent(quickQuery.trim())}`);
+  const handleLogout = async () => {
+    try {
+      await logoutApi();
+    } catch {
+      // Always clear local session even if backend logout call fails
+    } finally {
+      clearSession();
+      navigate('/login', { replace: true });
+    }
   };
 
   return (

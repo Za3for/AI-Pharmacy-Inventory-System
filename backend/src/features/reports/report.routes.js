@@ -97,6 +97,28 @@ router.post(
   reportController.recordBranchOpex,
 );
 
+// Task 5: Pilot Baseline & AI KPIs (WAPE/MAE, Stockout Rate, Expiry Exposure, Acceptance/False Alert)
+router.get(
+  "/pilot-kpis",
+  authenticateReadOnlyOrAgent,
+  authorizeRolesOrAgent("admin", "manager"),
+  reportController.getPilotKpis,
+);
+
+router.get(
+  "/pilot-baselines",
+  authenticateToken,
+  authorizeRoles("admin", "manager"),
+  reportController.getPilotBaselines,
+);
+
+router.post(
+  "/pilot-baselines",
+  authenticateToken,
+  authorizeRoles("admin", "manager"),
+  reportController.savePilotBaseline,
+);
+
 router.get(
   "/audit-logs",
   authenticateToken,

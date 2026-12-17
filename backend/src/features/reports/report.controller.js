@@ -1,4 +1,5 @@
 const reportService = require("./report.service");
+const pilotKpisService = require("./pilot-kpis.service");
 const AppError = require("../../shared/errors/app-error");
 const { parsePositiveInt } = require("../../shared/utils/validators");
 const { isValidDateString } = require("../products/product.validator");
@@ -139,6 +140,51 @@ const recordBranchOpex = async (req, res) => {
   });
 };
 
+const getPilotKpis = async (req, res) => {
+  let branchId = null;
+  if (req.query.branch_id !== undefined && req.query.branch_id !== "") {
+    branchId = parsePositiveInt(req.query.branch_id);
+    if (!branchId) throw new AppError("Invalid branch_id query parameter.", 400);
+  }
+  let days = 30;
+  if (req.query.days !== undefined && req.query.days !== "") {
+    const parsedDays = parsePositiveInt(req.query.days);
+    if (!parsedDays || parsedDays > 365) throw new AppError("days must be between 1 and 365.", 400);
+    days = parsedDays;
+  }
+  const data = await pilotKpisService.getPilotKpis({ branchId, days }, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Pilot KPIs retrieved successfully.",
+    data,
+  });
+};
+
+const savePilotBaseline = async (req, res) => {
+  const data = await pilotKpisService.savePilotBaseline(req.body || {}, req.user);
+  return res.status(201).json({
+    success: true,
+    message: "Pilot baseline snapshot saved successfully.",
+    data,
+  });
+};
+
+const getPilotBaselines = async (req, res) => {
+  let branchId = null;
+  if (req.query.branch_id !== undefined && req.query.branch_id !== "") {
+    branchId = parsePositiveInt(req.query.branch_id);
+    if (!branchId) throw new AppError("Invalid branch_id query parameter.", 400);
+  }
+  const data = await pilotKpisService.getPilotBaselines({ branchId }, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Pilot baselines retrieved successfully.",
+    count: data.items.length,
+    comparison: data.comparison,
+    data: data.items,
+  });
+};
+
 module.exports = {
   getDashboard,
   getLowStock,
@@ -151,4 +197,7 @@ module.exports = {
   getBranchPnl,
   getBranchOpex,
   recordBranchOpex,
+  getPilotKpis,
+  savePilotBaseline,
+  getPilotBaselines,
 };

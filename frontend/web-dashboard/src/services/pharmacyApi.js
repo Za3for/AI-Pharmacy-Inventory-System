@@ -1555,3 +1555,27 @@ export const markInsuranceClaimPaid = async (claimId, payload = {}) => {
     body: JSON.stringify(payload),
   });
 };
+
+export const getPilotKpis = async ({ branchId, days = 30 } = {}) => {
+  const q = new URLSearchParams();
+  if (branchId) q.set('branch_id', String(branchId));
+  if (days) q.set('days', String(days));
+  const qs = q.toString();
+  return apiRequest(`/reports/pilot-kpis${qs ? `?${qs}` : ''}`);
+};
+
+export const getPilotBaselines = async ({ branchId } = {}) => {
+  const q = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
+  const res = await apiRequest(`/reports/pilot-baselines${q}`, { raw: true });
+  return {
+    items: Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [],
+    comparison: res?.comparison || null,
+  };
+};
+
+export const savePilotBaseline = async (payload) => {
+  return apiRequest('/reports/pilot-baselines', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+};

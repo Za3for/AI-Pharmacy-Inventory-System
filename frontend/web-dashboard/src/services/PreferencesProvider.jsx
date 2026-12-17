@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { PreferencesContext } from './preferencesContext';
 
 const TRANSLATIONS = {
   en: {
@@ -141,8 +142,6 @@ const TRANSLATIONS = {
   },
 };
 
-const PreferencesContext = createContext(null);
-
 const getSystemScheme = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 
@@ -231,7 +230,7 @@ export function PreferencesProvider({ children }) {
 
   const resolvedTheme = schemeOverride ?? systemScheme;
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     const target = resolvedTheme === 'dark' ? 'light' : 'dark';
     const nextOverride = target === systemScheme ? null : target;
     setSchemeOverride(nextOverride);
@@ -241,9 +240,9 @@ export function PreferencesProvider({ children }) {
     } catch {
       // ignore
     }
-  };
+  }, [resolvedTheme, systemScheme]);
 
-  const toggleLang = () => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'));
+  const toggleLang = useCallback(() => setLang((prev) => (prev === 'ar' ? 'en' : 'ar')), []);
 
   const value = useMemo(
     () => ({
@@ -259,14 +258,8 @@ export function PreferencesProvider({ children }) {
       t: (key) => TRANSLATIONS[lang]?.[key] ?? TRANSLATIONS.en[key] ?? key,
       tr: (en, ar) => (lang === 'ar' ? ar : en),
     }),
-    [lang, resolvedTheme, systemScheme, uiTheme],
+    [lang, resolvedTheme, toggleLang, toggleTheme, uiTheme],
   );
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>;
-}
-
-export function usePreferences() {
-  const ctx = useContext(PreferencesContext);
-  if (!ctx) throw new Error('usePreferences must be used inside PreferencesProvider');
-  return ctx;
 }

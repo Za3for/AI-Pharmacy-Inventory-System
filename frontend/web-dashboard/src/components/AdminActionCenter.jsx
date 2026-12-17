@@ -42,42 +42,57 @@ export default function AdminActionCenter({ onActionCompleted }) {
   const [error, setError] = useState('');
   const [lastUpdated, setLastUpdated] = useState(null);
 
+  const fetchActionCenterData = async () => {
+    const [notifRes, trRes, puRes, recRes, alertRes, agRes] = await Promise.all([
+      getNotifications().catch(() => ({ items: [] })),
+      getTransfers().catch(() => ({ items: [] })),
+      getPurchases().catch(() => ({ items: [] })),
+      getRecommendations().catch(() => ({ items: [] })),
+      getAiAlerts({ severity: 'Critical', status: 'Open', limit: 20 }).catch(() => []),
+      getLiveAgentsTelemetry().catch(() => []),
+    ]);
+    const unreadNotifs = (notifRes.items || []).filter((n) => !n.is_read);
+    const groupedNotifs = [];
+    let monitoringGroup = null;
+    for (const n of unreadNotifs) {
+      const isPeriodic = /Periodic AI Monitoring Report/i.test(String(n.title || ''));
+      if (isPeriodic) {
+        if (!monitoringGroup) {
+          monitoringGroup = { ...n, _groupCount: 1 };
+          groupedNotifs.push(monitoringGroup);
+        } else {
+          monitoringGroup._groupCount += 1;
+          monitoringGroup.title = `${n.title} (×${monitoringGroup._groupCount})`;
+        }
+      } else {
+        groupedNotifs.push(n);
+      }
+    }
+    return {
+      groupedNotifs,
+      transfers: (trRes.items || []).filter((t) => t.status === 'pending'),
+      purchases: (puRes.items || []).filter((p) => p.status === 'pending'),
+      recommendations: (recRes.items || []).filter((r) => r.status === 'pending'),
+      criticalAlerts: Array.isArray(alertRes) ? alertRes : (alertRes?.items || []),
+      agents: Array.isArray(agRes) ? agRes : [],
+    };
+  };
+
+  const applyData = (data) => {
+    setNotifications(data.groupedNotifs);
+    setTransfers(data.transfers);
+    setPurchases(data.purchases);
+    setRecommendations(data.recommendations);
+    setCriticalAlerts(data.criticalAlerts);
+    setAgents(data.agents);
+    setLastUpdated(new Date());
+  };
+
   const load = async () => {
     setError('');
     try {
-      const [notifRes, trRes, puRes, recRes, alertRes, agRes] = await Promise.all([
-        getNotifications().catch(() => ({ items: [] })),
-        getTransfers().catch(() => ({ items: [] })),
-        getPurchases().catch(() => ({ items: [] })),
-        getRecommendations().catch(() => ({ items: [] })),
-        getAiAlerts({ severity: 'Critical', status: 'Open', limit: 20 }).catch(() => []),
-        getLiveAgentsTelemetry().catch(() => []),
-      ]);
-      const unreadNotifs = (notifRes.items || []).filter((n) => !n.is_read);
-      // Group duplicate Periodic AI Monitoring Report entries so they don't flood the Branch Shortages tab
-      const groupedNotifs = [];
-      let monitoringGroup = null;
-      for (const n of unreadNotifs) {
-        const isPeriodic = /Periodic AI Monitoring Report/i.test(String(n.title || ''));
-        if (isPeriodic) {
-          if (!monitoringGroup) {
-            monitoringGroup = { ...n, _groupCount: 1 };
-            groupedNotifs.push(monitoringGroup);
-          } else {
-            monitoringGroup._groupCount += 1;
-            monitoringGroup.title = `${n.title} (×${monitoringGroup._groupCount})`;
-          }
-        } else {
-          groupedNotifs.push(n);
-        }
-      }
-      setNotifications(groupedNotifs);
-      setTransfers((trRes.items || []).filter((t) => t.status === 'pending'));
-      setPurchases((puRes.items || []).filter((p) => p.status === 'pending'));
-      setRecommendations((recRes.items || []).filter((r) => r.status === 'pending'));
-      setCriticalAlerts(Array.isArray(alertRes) ? alertRes : (alertRes?.items || []));
-      setAgents(Array.isArray(agRes) ? agRes : []);
-      setLastUpdated(new Date());
+      const data = await fetchActionCenterData();
+      applyData(data);
     } catch (err) {
       setError(err.message || 'Failed to load Admin Action Center');
     } finally {
@@ -86,7 +101,22 @@ export default function AdminActionCenter({ onActionCompleted }) {
   };
 
   useEffect(() => {
-    load();
+    let active = true;
+    fetchActionCenterData()
+      .then((data) => {
+        if (!active) return;
+        setError('');
+        applyData(data);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load Admin Action Center');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const runAction = async (key, fn, msg) => {

@@ -111,12 +111,13 @@ export default function Operations() {
   const [receiveLines, setReceiveLines] = useState([]);
   const [loadingReceiveModal, setLoadingReceiveModal] = useState(false);
 
-  useEffect(() => {
+  const [prevTabParam, setPrevTabParam] = useState(tabParam);
+  if (prevTabParam !== tabParam) {
+    setPrevTabParam(tabParam);
     if (VALID_TABS.includes(tabParam)) {
       setTab(tabParam);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tabParam]);
+  }
 
   const switchTab = (next) => {
     setTab(next);
@@ -124,69 +125,90 @@ export default function Operations() {
     setSearchParams({ tab: next });
   };
 
-  const loadAll = () => {
-    setLoading(true);
-    setError('');
-    return Promise.all([
+  const fetchOpsData = () =>
+    Promise.all([
       getTransfers(),
       getPurchases(),
       approver ? getBranches().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       getMedicines({ limit: 100 }),
       getInventory().catch(() => ({ items: [] })),
       getSuppliers().catch(() => ({ items: [] })),
-    ])
-      .then(([trRes, puRes, brRes, medRes, invRes, supRes]) => {
-        const trItems = trRes.items || [];
-        const puItems = puRes.items || [];
-        const supItems = (supRes.items || []).filter((s) => s.status !== 'inactive');
-        const todayIso = new Date().toISOString().slice(0, 10);
-        const invItems = (invRes.items || []).filter(
-          (i) => i.availableQuantity > 0 && (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
-        );
-        setTransfers(trItems);
-        setPurchases(puItems);
-        setSuppliers(supItems);
-        if (supItems.length > 0) {
-          setPurchaseForm((prev) => (prev.supplierId ? prev : { ...prev, supplierId: String(supItems[0].id) }));
-        }
-        setMedicines(medRes.items || []);
-        setInventory(invItems);
-        setFullInventory(invRes.items || []);
+    ]);
 
-        if ((brRes.items || []).length > 0) {
-          setBranches(brRes.items);
-        } else {
-          const derived = new Map();
-          if (user?.branchId) {
-            derived.set(Number(user.branchId), { id: Number(user.branchId), name: user.branchName || user.branch_name || `Branch #${user.branchId}` });
-          }
-          for (const inv of invItems) {
-            if (inv.branchId && !derived.has(Number(inv.branchId))) {
-              derived.set(Number(inv.branchId), { id: Number(inv.branchId), name: inv.branchName || `Branch #${inv.branchId}` });
-            }
-          }
-          for (const t of trItems) {
-            if (t.fromBranchId && !derived.has(Number(t.fromBranchId))) {
-              derived.set(Number(t.fromBranchId), { id: Number(t.fromBranchId), name: t.fromBranchName || `Branch #${t.fromBranchId}` });
-            }
-            if (t.toBranchId && !derived.has(Number(t.toBranchId))) {
-              derived.set(Number(t.toBranchId), { id: Number(t.toBranchId), name: t.toBranchName || `Branch #${t.toBranchId}` });
-            }
-          }
-          for (const p of puItems) {
-            if (p.branchId && !derived.has(Number(p.branchId))) {
-              derived.set(Number(p.branchId), { id: Number(p.branchId), name: p.branchName || `Branch #${p.branchId}` });
-            }
-          }
-          setBranches(Array.from(derived.values()));
+  const applyOpsData = ([trRes, puRes, brRes, medRes, invRes, supRes]) => {
+    const trItems = trRes.items || [];
+    const puItems = puRes.items || [];
+    const supItems = (supRes.items || []).filter((s) => s.status !== 'inactive');
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const invItems = (invRes.items || []).filter(
+      (i) => i.availableQuantity > 0 && (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
+    );
+    setTransfers(trItems);
+    setPurchases(puItems);
+    setSuppliers(supItems);
+    if (supItems.length > 0) {
+      setPurchaseForm((prev) => (prev.supplierId ? prev : { ...prev, supplierId: String(supItems[0].id) }));
+    }
+    setMedicines(medRes.items || []);
+    setInventory(invItems);
+    setFullInventory(invRes.items || []);
+
+    if ((brRes.items || []).length > 0) {
+      setBranches(brRes.items);
+    } else {
+      const derived = new Map();
+      if (user?.branchId) {
+        derived.set(Number(user.branchId), { id: Number(user.branchId), name: user.branchName || user.branch_name || `Branch #${user.branchId}` });
+      }
+      for (const inv of invItems) {
+        if (inv.branchId && !derived.has(Number(inv.branchId))) {
+          derived.set(Number(inv.branchId), { id: Number(inv.branchId), name: inv.branchName || `Branch #${inv.branchId}` });
         }
-      })
+      }
+      for (const t of trItems) {
+        if (t.fromBranchId && !derived.has(Number(t.fromBranchId))) {
+          derived.set(Number(t.fromBranchId), { id: Number(t.fromBranchId), name: t.fromBranchName || `Branch #${t.fromBranchId}` });
+        }
+        if (t.toBranchId && !derived.has(Number(t.toBranchId))) {
+          derived.set(Number(t.toBranchId), { id: Number(t.toBranchId), name: t.toBranchName || `Branch #${t.toBranchId}` });
+        }
+      }
+      for (const p of puItems) {
+        if (p.branchId && !derived.has(Number(p.branchId))) {
+          derived.set(Number(p.branchId), { id: Number(p.branchId), name: p.branchName || `Branch #${p.branchId}` });
+        }
+      }
+      setBranches(Array.from(derived.values()));
+    }
+  };
+
+  const loadAll = () => {
+    setLoading(true);
+    setError('');
+    return fetchOpsData()
+      .then(applyOpsData)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
-    loadAll();
+    let active = true;
+    fetchOpsData()
+      .then((res) => {
+        if (!active) return;
+        setError('');
+        applyOpsData(res);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const availableTransferBatches = transferForm.medicineId
@@ -398,7 +420,10 @@ export default function Operations() {
     try {
       const fullPo = await getPurchaseById(poRow.id);
       const dbItems = fullPo?.items || [];
-      const defaultExpiry = new Date(Date.now() + 365 * 2 * 86400000).toISOString().slice(0, 10);
+      const expiryDt = new Date();
+      expiryDt.setFullYear(expiryDt.getFullYear() + 2);
+      const defaultExpiry = expiryDt.toISOString().slice(0, 10);
+      const batchSuffix = String(expiryDt.getTime()).slice(-4);
       setReceiveLines(
         dbItems.map((it) => {
           const ordered = Number(it.quantity ?? it.quantity_ordered ?? 0);
@@ -411,7 +436,7 @@ export default function Operations() {
             already,
             remaining,
             received_quantity: remaining,
-            batch_number: `PO${poRow.id}-M${it.medicine_id}-${Date.now().toString().slice(-4)}`,
+            batch_number: `PO${poRow.id}-M${it.medicine_id}-${batchSuffix}`,
             expiry_date: defaultExpiry,
             selling_price: Number((Number(it.unit_cost || 50) * 1.25).toFixed(2)),
           };

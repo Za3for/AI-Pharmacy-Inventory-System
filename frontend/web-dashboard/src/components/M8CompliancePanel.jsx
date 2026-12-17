@@ -25,28 +25,54 @@ export default function M8CompliancePanel() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  const fetchComplianceData = useCallback(async () => {
+    const [etaRes, delRes, insRes] = await Promise.all([
+      getEtaReceiptsQueue().catch(() => ({ items: [] })),
+      getDeliverySettlements().catch(() => ({ items: [] })),
+      canMutateCompliance ? getInsuranceClaimsAging().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+    ]);
+    return {
+      etaItems: etaRes.items || [],
+      deliveryItems: delRes.items || [],
+      insuranceItems: insRes.items || [],
+    };
+  }, [canMutateCompliance]);
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [etaRes, delRes, insRes] = await Promise.all([
-        getEtaReceiptsQueue().catch(() => ({ items: [] })),
-        getDeliverySettlements().catch(() => ({ items: [] })),
-        canMutateCompliance ? getInsuranceClaimsAging().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
-      ]);
-      setEtaItems(etaRes.items || []);
-      setDeliveryItems(delRes.items || []);
-      setInsuranceItems(insRes.items || []);
+      const data = await fetchComplianceData();
+      setEtaItems(data.etaItems);
+      setDeliveryItems(data.deliveryItems);
+      setInsuranceItems(data.insuranceItems);
     } catch (err) {
       setError(err?.message || tr('Failed to load compliance monitors.', 'تعذر تحميل شاشات المتابعة.'));
     } finally {
       setLoading(false);
     }
-  }, [tr]);
+  }, [fetchComplianceData, tr]);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    let active = true;
+    fetchComplianceData()
+      .then((data) => {
+        if (!active) return;
+        setError('');
+        setEtaItems(data.etaItems);
+        setDeliveryItems(data.deliveryItems);
+        setInsuranceItems(data.insuranceItems);
+      })
+      .catch((err) => {
+        if (active) setError(err?.message || tr('Failed to load compliance monitors.', 'تعذر تحميل شاشات المتابعة.'));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [fetchComplianceData, tr]);
 
   const handleRetryEta = async (row) => {
     const id = row.id ?? row.queue_id;

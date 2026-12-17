@@ -43,7 +43,27 @@ export default function Notifications() {
   };
 
   useEffect(() => {
-    load();
+    let active = true;
+    Promise.all([
+      getNotifications().catch(() => ({ items: [] })),
+      getAlerts().catch(() => null),
+    ])
+      .then(([notifRes, alertsRes]) => {
+        if (!active) return;
+        setError('');
+        setNotifications(notifRes.items || []);
+        setAlertsSummary(alertsRes?.summary || null);
+        setLastUpdated(new Date());
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load notifications');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;

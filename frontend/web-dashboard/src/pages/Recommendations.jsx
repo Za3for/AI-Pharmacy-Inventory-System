@@ -380,11 +380,18 @@ export default function Recommendations() {
     }
   };
 
-  useEffect(() => {
+  const [prevFocusBranchId, setPrevFocusBranchId] = useState(focusBranchId);
+  if (prevFocusBranchId !== focusBranchId) {
+    setPrevFocusBranchId(focusBranchId);
     if (focusBranchId) {
       setFilterByFocusBranch(true);
       setFilter('all');
       setRecPage(1);
+    }
+  }
+
+  useEffect(() => {
+    if (focusBranchId) {
       scrolledForBranchRef.current = null;
     }
   }, [focusBranchId]);
@@ -427,9 +434,12 @@ export default function Recommendations() {
   const safePage = Math.min(recPage, totalPages);
   const pagedItems = filtered.slice((safePage - 1) * REC_PAGE_SIZE, safePage * REC_PAGE_SIZE);
 
-  useEffect(() => {
+  const [prevFilterKey, setPrevFilterKey] = useState(`${filter}|${filterByFocusBranch}`);
+  const currentFilterKey = `${filter}|${filterByFocusBranch}`;
+  if (prevFilterKey !== currentFilterKey) {
+    setPrevFilterKey(currentFilterKey);
     setRecPage(1);
-  }, [filter, filterByFocusBranch]);
+  }
 
   useEffect(() => {
     if (!loading && focusBranchId && scrolledForBranchRef.current !== focusBranchId && firstMatchRef.current) {

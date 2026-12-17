@@ -64,6 +64,7 @@ const login = async (email, password, clientIp = "unknown") => {
       userId: user.user_id,
       roleId: user.role_id,
       branchId: user.branch_id,
+      tv: Number(user.token_version || 1),
     },
     env.jwt.secret,
     {
@@ -336,8 +337,20 @@ const setupInitialAdmin = async ({
   };
 };
 
+const logout = async (userId) => {
+  await userRepository.incrementTokenVersion(userId);
+  await auditLogger.logAudit({
+    userId,
+    action: "USER_LOGGED_OUT",
+    entityType: "user",
+    entityId: userId,
+    details: { revoked_tokens: true },
+  });
+};
+
 module.exports = {
   login,
+  logout,
   changePassword,
   forgotPassword,
   resetPassword,

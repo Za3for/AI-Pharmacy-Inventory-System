@@ -81,51 +81,58 @@ export default function Sales() {
   const [shiftSubmitting, setShiftSubmitting] = useState(false);
   const [closedShiftSummary, setClosedShiftSummary] = useState(null);
 
+  const fetchSalesWorkspace = () =>
+    Promise.all([
+      getSalesAnalytics().catch(() => null),
+      getSalesHistory(100).catch(() => ({ items: [] })),
+      getReturnsHistory(100).catch(() => ({ items: [] })),
+      getInventory().catch(() => ({ items: [] })),
+      getMedicines({ limit: 500 }).catch(() => ({ items: [] })),
+      getMedicineUoms().catch(() => ({ items: [] })),
+      getCurrentShift().catch(() => ({ data: null })),
+    ]);
+
+  const applySalesWorkspace = ([anRes, histRes, retRes, invRes, medRes, uomRes, shiftRes]) => {
+    const shiftObj = shiftRes && 'data' in shiftRes ? shiftRes.data : shiftRes;
+    setActiveShift(shiftObj && (shiftObj.shift_id || shiftObj.id) ? shiftObj : null);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    setAnalytics(anRes);
+    setSalesHistory(histRes.items || []);
+    setReturnsHistory(retRes.items || []);
+    setCatalogMedicines(medRes.items || []);
+    setAllBranchInventory(invRes.items || []);
+    const bcMap = {};
+    for (const m of medRes.items || []) {
+      if (m.barcode) bcMap[String(m.barcode).trim().toLowerCase()] = Number(m.id);
+    }
+    setBarcodeMap(bcMap);
+    const uMap = {};
+    for (const u of uomRes.items || []) {
+      if (u.barcode) {
+        uMap[String(u.barcode).trim().toLowerCase()] = {
+          medicineId: Number(u.medicine_id),
+          uomName: u.uom_name,
+          factor: Math.max(1, Math.round(Number(u.conversion_factor || 1))),
+        };
+      }
+    }
+    setUomBarcodeMap(uMap);
+    setInventory(
+      (invRes.items || []).filter(
+        (i) =>
+          i.availableQuantity > 0 &&
+          !i.isPastRemovalDate &&
+          (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
+      ),
+    );
+  };
+
   const loadAll = async () => {
     setError('');
     setLoading(true);
     try {
-      const [anRes, histRes, retRes, invRes, medRes, uomRes, shiftRes] = await Promise.all([
-        getSalesAnalytics().catch(() => null),
-        getSalesHistory(100).catch(() => ({ items: [] })),
-        getReturnsHistory(100).catch(() => ({ items: [] })),
-        getInventory().catch(() => ({ items: [] })),
-        getMedicines({ limit: 500 }).catch(() => ({ items: [] })),
-        getMedicineUoms().catch(() => ({ items: [] })),
-        getCurrentShift().catch(() => ({ data: null })),
-      ]);
-      const shiftObj = shiftRes && 'data' in shiftRes ? shiftRes.data : shiftRes;
-      setActiveShift(shiftObj && (shiftObj.shift_id || shiftObj.id) ? shiftObj : null);
-      const todayIso = new Date().toISOString().slice(0, 10);
-      setAnalytics(anRes);
-      setSalesHistory(histRes.items || []);
-      setReturnsHistory(retRes.items || []);
-      setCatalogMedicines(medRes.items || []);
-      setAllBranchInventory(invRes.items || []);
-      const bcMap = {};
-      for (const m of medRes.items || []) {
-        if (m.barcode) bcMap[String(m.barcode).trim().toLowerCase()] = Number(m.id);
-      }
-      setBarcodeMap(bcMap);
-      const uMap = {};
-      for (const u of uomRes.items || []) {
-        if (u.barcode) {
-          uMap[String(u.barcode).trim().toLowerCase()] = {
-            medicineId: Number(u.medicine_id),
-            uomName: u.uom_name,
-            factor: Math.max(1, Math.round(Number(u.conversion_factor || 1))),
-          };
-        }
-      }
-      setUomBarcodeMap(uMap);
-      setInventory(
-        (invRes.items || []).filter(
-          (i) =>
-            i.availableQuantity > 0 &&
-            !i.isPastRemovalDate &&
-            (!i.expiryDate || String(i.expiryDate).slice(0, 10) > todayIso),
-        ),
-      );
+      const res = await fetchSalesWorkspace();
+      applySalesWorkspace(res);
     } catch (err) {
       setError(err.message || 'Failed to load sales workspace');
     } finally {
@@ -134,7 +141,22 @@ export default function Sales() {
   };
 
   useEffect(() => {
-    loadAll();
+    let active = true;
+    fetchSalesWorkspace()
+      .then((res) => {
+        if (!active) return;
+        setError('');
+        applySalesWorkspace(res);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || 'Failed to load sales workspace');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const allMedicineOptions = useMemo(() => {
@@ -167,13 +189,19 @@ export default function Sales() {
     return hit || { id: null, name: medSearch.trim(), genericName: '' };
   }, [medSearch, medicineOptions.length, catalogMedicines]);
 
-  useEffect(() => {
-    if (!outOfStockMatch?.id) {
+  const outOfStockId = outOfStockMatch?.id ?? null;
+  const [prevOutOfStockId, setPrevOutOfStockId] = useState(outOfStockId);
+  if (prevOutOfStockId !== outOfStockId) {
+    setPrevOutOfStockId(outOfStockId);
+    if (!outOfStockId) {
       setRemoteAlts({ branchAlternatives: [], nearbyBranches: [] });
-      return;
     }
+  }
+
+  useEffect(() => {
+    if (!outOfStockId) return undefined;
     let active = true;
-    getMedicineAlternatives(outOfStockMatch.id)
+    getMedicineAlternatives(outOfStockId)
       .then((res) => {
         if (!active) return;
         const d = res?.data || res || {};
@@ -186,7 +214,7 @@ export default function Sales() {
     return () => {
       active = false;
     };
-  }, [outOfStockMatch?.id]);
+  }, [outOfStockId]);
 
   const localAlternatives = useMemo(() => {
     if (!outOfStockMatch) return { sameGeneric: [], nearbyBranches: [] };

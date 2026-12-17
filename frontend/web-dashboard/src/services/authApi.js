@@ -24,6 +24,11 @@ export const login = async (email, password) => {
   return USE_MOCK ? data : normalizeSession(data);
 };
 
+export const logout = () =>
+  apiRequest('/auth/logout', {
+    method: 'POST',
+  });
+
 export const getSetupStatus = async () => {
   if (USE_MOCK) return { setupRequired: false };
   return apiRequest('/auth/setup-status');

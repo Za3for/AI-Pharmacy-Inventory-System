@@ -1,4 +1,3 @@
-import { useId } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { usePreferences } from '../services/preferences';

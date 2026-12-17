@@ -84,6 +84,14 @@ const authenticateToken = async (req, res, next) => {
     return next(new AppError("User no longer exists.", 401));
   }
 
+  if (user.token_version !== undefined && user.token_version !== null) {
+    const currentTv = Number(user.token_version);
+    const tokenTv = Number(decoded.tv);
+    if (!Number.isInteger(tokenTv) || tokenTv !== currentTv) {
+      return next(new AppError("Token has been revoked. Please log in again.", 401));
+    }
+  }
+
   if (user.account_status !== "active") {
     return next(new AppError("Account is not active.", 403));
   }

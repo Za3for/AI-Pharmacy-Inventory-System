@@ -1,6 +1,16 @@
 const crypto = require("crypto");
 const pool = require("../config/db");
 
+const assertDemoSeedAllowed = (envObj = process.env) => {
+  const nodeEnv = String(envObj.NODE_ENV || "").trim().toLowerCase();
+  if (nodeEnv === "production") {
+    throw new Error("BLOCKED: Random demo seeding is strictly prohibited when NODE_ENV=production.");
+  }
+  if (String(envObj.ALLOW_DEMO_SEED || "").trim().toLowerCase() !== "true") {
+    throw new Error("BLOCKED: Set ALLOW_DEMO_SEED=true explicitly to run random demo seeding in non-production.");
+  }
+};
+
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const daysAgoDate = (daysAgo) => {
@@ -389,7 +399,17 @@ async function run() {
   }
 }
 
-run().catch((err) => {
-  console.error("Seed failed:", err);
-  process.exit(1);
-});
+if (require.main === module) {
+  try {
+    assertDemoSeedAllowed();
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  run().catch((err) => {
+    console.error("Seed failed:", err);
+    process.exit(1);
+  });
+}
+
+module.exports = { assertDemoSeedAllowed, run };

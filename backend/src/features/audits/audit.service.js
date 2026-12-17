@@ -378,7 +378,7 @@ const getAuditValidation = async (auditId, user = null) => {
   return rows;
 };
 
-const approveRecommendation = async (recommendationId, { note, supplier_id = null, unit_cost = null }, user) => {
+const approveRecommendation = async (recommendationId, { note, supplier_id = null, unit_cost = null, force = false } = {}, user) => {
   const conn = await pool.getConnection();
   let rec;
   let executedType;
@@ -420,6 +420,46 @@ const approveRecommendation = async (recommendationId, { note, supplier_id = nul
       [rec.destination_branch_id, rec.medicine_id],
     );
     const liveDestQty = Number(destRows[0]?.live_qty || 0);
+
+    // Task 3: AI Audit Recommendation Freshness Check (block blind approval if destination stock recovered materially)
+    if (!force && liveDestQty > 0) {
+      const [medMetaRows] = await conn.execute(
+        `SELECT minimum_stock FROM medicines WHERE medicine_id = ? LIMIT 1`,
+        [rec.medicine_id],
+      );
+      const minStock = Number(medMetaRows?.[0]?.minimum_stock || 0);
+      const plannedQty = Number(
+        rec.recommendation_type === "TRANSFER"
+          ? rec.proposed_transfer_qty || 0
+          : rec.recommended_purchase_qty || 0,
+      );
+      const staleThreshold = minStock > 0 ? Math.max(minStock * 2, minStock + plannedQty) : Math.max(plannedQty * 2, 1);
+      if (liveDestQty >= staleThreshold) {
+        await conn.execute(
+          `UPDATE audit_recommendations SET approval_status = 'OUTDATED' WHERE recommendation_id = ?`,
+          [recommendationId],
+        );
+        await conn.execute(
+          `INSERT INTO recommendation_approvals
+           (recommendation_id, audit_id, reviewer_user_id, decision, review_note, live_revalidation_passed, revalidation_message, executed_operation_id)
+           VALUES (?, ?, ?, 'REJECTED', ?, 0, ?, NULL)`,
+          [
+            recommendationId,
+            rec.audit_id,
+            user.userId,
+            note || "Auto-marked OUTDATED (STALE_RECOMMENDATION): target stock recovered",
+            `STALE_RECOMMENDATION: Live destination stock (${liveDestQty}) now meets/exceeds threshold (${staleThreshold}).`,
+          ],
+        );
+        await conn.commit();
+        const staleErr = new AppError(
+          `STALE_RECOMMENDATION: Destination branch stock (${liveDestQty} units) has materially increased since the audit (threshold ${staleThreshold}). Please run a fresh AI Audit.`,
+          409,
+        );
+        staleErr.code = "STALE_RECOMMENDATION";
+        throw staleErr;
+      }
+    }
 
     if (rec.recommendation_type === "TRANSFER" && rec.source_branch_id) {
       const [srcRows] = await conn.execute(

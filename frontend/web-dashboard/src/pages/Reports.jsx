@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, Printer, TrendingUp } from 'lucide-react';
+import { Activity, Download, Printer, TrendingUp } from 'lucide-react';
 import { getAiRoiReport, getBranchPnl, getInventoryValuation, getReportsOverview } from '../services/pharmacyApi';
 import { canApprove, canManageAdmin, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader, StatusBadge } from '../components/ui';
 import { DonutChart, SalesChart } from '../components/Charts';
+import PilotKpisPanel from '../components/PilotKpisPanel';
 import { formatDateTime } from '../utils/dateUtils';
 
 const PAGE_SIZE = 15;
@@ -38,6 +39,7 @@ export default function Reports() {
   const isAuditTab = activeTab === 'audit' && isAdmin;
   const isPnlTab = activeTab === 'pnl' && isAdmin;
   const canViewFinancials = canApprove(getUser());
+  const isPilotTab = activeTab === 'pilot' && canViewFinancials;
   const roiReqSeqRef = useRef(0);
   const [data, setData] = useState(null);
   const [valuation, setValuation] = useState(null);
@@ -103,14 +105,21 @@ export default function Reports() {
 
   const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
 
-  useEffect(() => {
-    if (!isPnlTab || dateRangeInvalid) return;
-    let active = true;
+  const pnlFetchKey = isPnlTab && !dateRangeInvalid ? `${fromDate}|${toDate}` : '';
+  const [prevPnlFetchKey, setPrevPnlFetchKey] = useState('');
+  if (pnlFetchKey && prevPnlFetchKey !== pnlFetchKey) {
+    setPrevPnlFetchKey(pnlFetchKey);
     setPnlLoading(true);
     setPnlError('');
+  }
+
+  useEffect(() => {
+    if (!isPnlTab || dateRangeInvalid) return undefined;
+    let active = true;
     getBranchPnl({ fromDate, toDate })
       .then((res) => {
         if (!active) return;
+        setPnlError('');
         setPnlRows(res.items || []);
       })
       .catch((err) => {
@@ -123,7 +132,7 @@ export default function Reports() {
     return () => {
       active = false;
     };
-  }, [isPnlTab, fromDate, toDate, dateRangeInvalid]);
+  }, [isPnlTab, fromDate, toDate, dateRangeInvalid, tr]);
 
   const pnlTotals = useMemo(() => {
     return pnlRows.reduce(
@@ -261,13 +270,20 @@ export default function Reports() {
             ? tr('Audit Logs', 'سجل التدقيق')
             : isPnlTab
               ? tr('Branch P&L Comparison', 'مقارنة أرباح وخسائر الفروع')
-              : tr('Reports', 'التقارير')
+              : isPilotTab
+                ? tr('Pilot Baseline & AI KPIs', 'مؤشرات الـ Pilot والذكاء الاصطناعي')
+                : tr('Reports', 'التقارير')
         }
         action={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <Button variant={!isAuditTab && !isPnlTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({})}>
+            <Button variant={!isAuditTab && !isPnlTab && !isPilotTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({})}>
               {tr('Reports Overview', 'نظرة عامة للتقارير')}
             </Button>
+            {canViewFinancials && (
+              <Button variant={isPilotTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({ tab: 'pilot' })}>
+                <Activity size={14} /> {tr('Pilot KPIs', 'مؤشرات الـ Pilot')}
+              </Button>
+            )}
             {isAdmin && (
               <Button variant={isPnlTab ? 'primary' : 'secondary'} onClick={() => setSearchParams({ tab: 'pnl' })}>
                 <TrendingUp size={14} /> {tr('Branch P&L', 'أرباح وخسائر الفروع')}
@@ -324,7 +340,9 @@ export default function Reports() {
       </Card>
 
       <AsyncState loading={loading} error={error}>
-        {isPnlTab ? (
+        {isPilotTab ? (
+          <PilotKpisPanel />
+        ) : isPnlTab ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
               <Card>

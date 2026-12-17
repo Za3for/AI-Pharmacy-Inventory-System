@@ -3,6 +3,16 @@ const env = require("../config/env");
 const pool = require("../config/db");
 const { withTransaction } = require("../shared/utils/branch-scope");
 
+const assertDemoSeedAllowed = (envObj = process.env) => {
+  const nodeEnv = String(envObj.NODE_ENV || "").trim().toLowerCase();
+  if (nodeEnv === "production") {
+    throw new Error("BLOCKED: Demo seeding is strictly prohibited when NODE_ENV=production.");
+  }
+  if (String(envObj.ALLOW_DEMO_SEED || "").trim().toLowerCase() !== "true") {
+    throw new Error("BLOCKED: Set ALLOW_DEMO_SEED=true explicitly to run demo seeding in non-production.");
+  }
+};
+
 const DEMO_BRANCHES = [
   { branch_code: "MAIN-001", branch_name: "Main Branch - Nasr City", location: "Nasr City, Cairo", phone: "0223456789" },
   { branch_code: "MAADI-002", branch_name: "Maadi Branch", location: "Maadi, Cairo", phone: "0223456790" },
@@ -145,11 +155,21 @@ async function seedDemo() {
   console.log("Demo seed completed cleanly.");
 }
 
-seedDemo()
-  .catch((err) => {
-    console.error("Demo seed failed:", err.message);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await pool.end();
-  });
+if (require.main === module) {
+  try {
+    assertDemoSeedAllowed();
+  } catch (err) {
+    console.error(err.message);
+    process.exit(1);
+  }
+  seedDemo()
+    .catch((err) => {
+      console.error("Demo seed failed:", err.message);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await pool.end();
+    });
+}
+
+module.exports = { assertDemoSeedAllowed, seedDemo };

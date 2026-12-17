@@ -1,6 +1,8 @@
 import { apiRequest } from './apiClient';
+import { getToken } from './authStore';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
 
 export const getInventory = async (params = {}) => {
   const queryParams = {};
@@ -210,6 +212,49 @@ export const getReturnWindowBatches = async (params = {}) => {
       .sort((a, b) => a.daysLeft - b.daysLeft);
     return { items: filtered, source: 'fallback' };
   }
+};
+
+export const importOpeningStockFile = async ({ file, branchId, mode = 'preview', force = false }) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('mode', mode);
+  if (branchId) formData.append('branch_id', String(branchId));
+  if (force) formData.append('force', 'true');
+
+  const token = getToken();
+  const res = await fetch(`${API_BASE}/inventory/import-excel`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload?.message || `Import failed (${res.status})`);
+  }
+  return payload;
+};
+
+export const downloadImportTemplate = async () => {
+  const token = getToken();
+  const res = await fetch(`${API_BASE}/inventory/import-template`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error(`Failed to download template (${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'autonomix-opening-stock-template.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+};
+
+export const getImportHistory = async (branchId) => {
+  const q = branchId ? `?branch_id=${encodeURIComponent(branchId)}` : '';
+  const data = await apiRequest(`/inventory/import-history${q}`);
+  return { items: Array.isArray(data) ? data : data?.data || [] };
 };
 
 export const getDeadStockItems = async (params = {}) => {

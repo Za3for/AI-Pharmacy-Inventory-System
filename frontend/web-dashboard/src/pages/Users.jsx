@@ -52,18 +52,37 @@ export default function Users() {
         setUsers(uRes.items || []);
         setRoles(rRes.items || []);
         setBranches(bRes.items || []);
-        if (!form.roleId && rRes.items?.length) {
+        if (rRes.items?.length) {
           const defaultRole = rRes.items.find((r) => r.role_name !== 'admin') || rRes.items[0];
-          setForm((prev) => ({ ...prev, roleId: String(defaultRole.role_id) }));
+          setForm((prev) => (prev.roleId ? prev : { ...prev, roleId: String(defaultRole.role_id) }));
         }
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
 
   useEffect(() => {
-    if (isAdmin) loadAll();
-    else setLoading(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!isAdmin) return undefined;
+    let active = true;
+    Promise.all([getUsers(), getRoles(), getBranches()])
+      .then(([uRes, rRes, bRes]) => {
+        if (!active) return;
+        setUsers(uRes.items || []);
+        setRoles(rRes.items || []);
+        setBranches(bRes.items || []);
+        if (rRes.items?.length) {
+          const defaultRole = rRes.items.find((r) => r.role_name !== 'admin') || rRes.items[0];
+          setForm((prev) => (prev.roleId ? prev : { ...prev, roleId: String(defaultRole.role_id) }));
+        }
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [isAdmin]);
 
   const handleCreate = async (e) => {

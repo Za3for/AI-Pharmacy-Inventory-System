@@ -6,28 +6,47 @@ const pool = require("../../config/db");
  * @returns {Promise<object|null>}
  */
 const findByEmail = async (email) => {
-  const [rows] = await pool.execute(
-    `SELECT
-       u.user_id,
-       u.branch_id,
-       b.branch_name,
-       b.is_active AS branch_is_active,
-       u.role_id,
-       r.role_name,
-       u.full_name,
-       u.email,
-       u.password_hash,
-       u.account_status,
-       u.created_at
-     FROM users u
-     LEFT JOIN roles r ON u.role_id = r.role_id
-     LEFT JOIN branches b ON u.branch_id = b.branch_id
-     WHERE u.email = ?
-     LIMIT 1`,
-    [email],
-  );
-
-  return rows[0] || null;
+  try {
+    const [rows] = await pool.execute(
+      `SELECT
+         u.user_id,
+         u.branch_id,
+         b.branch_name,
+         b.is_active AS branch_is_active,
+         u.role_id,
+         r.role_name,
+         u.full_name,
+         u.email,
+         u.password_hash,
+         u.account_status,
+         u.token_version,
+         u.created_at
+       FROM users u
+       LEFT JOIN roles r ON u.role_id = r.role_id
+       LEFT JOIN branches b ON u.branch_id = b.branch_id
+       WHERE u.email = ?
+       LIMIT 1`,
+      [email],
+    );
+    return rows[0] || null;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      const [rows] = await pool.execute(
+        `SELECT
+           u.user_id, u.branch_id, b.branch_name, b.is_active AS branch_is_active,
+           u.role_id, r.role_name, u.full_name, u.email, u.password_hash,
+           u.account_status, u.created_at
+         FROM users u
+         LEFT JOIN roles r ON u.role_id = r.role_id
+         LEFT JOIN branches b ON u.branch_id = b.branch_id
+         WHERE u.email = ?
+         LIMIT 1`,
+        [email],
+      );
+      return rows[0] || null;
+    }
+    throw err;
+  }
 };
 
 /**
@@ -36,27 +55,46 @@ const findByEmail = async (email) => {
  * @returns {Promise<object|null>}
  */
 const findById = async (userId) => {
-  const [rows] = await pool.execute(
-    `SELECT
-       u.user_id,
-       u.branch_id,
-       b.branch_name,
-       b.is_active AS branch_is_active,
-       u.role_id,
-       r.role_name,
-       u.full_name,
-       u.email,
-       u.account_status,
-       u.created_at
-     FROM users u
-     LEFT JOIN roles r ON u.role_id = r.role_id
-     LEFT JOIN branches b ON u.branch_id = b.branch_id
-     WHERE u.user_id = ?
-     LIMIT 1`,
-    [userId],
-  );
-
-  return rows[0] || null;
+  try {
+    const [rows] = await pool.execute(
+      `SELECT
+         u.user_id,
+         u.branch_id,
+         b.branch_name,
+         b.is_active AS branch_is_active,
+         u.role_id,
+         r.role_name,
+         u.full_name,
+         u.email,
+         u.account_status,
+         u.token_version,
+         u.created_at
+       FROM users u
+       LEFT JOIN roles r ON u.role_id = r.role_id
+       LEFT JOIN branches b ON u.branch_id = b.branch_id
+       WHERE u.user_id = ?
+       LIMIT 1`,
+      [userId],
+    );
+    return rows[0] || null;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      const [rows] = await pool.execute(
+        `SELECT
+           u.user_id, u.branch_id, b.branch_name, b.is_active AS branch_is_active,
+           u.role_id, r.role_name, u.full_name, u.email,
+           u.account_status, u.created_at
+         FROM users u
+         LEFT JOIN roles r ON u.role_id = r.role_id
+         LEFT JOIN branches b ON u.branch_id = b.branch_id
+         WHERE u.user_id = ?
+         LIMIT 1`,
+        [userId],
+      );
+      return rows[0] || null;
+    }
+    throw err;
+  }
 };
 
 /**
@@ -179,33 +217,66 @@ const getAllUsers = async (accountStatus = null) => {
  * Updates a user's account_status.
  */
 const updateAccountStatus = async (userId, accountStatus) => {
-  const [result] = await pool.execute(
-    `UPDATE users SET account_status = ? WHERE user_id = ?`,
-    [accountStatus, userId],
-  );
-  return result.affectedRows;
+  try {
+    const [result] = await pool.execute(
+      `UPDATE users SET account_status = ?, token_version = token_version + 1 WHERE user_id = ?`,
+      [accountStatus, userId],
+    );
+    return result.affectedRows;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      const [result] = await pool.execute(
+        `UPDATE users SET account_status = ? WHERE user_id = ?`,
+        [accountStatus, userId],
+      );
+      return result.affectedRows;
+    }
+    throw err;
+  }
 };
 
 /**
- * Updates a user's role_id.
+ * Updates a user's role_id and revokes existing tokens.
  */
 const updateUserRole = async (userId, roleId) => {
-  const [result] = await pool.execute(
-    `UPDATE users SET role_id = ? WHERE user_id = ?`,
-    [roleId, userId],
-  );
-  return result.affectedRows;
+  try {
+    const [result] = await pool.execute(
+      `UPDATE users SET role_id = ?, token_version = token_version + 1 WHERE user_id = ?`,
+      [roleId, userId],
+    );
+    return result.affectedRows;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      const [result] = await pool.execute(
+        `UPDATE users SET role_id = ? WHERE user_id = ?`,
+        [roleId, userId],
+      );
+      return result.affectedRows;
+    }
+    throw err;
+  }
 };
 
 /**
- * Updates a user's branch_id.
+ * Updates a user's branch_id and revokes existing tokens.
  */
 const updateUserBranch = async (userId, branchId) => {
-  const [result] = await pool.execute(
-    `UPDATE users SET branch_id = ? WHERE user_id = ?`,
-    [branchId, userId],
-  );
-  return result.affectedRows;
+  try {
+    const [result] = await pool.execute(
+      `UPDATE users SET branch_id = ?, token_version = token_version + 1 WHERE user_id = ?`,
+      [branchId, userId],
+    );
+    return result.affectedRows;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      const [result] = await pool.execute(
+        `UPDATE users SET branch_id = ? WHERE user_id = ?`,
+        [branchId, userId],
+      );
+      return result.affectedRows;
+    }
+    throw err;
+  }
 };
 
 /**
@@ -239,11 +310,37 @@ const updateProfile = async (userId, fields) => {
  * Updates a user's password_hash.
  */
 const updatePassword = async (userId, passwordHash) => {
-  const [result] = await pool.execute(
-    `UPDATE users SET password_hash = ? WHERE user_id = ?`,
-    [passwordHash, userId],
-  );
-  return result.affectedRows;
+  try {
+    const [result] = await pool.execute(
+      `UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE user_id = ?`,
+      [passwordHash, userId],
+    );
+    return result.affectedRows;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      const [result] = await pool.execute(
+        `UPDATE users SET password_hash = ? WHERE user_id = ?`,
+        [passwordHash, userId],
+      );
+      return result.affectedRows;
+    }
+    throw err;
+  }
+};
+
+const incrementTokenVersion = async (userId) => {
+  try {
+    const [result] = await pool.execute(
+      `UPDATE users SET token_version = token_version + 1 WHERE user_id = ?`,
+      [userId],
+    );
+    return result.affectedRows;
+  } catch (err) {
+    if (err?.code === "ER_BAD_FIELD_ERROR" || err?.errno === 1054) {
+      return 0;
+    }
+    throw err;
+  }
 };
 
 const countAdmins = async () => {
@@ -297,6 +394,7 @@ module.exports = {
   updateUserBranch,
   updateProfile,
   updatePassword,
+  incrementTokenVersion,
   countAdmins,
   lockAdminRoleForSetup,
   countAdminsTx,
