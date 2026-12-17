@@ -1648,6 +1648,8 @@ export default function Sales() {
         >
           <div
             className="surface-card"
+            role="dialog"
+            aria-modal="true"
             onClick={(e) => e.stopPropagation()}
             style={{ width: '100%', maxWidth: '460px', padding: '22px' }}
           >
@@ -1664,6 +1666,7 @@ export default function Sales() {
               </div>
               <button
                 type="button"
+                aria-label={tr('Close shift dialog', 'إغلاق نافذة الوردية')}
                 onClick={() => !shiftSubmitting && setShiftModalOpen(false)}
                 style={{ background: 'transparent', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}
               >

@@ -714,12 +714,13 @@ const getReturnWindowBatches = async ({ branchId = null, minDays = 90, maxDays =
   });
 };
 
-const getDeadStockItems = async ({ branchId = null, idleDays = 90, limit = 200 } = {}, user) => {
+const getDeadStockItems = async ({ branchId = null, idleDays = 90, limit = 50, offset = 0 } = {}, user) => {
   const scopedBranchId = resolveScopedBranchId(user, branchId ?? null);
   return inventoryRepository.findDeadStockItems({
     branchId: scopedBranchId,
     idleDays,
     limit,
+    offset,
   });
 };
 

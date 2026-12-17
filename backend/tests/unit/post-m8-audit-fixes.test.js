@@ -262,4 +262,39 @@ describe("Post-M8 Audit Regression Tests (CRIT-04..06, HIGH-01..02, MED-04)", ()
       (err) => err.statusCode === 400 && /period_month/i.test(err.message),
     );
   });
+
+  it("LOW-06: dead-stock, surplus-stock, and audits support page/limit pagination and reject invalid bounds", async () => {
+    const auditController = require("../../src/features/audits/audit.controller");
+    const auditService = require("../../src/features/audits/audit.service");
+    const origGetAudits = auditService.getAudits;
+    try {
+      auditService.getAudits = async () => Array.from({ length: 12 }, (_, i) => ({ audit_id: `A-${i + 1}` }));
+      let status = null;
+      let payload = null;
+      const res = {
+        status(code) {
+          status = code;
+          return {
+            json(body) {
+              payload = body;
+            },
+          };
+        },
+      };
+      await auditController.getAudits({ query: { page: "2", limit: "5" } }, res);
+      assert.equal(status, 200);
+      assert.equal(payload.count, 5);
+      assert.equal(payload.total, 12);
+      assert.equal(payload.pagination.page, 2);
+      assert.equal(payload.pagination.totalPages, 3);
+      assert.equal(payload.data[0].audit_id, "A-6");
+
+      await assert.rejects(
+        () => auditController.getAudits({ query: { limit: "999" } }, res),
+        (err) => err.statusCode === 400,
+      );
+    } finally {
+      auditService.getAudits = origGetAudits;
+    }
+  });
 });

@@ -139,7 +139,7 @@ export default function Alerts() {
                         <td>{item.expiryDate}</td>
                         <td>{item.quantity}</td>
                         <td>
-                          {item.daysToExpiry < 0 ? (
+                          {item.daysToExpiry <= 0 ? (
                             <StatusBadge status="expired" label={tr('Expired', 'منتهي')} />
                           ) : (
                             <StatusBadge status="warning" label={tr(`${item.daysToExpiry} days left`, `باقي ${item.daysToExpiry} يوم`)} />

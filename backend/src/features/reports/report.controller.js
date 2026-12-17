@@ -24,10 +24,13 @@ const getLowStock = async (req, res) => {
 
 const getSurplusStock = async (req, res) => {
   const data = await reportService.getSurplusStock(req.validatedQuery, req.user);
+  const page = req.validatedQuery?.page ?? 1;
+  const limit = req.validatedQuery?.limit ?? 50;
   return res.status(200).json({
     success: true,
     message: "Surplus stock report retrieved successfully.",
     count: data.length,
+    pagination: { page, limit, hasMore: data.length === limit },
     data,
   });
 };

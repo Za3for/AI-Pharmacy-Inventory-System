@@ -76,7 +76,7 @@ export function printSaleReceipt({
         <tr>
           <td style="padding:6px 4px;border-bottom:1px dashed #cbd5e1;">
             <div style="font-weight:700;">${escapeHtml(it.medicineName || it.medicine_name || 'Medicine')}</div>
-            ${it.batchNumber || it.batch_number ? `<div style="font-size:11px;color:#475569;">Batch: ${escapeHtml(it.batchNumber || it.batch_number)}</div>` : ''}
+            ${it.batchNumber || it.batch_number ? `<div style="font-size:11px;color:#475569;">${isAr ? 'تشغيلة:' : 'Batch:'} ${escapeHtml(it.batchNumber || it.batch_number)}</div>` : ''}
           </td>
           <td style="padding:6px 4px;text-align:center;border-bottom:1px dashed #cbd5e1;">${qty}</td>
           <td style="padding:6px 4px;text-align:end;border-bottom:1px dashed #cbd5e1;">${lineTotal.toFixed(2)}</td>
@@ -129,7 +129,7 @@ export function printSaleReceipt({
   ${notes ? `<div class="note"><strong>${isAr ? 'ملاحظات:' : 'Notes:'}</strong> ${escapeHtml(notes)}</div>` : ''}
   <div class="qr-box">
     ${buildQrSvg(qrPayload)}
-    <div class="qr-id">${offlineQueued ? (isAr ? 'قيد المزامنة الضريبية (أوفلاين)' : 'Queued for ETA Sync (Offline)') : 'ETA e-Receipt'} · ${escapeHtml(qrPayload)}</div>
+    <div class="qr-id">${offlineQueued ? (isAr ? 'قيد المزامنة الضريبية (أوفلاين)' : 'Queued for ETA Sync (Offline)') : (isAr ? 'إيصال ضريبي إلكتروني (ETA)' : 'ETA e-Receipt')} · ${escapeHtml(qrPayload)}</div>
   </div>
   <div class="footer">${isAr ? 'نتمنى لكم دوام الصحة والعافية' : 'Thank you — Wishing you good health'}</div>
 </body>
@@ -256,7 +256,7 @@ export function printBarcodeSticker({
   if (!win) return false;
   const code = barcode || batchNumber || '000000';
   const html = `<!doctype html>
-<html lang="${isAr ? 'ar' : 'en'}">
+<html lang="${isAr ? 'ar' : 'en'}" dir="${isAr ? 'rtl' : 'ltr'}">
 <head>
   <meta charset="utf-8" />
   <title>${escapeHtml(medicineName || 'Barcode Sticker')}</title>

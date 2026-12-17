@@ -37,7 +37,20 @@ const validateSurplusQuery = (req, res, next) => {
       minExcess = e;
     }
 
-    req.validatedQuery = { branchId, multiplier, minExcess };
+    let page = 1;
+    let limit = 50;
+    if (req.query.page !== undefined && req.query.page !== "") {
+      const p = parsePositiveInt(req.query.page);
+      if (!p || p > 10000) return next(new AppError("Invalid page query parameter.", 400));
+      page = p;
+    }
+    if (req.query.limit !== undefined && req.query.limit !== "") {
+      const l = parsePositiveInt(req.query.limit);
+      if (!l || l > 500) return next(new AppError("limit must be between 1 and 500.", 400));
+      limit = l;
+    }
+
+    req.validatedQuery = { branchId, multiplier, minExcess, page, limit, offset: (page - 1) * limit };
     return next();
   } catch (err) {
     return next(err);

@@ -1,3 +1,5 @@
+const AppError = require("../../shared/errors/app-error");
+const { parsePositiveInt } = require("../../shared/utils/validators");
 const auditService = require("./audit.service");
 
 const startAudit = async (req, res) => {
@@ -10,8 +12,29 @@ const startAudit = async (req, res) => {
 };
 
 const getAudits = async (req, res) => {
-  const items = await auditService.getAudits();
-  return res.status(200).json({ success: true, count: items.length, data: items });
+  let page = 1;
+  let limit = 20;
+  if (req.query?.page !== undefined && req.query.page !== "") {
+    const p = parsePositiveInt(req.query.page);
+    if (!p || p > 10000) throw new AppError("Invalid page query parameter.", 400);
+    page = p;
+  }
+  if (req.query?.limit !== undefined && req.query.limit !== "") {
+    const l = parsePositiveInt(req.query.limit);
+    if (!l || l > 100) throw new AppError("limit must be between 1 and 100.", 400);
+    limit = l;
+  }
+  const allItems = await auditService.getAudits();
+  const total = allItems.length;
+  const start = (page - 1) * limit;
+  const items = allItems.slice(start, start + limit);
+  return res.status(200).json({
+    success: true,
+    count: items.length,
+    total,
+    pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    data: items,
+  });
 };
 
 const getAuditById = async (req, res) => {

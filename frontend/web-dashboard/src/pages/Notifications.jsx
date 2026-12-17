@@ -121,7 +121,7 @@ export default function Notifications() {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <strong style={{ fontSize: '14px', color: '#f8fafc' }}>
+                    <strong style={{ fontSize: '14px', color: 'var(--text-primary)' }}>
                       {tr(`Periodic AI Monitoring Reports (${periodicNotifications.length})`, `تقارير مراقبة الذكاء الاصطناعي الدورية (${periodicNotifications.length})`)}
                     </strong>
                     {unreadPeriodicCount > 0 && (
@@ -164,6 +164,7 @@ export default function Notifications() {
                         <Button
                           variant="danger"
                           style={{ fontSize: '11.5px', padding: '4px 8px' }}
+                          aria-label={tr('Delete notification', 'حذف الإشعار')}
                           title={tr('Delete notification', 'حذف الإشعار')}
                           onClick={() => deleteNotification(n.notification_id).then(load).catch(() => {})}
                         >

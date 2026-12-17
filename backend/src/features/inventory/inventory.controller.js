@@ -185,11 +185,15 @@ const getReturnWindowBatches = async (req, res) => {
 const getDeadStockItems = async (req, res) => {
   const branchId = parseOptionalPosInt(req.query.branch_id, "branch_id");
   const idleDays = parseOptionalPosInt(req.query.idle_days, "idle_days", 3650) ?? 90;
-  const items = await inventoryService.getDeadStockItems({ branchId, idleDays }, req.user);
+  const page = parseOptionalPosInt(req.query.page, "page", 10000) ?? 1;
+  const limit = parseOptionalPosInt(req.query.limit, "limit", 200) ?? 50;
+  const offset = (page - 1) * limit;
+  const items = await inventoryService.getDeadStockItems({ branchId, idleDays, limit, offset }, req.user);
   return res.status(200).json({
     success: true,
     message: "Dead stock items retrieved successfully.",
     count: items.length,
+    pagination: { page, limit, hasMore: items.length === limit },
     data: items,
   });
 };

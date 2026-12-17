@@ -271,7 +271,7 @@ a:focus-visible {
   min-height: 100vh;
   min-height: 100dvh;
   background: transparent;
-  padding: 18px 22px 86px;
+  padding: 18px 22px 110px;
   gap: 18px;
 }
 

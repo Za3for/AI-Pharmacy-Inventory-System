@@ -219,11 +219,15 @@ const getSurplusStockReport = async ({
   branchId = null,
   multiplier,
   minExcess = 1,
+  limit = 50,
+  offset = 0,
 } = {}) => {
   const effectiveMultiplier =
     multiplier !== undefined && multiplier !== null
       ? Number(multiplier)
       : Number((await getOperationalSettings()).surplus_multiplier || 2);
+  const safeLimit = Math.min(500, Math.max(1, Number(limit) || 50));
+  const safeOffset = Math.max(0, Number(offset) || 0);
   const params = [];
   const qBranchClause = branchId ? `AND ils.branch_id = ?` : ``;
   if (branchId) params.push(branchId);
@@ -233,7 +237,7 @@ const getSurplusStockReport = async ({
     branchWhere += ` AND br.branch_id = ?`;
     params.push(branchId);
   }
-  params.push(effectiveMultiplier, Number(minExcess));
+  params.push(effectiveMultiplier, Number(minExcess), safeLimit, safeOffset);
 
   const [rows] = await pool.execute(
     `SELECT
@@ -285,7 +289,7 @@ const getSurplusStockReport = async ({
      HAVING usable_available_quantity >= (GREATEST(minimum_stock, 1) * ?)
         AND (usable_available_quantity - minimum_stock) >= ?
      ORDER BY (usable_available_quantity - minimum_stock) DESC, br.branch_id ASC
-     LIMIT 500`,
+     LIMIT ? OFFSET ?`,
     params,
   );
 

@@ -20,15 +20,28 @@ const QUICK_PROMPTS_AR = [
   'ملخص جودة البيانات',
 ];
 
+function renderTextWithIsoDates(text, keyPrefix) {
+  const tokens = String(text || '').split(/(\b\d{4}-\d{2}-\d{2}\b)/g);
+  return tokens.map((tok, j) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(tok) ? (
+      <bdi key={`${keyPrefix}-d-${j}`} dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+        {tok}
+      </bdi>
+    ) : (
+      tok
+    ),
+  );
+}
+
 function renderInlineBold(str) {
   const parts = String(str || '').split(/\*\*(.+?)\*\*/g);
   return parts.map((part, i) =>
     i % 2 === 1 ? (
-      <strong key={i} style={{ fontWeight: 700, color: '#f8fafc' }}>
-        {part}
+      <strong key={i} style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+        {renderTextWithIsoDates(part, `b-${i}`)}
       </strong>
     ) : (
-      part
+      <span key={i}>{renderTextWithIsoDates(part, `t-${i}`)}</span>
     ),
   );
 }
@@ -369,7 +382,15 @@ export default function Chatbot() {
               return (
                 <div
                   key={th.id}
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setActiveThreadId(th.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveThreadId(th.id);
+                    }
+                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -380,7 +401,7 @@ export default function Chatbot() {
                     cursor: 'pointer',
                     backgroundColor: isActive ? 'rgba(99, 102, 241, 0.24)' : 'rgba(255, 255, 255, 0.02)',
                     border: isActive ? '1px solid rgba(167, 139, 250, 0.45)' : '1px solid transparent',
-                    color: isActive ? '#ffffff' : '#cbd5e1',
+                    color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                     fontSize: '12.5px',
                   }}
                 >
@@ -392,6 +413,7 @@ export default function Chatbot() {
                         overflow: 'hidden',
                         textOverflow: 'ellipsis',
                         whiteSpace: 'nowrap',
+                        unicodeBidi: 'plaintext',
                       }}
                     >
                       {label}
@@ -399,6 +421,7 @@ export default function Chatbot() {
                   </div>
                   <button
                     type="button"
+                    aria-label={lang === 'ar' ? 'حذف المحادثة' : 'Delete chat'}
                     title={lang === 'ar' ? 'حذف المحادثة' : 'Delete chat'}
                     onClick={(e) => deleteThread(th.id, e)}
                     style={{

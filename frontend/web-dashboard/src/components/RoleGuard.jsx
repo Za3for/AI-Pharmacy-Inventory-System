@@ -38,7 +38,7 @@ export default function RoleGuard({ allowedRoles = [], children }) {
           >
             <ShieldAlert size={26} />
           </div>
-          <h2 style={{ margin: '0 0 8px', fontSize: '20px', fontWeight: 800, color: '#f8fafc' }}>
+          <h2 style={{ margin: '0 0 8px', fontSize: '20px', fontWeight: 800, color: 'var(--text-primary)' }}>
             {tr('Access Denied', 'تم رفض الوصول')}
           </h2>
           <p style={{ margin: '0 0 14px', fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
