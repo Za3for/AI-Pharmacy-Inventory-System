@@ -567,7 +567,12 @@ export const getReportsOverview = async () => {
       byBranch.set(b.branch_name, 0);
     }
   }
-  const valuationBranches = valuationRes?.branches || valuationRes?.data?.branches || [];
+  const valuationBranches =
+    valuationRes?.by_branch ||
+    valuationRes?.data?.by_branch ||
+    valuationRes?.branches ||
+    valuationRes?.data?.branches ||
+    [];
   if (Array.isArray(valuationBranches) && valuationBranches.length > 0) {
     for (const vb of valuationBranches) {
       const name = vb.branch_name || vb.branchName;
