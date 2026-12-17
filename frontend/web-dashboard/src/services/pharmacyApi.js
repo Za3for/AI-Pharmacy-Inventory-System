@@ -1,5 +1,5 @@
 import { apiRequest } from './apiClient';
-import { canManageAdmin, clearSession, getToken, getUser } from './authStore';
+import { canApprove, canManageAdmin, clearSession, getToken, getUser } from './authStore';
 import { getInventory } from './inventoryApi';
 
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';

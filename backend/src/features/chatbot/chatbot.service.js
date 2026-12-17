@@ -181,12 +181,13 @@ const runReadOnlyAssistant = async (question, scopedBranchId, userRoleName = "")
       };
     }
     const pnlReport = await reportRepository.getBranchPnlReport({ branchId: scopedBranchId });
-    const pnl = (pnlReport?.branches || []).slice().sort((a, b) => Number(a.net_profit || 0) - Number(b.net_profit || 0));
-    const lines = pnl.map((r) =>
-      isAr
-        ? `• **${r.branch_name}**: إيراد ${Number(r.revenue || 0).toFixed(0)} ج.م | تكلفة ${Number(r.cogs || 0).toFixed(0)} | إعدام/إكسباير ${Number(r.scrap_loss || 0).toFixed(0)} | مصاريف تشغيلية ${Number(r.opex_total || 0).toFixed(0)} | صافي ${Number(r.net_profit || 0).toFixed(0)} ج.م`
-        : `• **${r.branch_name}**: Rev EGP ${Number(r.revenue || 0).toFixed(0)} | COGS ${Number(r.cogs || 0).toFixed(0)} | Scrap ${Number(r.scrap_loss || 0).toFixed(0)} | OPEX ${Number(r.opex_total || 0).toFixed(0)} | Net EGP ${Number(r.net_profit || 0).toFixed(0)}`,
-    );
+    const pnl = (pnlReport?.items || []).slice().sort((a, b) => Number(a.net_profit || 0) - Number(b.net_profit || 0));
+    const lines = pnl.map((r) => {
+      const opexVal = Number(r.total_opex ?? r.opex ?? 0);
+      return isAr
+        ? `• **${r.branch_name}**: إيراد ${Number(r.revenue || 0).toFixed(0)} ج.م | تكلفة ${Number(r.cogs || 0).toFixed(0)} | إعدام/إكسباير ${Number(r.scrap_loss || 0).toFixed(0)} | مصاريف تشغيلية ${opexVal.toFixed(0)} | صافي ${Number(r.net_profit || 0).toFixed(0)} ج.م`
+        : `• **${r.branch_name}**: Rev EGP ${Number(r.revenue || 0).toFixed(0)} | COGS ${Number(r.cogs || 0).toFixed(0)} | Scrap ${Number(r.scrap_loss || 0).toFixed(0)} | OPEX ${opexVal.toFixed(0)} | Net EGP ${Number(r.net_profit || 0).toFixed(0)}`;
+    });
     return {
       intent,
       answer: isAr
@@ -205,7 +206,7 @@ const runReadOnlyAssistant = async (question, scopedBranchId, userRoleName = "")
         params.push(Number(scopedBranchId));
       }
       const [rows] = await pool.execute(
-        `SELECT l.medicine_id, COALESCE(m.medicine_name, MAX(l.medicine_name), 'Unknown') AS medicine_name,
+        `SELECT l.medicine_id, COALESCE(m.medicine_name, l.medicine_name, 'Unknown') AS medicine_name,
                 COUNT(*) AS events_count,
                 COALESCE(SUM(l.requested_quantity), 0) AS lost_units,
                 COALESCE(SUM(l.requested_quantity * COALESCE(bp.avg_price, 0)), 0) AS lost_value

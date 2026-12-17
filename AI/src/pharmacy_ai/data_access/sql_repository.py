@@ -1055,8 +1055,8 @@ class SqlInventoryRepository:
             pass
 
         opex_by_branch: dict[str, float] = {}
-        start_ym = s_dt[:7]
-        end_ym = (e_dt[:7] if len(e_dt) >= 7 else start_ym)
+        start_ym = start_date.isoformat()[:7]
+        end_ym = end_date.isoformat()[:7]
         for col_expr in ("COALESCE(SUM(amount), 0)", "COALESCE(SUM(total_amount), 0)"):
             loaded_opex = False
             for opex_sql, opex_params in (

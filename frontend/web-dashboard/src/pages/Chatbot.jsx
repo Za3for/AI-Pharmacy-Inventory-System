@@ -382,30 +382,37 @@ export default function Chatbot() {
               return (
                 <div
                   key={th.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setActiveThreadId(th.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setActiveThreadId(th.id);
-                    }
-                  }}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     gap: '6px',
-                    padding: '9px 10px',
+                    padding: '6px 8px',
                     borderRadius: '10px',
-                    cursor: 'pointer',
                     backgroundColor: isActive ? 'rgba(99, 102, 241, 0.24)' : 'rgba(255, 255, 255, 0.02)',
                     border: isActive ? '1px solid rgba(167, 139, 250, 0.45)' : '1px solid transparent',
                     color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                     fontSize: '12.5px',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveThreadId(th.id)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '7px',
+                      minWidth: 0,
+                      flex: 1,
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'inherit',
+                      cursor: 'pointer',
+                      padding: '3px 2px',
+                      textAlign: 'start',
+                      fontSize: 'inherit',
+                    }}
+                  >
                     <MessageSquare size={13} style={{ flexShrink: 0, color: '#a78bfa' }} />
                     <span
                       dir="auto"
@@ -418,7 +425,7 @@ export default function Chatbot() {
                     >
                       {label}
                     </span>
-                  </div>
+                  </button>
                   <button
                     type="button"
                     aria-label={lang === 'ar' ? 'حذف المحادثة' : 'Delete chat'}

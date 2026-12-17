@@ -15,7 +15,7 @@ import {
   openShift,
   returnSale,
 } from '../services/pharmacyApi';
-import { getUser } from '../services/authStore';
+import { canApprove, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, PageHeader } from '../components/ui';
 import AnalyticsBento from '../components/ui/AnalyticsBento';
@@ -900,7 +900,7 @@ export default function Sales() {
               }}
             >
               <Clock size={14} />
-              <span>{activeShift ? tr('Close Shift (Blind) (O)', 'تقفيل الوردية (O)') : tr('Open Shift (O)', 'فتح وردية (O)')}</span>
+              <span>{activeShift ? tr('Close Shift (Blind) (Alt+O / F8)', 'تقفيل الوردية (Alt+O / F8)') : tr('Open Shift (Alt+O / F8)', 'فتح وردية (Alt+O / F8)')}</span>
             </Button>
             {(!isOnline || offlineQueueCount > 0) && (
               <Button
@@ -1631,8 +1631,6 @@ export default function Sales() {
       {/* P-24: Blind Shift Open / Close Modal */}
       {shiftModalOpen && (
         <div
-          role="dialog"
-          aria-modal="true"
           style={{
             position: 'fixed',
             inset: 0,
@@ -1676,7 +1674,7 @@ export default function Sales() {
 
             {closedShiftSummary ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {user?.role === 'admin' || user?.role === 'manager' ? (
+                {canApprove(user) ? (
                   <div style={{ padding: '14px', borderRadius: '12px', backgroundColor: 'var(--bg-soft)', border: '1px solid var(--border-soft)', display: 'grid', gap: '8px', fontSize: '13px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ color: 'var(--text-muted)' }}>{tr('Expected Cash:', 'الكاش المتوقع:')}</span>

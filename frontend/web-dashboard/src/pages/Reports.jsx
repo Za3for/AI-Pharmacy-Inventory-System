@@ -35,7 +35,7 @@ export default function Reports() {
   const isAdmin = canManageAdmin(getUser());
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'overview';
-  const isAuditTab = activeTab === 'audit';
+  const isAuditTab = activeTab === 'audit' && isAdmin;
   const isPnlTab = activeTab === 'pnl' && isAdmin;
   const canViewFinancials = canApprove(getUser());
   const roiReqSeqRef = useRef(0);

@@ -372,14 +372,14 @@ const recordSale = async (
 
     // M8.1: Auto-create Insurance Claim (AR) or Delivery Rider Custody when applicable
     let claimId = null;
-    if (Number(insurance_claim || 0) > 0) {
+    if (Number(resolvedClaim || 0) > 0) {
       claimId = await complianceRepository.createInsuranceClaimTx(conn, {
         branch_id: targetBranchId,
         sale_id: saleId,
         insurer_name,
         policy_number,
-        copay_amount: Number(insurance_copay || 0),
-        claim_amount: Number(insurance_claim),
+        copay_amount: resolvedCopay,
+        claim_amount: resolvedClaim,
         notes: notes ?? null,
       });
     }
