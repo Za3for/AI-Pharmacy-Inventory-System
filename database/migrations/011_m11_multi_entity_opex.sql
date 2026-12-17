@@ -1,0 +1,39 @@
+-- Migration 011 (M7): Multi-Entity Branches, Branch OPEX, and Inter-Entity Settlements (Law 127/1955)
+-- Safe to run by a DBA / CI migration user before starting the application under a least-privilege DML user.
+
+ALTER TABLE branches
+  ADD COLUMN IF NOT EXISTS tax_registration_no VARCHAR(64) NULL,
+  ADD COLUMN IF NOT EXISTS gln_code VARCHAR(64) NULL,
+  ADD COLUMN IF NOT EXISTS eta_pos_serial VARCHAR(128) NULL,
+  ADD COLUMN IF NOT EXISTS eta_client_id VARCHAR(255) NULL,
+  ADD COLUMN IF NOT EXISTS eta_client_secret_enc TEXT NULL;
+
+CREATE TABLE IF NOT EXISTS branch_opex (
+  opex_id INT AUTO_INCREMENT PRIMARY KEY,
+  branch_id INT NOT NULL,
+  category VARCHAR(64) NOT NULL DEFAULT 'other',
+  amount DECIMAL(12,2) NOT NULL,
+  period_month CHAR(7) NULL,
+  notes VARCHAR(500) NULL,
+  recorded_by INT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_branch_opex_branch_date (branch_id, created_at),
+  CONSTRAINT fk_branch_opex_branch
+    FOREIGN KEY (branch_id) REFERENCES branches(branch_id) ON DELETE CASCADE,
+  CONSTRAINT fk_branch_opex_user
+    FOREIGN KEY (recorded_by) REFERENCES users(user_id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS inter_entity_settlements (
+  settlement_id INT AUTO_INCREMENT PRIMARY KEY,
+  transfer_id INT NOT NULL,
+  source_branch_id INT NOT NULL,
+  destination_branch_id INT NOT NULL,
+  source_tax_no VARCHAR(64) NULL,
+  destination_tax_no VARCHAR(64) NULL,
+  total_cost_value DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+  status ENUM('pending','settled') NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_inter_entity_transfer (transfer_id),
+  INDEX idx_inter_entity_branches (source_branch_id, destination_branch_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

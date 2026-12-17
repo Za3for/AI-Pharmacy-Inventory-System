@@ -172,6 +172,7 @@ describe("Post-M8 Audit Regression Tests (CRIT-04..06, HIGH-01..02, MED-04)", ()
     inventoryRepository.reconcileSellableLocationsTx = async () => {};
 
     // HIGH-01: duplicate key with empty/null existing must throw 409 (never fall through)
+    saleRepository.findIdempotentSale = async () => null;
     saleRepository.reserveIdempotentSaleTx = async () => ({ alreadyExists: true, existing: {} });
     await assert.rejects(
       () =>
@@ -296,5 +297,30 @@ describe("Post-M8 Audit Regression Tests (CRIT-04..06, HIGH-01..02, MED-04)", ()
     } finally {
       auditService.getAudits = origGetAudits;
     }
+  });
+
+  it("P0-01: reserveIdempotentSaleTx and findIdempotentSale fail closed with 503 when sale_idempotency_keys is missing", async () => {
+    const missingTableErr = Object.assign(new Error("Table 'sale_idempotency_keys' doesn't exist"), {
+      code: "ER_NO_SUCH_TABLE",
+      errno: 1146,
+    });
+    const fakeExecutor = {
+      execute: async () => {
+        throw missingTableErr;
+      },
+    };
+    await assert.rejects(
+      () => saleRepository.findIdempotentSale("idem-key-1", 1, fakeExecutor),
+      (err) => err.statusCode === 503,
+    );
+    await assert.rejects(
+      () =>
+        saleRepository.reserveIdempotentSaleTx(fakeExecutor, {
+          idempotency_key: "idem-key-1",
+          branch_id: 1,
+          created_by: 3,
+        }),
+      (err) => err.statusCode === 503,
+    );
   });
 });

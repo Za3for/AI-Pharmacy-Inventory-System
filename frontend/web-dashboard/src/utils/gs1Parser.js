@@ -30,7 +30,7 @@ export function parseGs1DataMatrix(raw) {
     let match;
     while ((match = aiRegex.exec(str)) !== null) {
       const ai = match[1];
-      const val = match[2].replace(/\x1d/g, '').trim();
+      const val = match[2].split('\x1d').join('').trim();
       applyAiField(result, ai, val);
     }
   } else if (/^(01\d{14}|17\d{6})/.test(str)) {

@@ -69,6 +69,24 @@ const ensureM11Schema = async (conn) => {
        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     );
 
+    // Upgrade pre-ebf3159 tables that lack UNIQUE KEY uq_inter_entity_transfer
+    try {
+      const [uqRows] = await conn.query(
+        `SELECT COUNT(*) AS cnt
+         FROM INFORMATION_SCHEMA.STATISTICS
+         WHERE TABLE_SCHEMA = DATABASE()
+           AND TABLE_NAME = 'inter_entity_settlements'
+           AND INDEX_NAME = 'uq_inter_entity_transfer'`,
+      );
+      if (Number(uqRows?.[0]?.cnt || 0) === 0) {
+        await conn.query(
+          `ALTER TABLE inter_entity_settlements ADD UNIQUE KEY uq_inter_entity_transfer (transfer_id)`,
+        );
+      }
+    } catch (uqErr) {
+      console.warn("[ensureM11Schema] Unique index check warning:", uqErr?.message || uqErr);
+    }
+
     console.log("M11 (M7) schema verified (Multi-Entity branches, branch_opex, inter_entity_settlements)");
   } catch (err) {
     console.warn("[ensureM11Schema] Warning while checking M11 schema:", err?.message || err);

@@ -51,7 +51,7 @@ const recordSale = async (
   // M8.1: Offline-First Idempotency replay protection (prevents duplicate stock deduction)
   if (idempotency_key) {
     const existingReceipt = await saleRepository.findIdempotentSale(idempotency_key, targetBranchId);
-    if (existingReceipt) {
+    if (existingReceipt && Object.keys(existingReceipt).length > 0) {
       return { ...existingReceipt, idempotent_replay: true };
     }
   }

@@ -1,4 +1,5 @@
 const pool = require("../../config/db");
+const AppError = require("../../shared/errors/app-error");
 
 const findSales = async ({
   branchId = null,
@@ -345,7 +346,12 @@ const findIdempotentSale = async (idempotencyKey, branchId, executor = pool, { f
     const raw = rows[0].response_json;
     return typeof raw === "string" ? JSON.parse(raw) : raw;
   } catch (err) {
-    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) return null;
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) {
+      throw new AppError(
+        "POS idempotency store (sale_idempotency_keys) is not initialized. Apply migration 012 before accepting idempotent sales.",
+        503,
+      );
+    }
     throw err;
   }
 };
@@ -361,7 +367,10 @@ const reserveIdempotentSaleTx = async (conn, { idempotency_key, branch_id, creat
     return { alreadyExists: false, existing: null };
   } catch (err) {
     if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) {
-      return { alreadyExists: false, existing: null };
+      throw new AppError(
+        "POS idempotency store (sale_idempotency_keys) is not initialized. Apply migration 012 before accepting idempotent sales.",
+        503,
+      );
     }
     if (err?.code === "ER_DUP_ENTRY" || err?.errno === 1062) {
       const existing = await findIdempotentSale(idempotency_key, branch_id, conn, { forUpdate: true });

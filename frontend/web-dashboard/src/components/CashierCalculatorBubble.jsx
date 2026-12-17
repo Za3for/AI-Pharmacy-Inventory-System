@@ -126,7 +126,7 @@ export default function CashierCalculatorBubble() {
     if (!open) return undefined;
     const onKeyDown = (e) => {
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
-      if (/^[0-9.%+\-]$/.test(e.key)) {
+      if (/^[0-9.%+-]$/.test(e.key)) {
         e.preventDefault();
         pressKey(e.key);
       } else if (e.key === '*') {

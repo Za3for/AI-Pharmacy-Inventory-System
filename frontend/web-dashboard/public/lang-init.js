@@ -4,4 +4,6 @@ try {
     document.documentElement.lang = 'ar';
     document.documentElement.dir = 'rtl';
   }
-} catch (e) {}
+} catch {
+  // Ignore storage access errors in restricted/private contexts
+}
