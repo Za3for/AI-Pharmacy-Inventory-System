@@ -28,8 +28,29 @@ const recordReturn = async (req, res) => {
   });
 };
 
+const recordLostSale = async (req, res) => {
+  const entry = await saleService.recordLostSale(req.body, req.user);
+  return res.status(201).json({
+    success: true,
+    message: "Lost sale recorded successfully.",
+    data: entry,
+  });
+};
+
+const getLostSales = async (req, res) => {
+  const items = await saleService.getLostSales(req.validatedQuery, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Lost sales log retrieved successfully.",
+    count: items.length,
+    data: items,
+  });
+};
+
 module.exports = {
   getSales,
   recordSale,
   recordReturn,
+  recordLostSale,
+  getLostSales,
 };

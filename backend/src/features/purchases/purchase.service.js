@@ -80,11 +80,22 @@ const createPurchase = async ({ branch_id, supplier_id, items, notes }, user) =>
     });
 
     for (const item of items) {
+      const itemNetCost = computeNetUnitCost({
+        quantity: item.quantity,
+        publicPrice: item.public_price ?? null,
+        discountPercent: item.discount_percent ?? 0,
+        bonusQuantity: item.bonus_quantity ?? 0,
+        unitCost: item.unit_cost,
+      });
       await purchaseRepository.createPurchaseItem(conn, {
         purchase_id: createdId,
         medicine_id: item.medicine_id,
         quantity: item.quantity,
         unit_cost: item.unit_cost,
+        public_price: item.public_price ?? null,
+        discount_percent: item.discount_percent ?? 0,
+        bonus_quantity: item.bonus_quantity ?? 0,
+        net_unit_cost: itemNetCost,
       });
     }
 
@@ -189,6 +200,29 @@ const cancelPurchase = async (purchaseId, user) => {
   return getPurchaseById(purchaseId, user);
 };
 
+/**
+ * Computes true blended Net Unit Cost across paid + bonus units (prevents zero-cost bonus distortion):
+ *   NetUnitCost = (PaidQty * BasePrice * (1 - Discount/100)) / (PaidQty + BonusQty)
+ */
+const computeNetUnitCost = ({
+  quantity,
+  publicPrice = null,
+  discountPercent = 0,
+  bonusQuantity = 0,
+  unitCost = 0,
+}) => {
+  const paidQty = Number(quantity || 0);
+  const bonusQty = Math.max(0, Number(bonusQuantity || 0));
+  const totalQty = paidQty + bonusQty;
+  if (paidQty <= 0 || totalQty <= 0) return 0;
+
+  const disc = Math.max(0, Math.min(99.99, Number(discountPercent || 0)));
+  const hasPublicPrice = publicPrice !== null && publicPrice !== undefined && Number(publicPrice) > 0;
+  const baseUnit = hasPublicPrice ? Number(publicPrice) : Number(unitCost || 0);
+  const effectiveUnit = hasPublicPrice || disc > 0 ? baseUnit * (1 - disc / 100) : baseUnit;
+  return Number(((paidQty * effectiveUnit) / totalQty).toFixed(4));
+};
+
 const receivePurchase = async (purchaseId, itemsToReceive, user) => {
   await withTransaction(pool, async (conn) => {
     const purchase = await purchaseRepository.lockPurchaseForUpdate(conn, purchaseId);
@@ -205,6 +239,8 @@ const receivePurchase = async (purchaseId, itemsToReceive, user) => {
 
     const dbItems = await purchaseRepository.lockPurchaseItemsForUpdate(conn, purchaseId);
     const itemsMap = new Map(dbItems.map((i) => [i.purchase_item_id, i]));
+    const canOverride3Way = ["admin", "manager"].includes(user?.roleName);
+    const threeWayOverrides = [];
 
     for (const incoming of itemsToReceive) {
       const dbItem = itemsMap.get(incoming.purchase_item_id);
@@ -223,15 +259,58 @@ const receivePurchase = async (purchaseId, itemsToReceive, user) => {
         );
       }
 
+      // M6.1: 3-Way Matching — block supplier invoice overbilling unless manager/admin overrides
+      const poUnitCost = Number(dbItem.unit_cost || 0);
+      if (
+        incoming.invoiced_unit_cost !== undefined &&
+        poUnitCost > 0 &&
+        Number(incoming.invoiced_unit_cost) > poUnitCost * 1.0001
+      ) {
+        if (!canOverride3Way || incoming.manager_override !== true) {
+          throw new AppError(
+            `3-Way Matching failed for item ${dbItem.purchase_item_id}: invoiced_unit_cost (${incoming.invoiced_unit_cost}) exceeds PO unit_cost (${poUnitCost}). Manager override required.`,
+            400,
+          );
+        }
+        threeWayOverrides.push({
+          purchase_item_id: dbItem.purchase_item_id,
+          po_unit_cost: poUnitCost,
+          invoiced_unit_cost: Number(incoming.invoiced_unit_cost),
+        });
+      }
+
+      const bonusQty = Math.max(0, Number(incoming.bonus_quantity || 0));
+      const totalStockUnits = incoming.received_quantity + bonusQty;
+      const effectivePublicPrice =
+        incoming.public_price !== undefined ? Number(incoming.public_price) : dbItem.public_price;
+      const effectiveDiscount =
+        incoming.discount_percent !== undefined
+          ? Number(incoming.discount_percent)
+          : Number(dbItem.discount_percent || 0);
+      const effectiveBaseCost =
+        incoming.invoiced_unit_cost !== undefined ? Number(incoming.invoiced_unit_cost) : poUnitCost;
+
+      const netUnitCost = computeNetUnitCost({
+        quantity: incoming.received_quantity,
+        publicPrice: effectivePublicPrice,
+        discountPercent: effectiveDiscount,
+        bonusQuantity: bonusQty,
+        unitCost: effectiveBaseCost,
+      });
+
       let resolvedSellingPrice =
         incoming.selling_price !== undefined ? Number(incoming.selling_price) : null;
       if (resolvedSellingPrice === null) {
-        const [latestBatch] = await conn.execute(
-          `SELECT selling_price FROM batches WHERE medicine_id = ? AND selling_price > 0 ORDER BY batch_id DESC LIMIT 1`,
-          [dbItem.medicine_id],
-        );
-        const histSelling = Number(latestBatch?.[0]?.selling_price || 0);
-        resolvedSellingPrice = histSelling > 0 ? histSelling : Number(dbItem.unit_cost || 0);
+        if (effectivePublicPrice !== null && effectivePublicPrice !== undefined && Number(effectivePublicPrice) > 0) {
+          resolvedSellingPrice = Number(effectivePublicPrice);
+        } else {
+          const [latestBatch] = await conn.execute(
+            `SELECT selling_price FROM batches WHERE medicine_id = ? AND selling_price > 0 ORDER BY batch_id DESC LIMIT 1`,
+            [dbItem.medicine_id],
+          );
+          const histSelling = Number(latestBatch?.[0]?.selling_price || 0);
+          resolvedSellingPrice = histSelling > 0 ? histSelling : Number(dbItem.unit_cost || 0);
+        }
       }
       if (!Number.isFinite(resolvedSellingPrice) || resolvedSellingPrice <= 0) {
         throw new AppError(
@@ -244,7 +323,7 @@ const receivePurchase = async (purchaseId, itemsToReceive, user) => {
         medicine_id: dbItem.medicine_id,
         batch_number: incoming.batch_number,
         expiry_date: incoming.expiry_date,
-        purchase_price: Number(dbItem.unit_cost),
+        purchase_price: Number(netUnitCost.toFixed(2)),
         selling_price: resolvedSellingPrice,
       });
 
@@ -252,18 +331,21 @@ const receivePurchase = async (purchaseId, itemsToReceive, user) => {
         conn,
         purchase.branch_id,
         batchId,
-        incoming.received_quantity,
+        totalStockUnits,
       );
 
       await inventoryRepository.insertStockMovement(conn, {
         branch_id: purchase.branch_id,
         batch_id: batchId,
         movement_type: "purchase",
-        quantity: incoming.received_quantity,
+        quantity: totalStockUnits,
         reference_type: "purchase",
         reference_id: purchaseId,
         performed_by: user.userId,
-        notes: `Received from purchase #${purchaseId}`,
+        notes:
+          bonusQty > 0
+            ? `Received from purchase #${purchaseId} (${incoming.received_quantity} paid + ${bonusQty} bonus, net cost ${netUnitCost.toFixed(2)})`
+            : `Received from purchase #${purchaseId}`,
       });
 
       await purchaseRepository.incrementPurchaseItemReceived(
@@ -281,6 +363,18 @@ const receivePurchase = async (purchaseId, itemsToReceive, user) => {
     const nextStatus = allReceived ? "received" : "partially_received";
 
     await purchaseRepository.updatePurchaseStatus(conn, purchaseId, nextStatus);
+    if (threeWayOverrides.length > 0) {
+      await auditLogger.logAudit(
+        {
+          userId: user.userId,
+          action: "PURCHASE_3WAY_OVERRIDE",
+          entityType: "purchase",
+          entityId: purchaseId,
+          details: { overrides: threeWayOverrides },
+        },
+        conn,
+      );
+    }
     await auditLogger.logAudit(
       {
         userId: user.userId,
@@ -463,6 +557,7 @@ const createSupplierReturn = async (
 };
 
 module.exports = {
+  computeNetUnitCost,
   getPurchases,
   getPurchaseById,
   createPurchase,

@@ -175,6 +175,15 @@ const deleteMedicineUom = async (req, res) => {
   });
 };
 
+const getMedicineAlternatives = async (req, res) => {
+  const result = await productService.getMedicineAlternatives(req.params.id, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Medicine alternatives retrieved successfully.",
+    data: result,
+  });
+};
+
 module.exports = {
   getCategories,
   createCategory,
@@ -182,6 +191,7 @@ module.exports = {
   getMedicines,
   lookupBarcode,
   getMedicineById,
+  getMedicineAlternatives,
   createMedicine,
   updateMedicine,
   updateMedicineStatus,

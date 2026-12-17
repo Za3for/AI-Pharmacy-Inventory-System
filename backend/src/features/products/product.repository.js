@@ -467,6 +467,110 @@ const deleteUom = async (uomId) => {
   return result.affectedRows;
 };
 
+/**
+ * M6.2: Finds in-stock alternatives sharing the same active_ingredient (or generic_name fallback)
+ * in the user's branch, plus nearby active branches stocking the exact requested medicine.
+ */
+const findMedicineAlternatives = async (medicineId, branchId = null) => {
+  const [[target]] = await pool.execute(
+    `SELECT medicine_id, medicine_name, generic_name, active_ingredient, category_id, unit
+     FROM medicines
+     WHERE medicine_id = ?
+     LIMIT 1`,
+    [medicineId],
+  );
+  if (!target) return null;
+
+  const ingredient = (target.active_ingredient || target.generic_name || "").trim();
+  let branchAlternatives = [];
+
+  if (ingredient) {
+    const branchFilter = branchId ? `AND i.branch_id = ?` : ``;
+    const params = [medicineId, ingredient, ingredient];
+    if (branchId) params.push(branchId);
+
+    const [altRows] = await pool.execute(
+      `SELECT
+         m.medicine_id,
+         m.medicine_name,
+         COALESCE(m.active_ingredient, m.generic_name) AS active_ingredient,
+         m.unit,
+         i.branch_id,
+         br.branch_name,
+         SUM(GREATEST(0, i.quantity - i.reserved_quantity)) AS available_quantity,
+         MIN(b.selling_price) AS selling_price,
+         MIN(b.expiry_date) AS nearest_expiry
+       FROM medicines m
+       INNER JOIN batches b ON b.medicine_id = m.medicine_id AND b.expiry_date > CURDATE()
+       INNER JOIN inventory i ON i.batch_id = b.batch_id
+       INNER JOIN branches br ON br.branch_id = i.branch_id AND br.is_active = TRUE
+       WHERE m.is_active = TRUE
+         AND m.medicine_id <> ?
+         AND (
+           LOWER(TRIM(COALESCE(m.active_ingredient, ''))) = LOWER(?)
+           OR LOWER(TRIM(COALESCE(m.generic_name, ''))) = LOWER(?)
+         )
+         ${branchFilter}
+       GROUP BY m.medicine_id, m.medicine_name, active_ingredient, m.unit, i.branch_id, br.branch_name
+       HAVING available_quantity > 0
+       ORDER BY available_quantity DESC, selling_price ASC
+       LIMIT 15`,
+      params,
+    );
+
+    branchAlternatives = altRows.map((r) => ({
+      medicine_id: r.medicine_id,
+      medicine_name: r.medicine_name,
+      active_ingredient: r.active_ingredient,
+      unit: r.unit,
+      branch_id: r.branch_id,
+      branch_name: r.branch_name,
+      available_quantity: Number(r.available_quantity || 0),
+      selling_price: Number(r.selling_price || 0),
+      nearest_expiry: r.nearest_expiry,
+    }));
+  }
+
+  // Nearby active branches stocking the exact requested medicine
+  const nearbyParams = [medicineId];
+  const excludeSelf = branchId ? `AND i.branch_id <> ?` : ``;
+  if (branchId) nearbyParams.push(branchId);
+
+  const [nearbyRows] = await pool.execute(
+    `SELECT
+       br.branch_id,
+       br.branch_name,
+       SUM(GREATEST(0, i.quantity - i.reserved_quantity)) AS available_quantity,
+       MIN(b.selling_price) AS selling_price
+     FROM inventory i
+     INNER JOIN batches b ON b.batch_id = i.batch_id AND b.expiry_date > CURDATE()
+     INNER JOIN branches br ON br.branch_id = i.branch_id AND br.is_active = TRUE
+     WHERE b.medicine_id = ?
+       ${excludeSelf}
+     GROUP BY br.branch_id, br.branch_name
+     HAVING available_quantity > 0
+     ORDER BY available_quantity DESC
+     LIMIT 10`,
+    nearbyParams,
+  );
+
+  const nearbyBranches = nearbyRows.map((r) => ({
+    branch_id: r.branch_id,
+    branch_name: r.branch_name,
+    available_quantity: Number(r.available_quantity || 0),
+    selling_price: Number(r.selling_price || 0),
+  }));
+
+  return {
+    medicine_id: target.medicine_id,
+    medicine_name: target.medicine_name,
+    active_ingredient: ingredient || null,
+    branchAlternatives,
+    alternatives: branchAlternatives,
+    nearbyBranches,
+  };
+};
+
 module.exports = {
   findAllCategories,
   findCategoryById,
@@ -491,4 +595,5 @@ module.exports = {
   clearUomDefaultTx,
   createUomTx,
   deleteUom,
+  findMedicineAlternatives,
 };

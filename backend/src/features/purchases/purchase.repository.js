@@ -102,7 +102,11 @@ const findItemsByPurchaseId = async (purchaseId, executor = pool) => {
        m.unit,
        pi.quantity,
        pi.received_quantity,
-       pi.unit_cost
+       pi.unit_cost,
+       pi.public_price,
+       pi.discount_percent,
+       pi.bonus_quantity,
+       pi.net_unit_cost
      FROM purchase_items pi
      INNER JOIN medicines m ON pi.medicine_id = m.medicine_id
      WHERE pi.purchase_id = ?
@@ -125,7 +129,8 @@ const lockPurchaseForUpdate = async (conn, purchaseId) => {
 
 const lockPurchaseItemsForUpdate = async (conn, purchaseId) => {
   const [rows] = await conn.execute(
-    `SELECT purchase_item_id, purchase_id, medicine_id, quantity, received_quantity, unit_cost
+    `SELECT purchase_item_id, purchase_id, medicine_id, quantity, received_quantity, unit_cost,
+            public_price, discount_percent, bonus_quantity, net_unit_cost
      FROM purchase_items
      WHERE purchase_id = ?
      FOR UPDATE`,
@@ -143,11 +148,35 @@ const createPurchase = async (conn, { branch_id, supplier_id, requested_by, tota
   return result.insertId;
 };
 
-const createPurchaseItem = async (conn, { purchase_id, medicine_id, quantity, unit_cost }) => {
+const createPurchaseItem = async (
+  conn,
+  {
+    purchase_id,
+    medicine_id,
+    quantity,
+    unit_cost,
+    public_price = null,
+    discount_percent = 0,
+    bonus_quantity = 0,
+    net_unit_cost = null,
+  },
+) => {
   const [result] = await conn.execute(
-    `INSERT INTO purchase_items (purchase_id, medicine_id, quantity, received_quantity, unit_cost)
-     VALUES (?, ?, ?, 0, ?)`,
-    [purchase_id, medicine_id, quantity, unit_cost],
+    `INSERT INTO purchase_items (
+       purchase_id, medicine_id, quantity, received_quantity, unit_cost,
+       public_price, discount_percent, bonus_quantity, net_unit_cost
+     )
+     VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    [
+      purchase_id,
+      medicine_id,
+      quantity,
+      unit_cost,
+      public_price ?? null,
+      Number(discount_percent || 0),
+      Number(bonus_quantity || 0),
+      net_unit_cost ?? unit_cost,
+    ],
   );
   return result.insertId;
 };

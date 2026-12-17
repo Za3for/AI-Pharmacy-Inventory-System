@@ -92,7 +92,42 @@ const validateCreatePurchase = (req, res, next) => {
       if (!qty) errors.push(`items[${idx}].quantity must be a positive integer.`);
       if (unitCost === null) errors.push(`items[${idx}].unit_cost must be a non-negative number.`);
 
-      return { medicine_id: medId, quantity: qty, unit_cost: unitCost };
+      let publicPrice = null;
+      if (item.public_price !== undefined && item.public_price !== null) {
+        publicPrice = parseNonNegativeNumber(item.public_price);
+        if (publicPrice === null || publicPrice <= 0) {
+          errors.push(`items[${idx}].public_price must be greater than 0.`);
+        }
+      }
+
+      let discountPercent = 0;
+      if (item.discount_percent !== undefined && item.discount_percent !== null) {
+        const parsedDisc = parseNonNegativeNumber(item.discount_percent);
+        if (parsedDisc === null || parsedDisc >= 100) {
+          errors.push(`items[${idx}].discount_percent must be >= 0 and < 100.`);
+        } else {
+          discountPercent = parsedDisc;
+        }
+      }
+
+      let bonusQty = 0;
+      if (item.bonus_quantity !== undefined && item.bonus_quantity !== null) {
+        const parsedBonus = Number(item.bonus_quantity);
+        if (!Number.isInteger(parsedBonus) || parsedBonus < 0 || parsedBonus > 100000) {
+          errors.push(`items[${idx}].bonus_quantity must be a non-negative integer.`);
+        } else {
+          bonusQty = parsedBonus;
+        }
+      }
+
+      return {
+        medicine_id: medId,
+        quantity: qty,
+        unit_cost: unitCost,
+        ...(publicPrice !== null && { public_price: publicPrice }),
+        discount_percent: discountPercent,
+        bonus_quantity: bonusQty,
+      };
     });
   }
 
@@ -151,12 +186,57 @@ const validateReceivePurchase = (req, res, next) => {
       }
     }
 
+    let publicPrice = null;
+    if (item.public_price !== undefined && item.public_price !== null) {
+      publicPrice = parseNonNegativeNumber(item.public_price);
+      if (publicPrice === null || publicPrice <= 0) {
+        errors.push(`items[${idx}].public_price must be greater than 0.`);
+      }
+    }
+
+    let discountPercent;
+    if (item.discount_percent !== undefined && item.discount_percent !== null) {
+      const parsedDisc = parseNonNegativeNumber(item.discount_percent);
+      if (parsedDisc === null || parsedDisc >= 100) {
+        errors.push(`items[${idx}].discount_percent must be >= 0 and < 100.`);
+      } else {
+        discountPercent = parsedDisc;
+      }
+    }
+
+    let bonusQuantity = 0;
+    if (item.bonus_quantity !== undefined && item.bonus_quantity !== null) {
+      const parsedBonus = Number(item.bonus_quantity);
+      if (!Number.isInteger(parsedBonus) || parsedBonus < 0 || parsedBonus > 100000) {
+        errors.push(`items[${idx}].bonus_quantity must be a non-negative integer.`);
+      } else {
+        bonusQuantity = parsedBonus;
+      }
+    }
+
+    let invoicedUnitCost;
+    if (item.invoiced_unit_cost !== undefined && item.invoiced_unit_cost !== null) {
+      const parsedInvCost = parseNonNegativeNumber(item.invoiced_unit_cost);
+      if (parsedInvCost === null) {
+        errors.push(`items[${idx}].invoiced_unit_cost must be a non-negative number.`);
+      } else {
+        invoicedUnitCost = parsedInvCost;
+      }
+    }
+
+    const managerOverride = item.manager_override === true;
+
     return {
       purchase_item_id: itemId,
       received_quantity: receivedQty,
       batch_number: batchNumber,
       expiry_date: expiryDate,
       ...(sellingPrice !== null && { selling_price: sellingPrice }),
+      ...(publicPrice !== null && { public_price: publicPrice }),
+      ...(discountPercent !== undefined && { discount_percent: discountPercent }),
+      ...(bonusQuantity > 0 && { bonus_quantity: bonusQuantity }),
+      ...(invoicedUnitCost !== undefined && { invoiced_unit_cost: invoicedUnitCost }),
+      ...(managerOverride && { manager_override: true }),
     };
   });
 

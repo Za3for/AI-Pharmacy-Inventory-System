@@ -45,6 +45,12 @@ router.patch(
 
 // Medicines
 router.get(
+  "/alternatives/:id",
+  authenticateReadOnlyOrAgent,
+  validateIdParam("id"),
+  productController.getMedicineAlternatives,
+);
+router.get(
   "/barcode/:code",
   authenticateReadOnlyOrAgent,
   productController.lookupBarcode,

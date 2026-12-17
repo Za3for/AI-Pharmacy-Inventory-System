@@ -323,6 +323,13 @@ const deleteMedicineUom = async (uomId, actorUserId) => {
   return { deleted: true, uom_id: Number(uomId) };
 };
 
+const getMedicineAlternatives = async (medicineId, user) => {
+  const branchId = user && user.roleName !== "admin" ? user.branchId || null : null;
+  const result = await productRepository.findMedicineAlternatives(Number(medicineId), branchId);
+  if (!result) throw new AppError("Medicine not found", 404);
+  return result;
+};
+
 module.exports = {
   getCategories,
   createCategory,
@@ -330,6 +337,7 @@ module.exports = {
   getMedicines,
   lookupBarcode,
   getMedicineById,
+  getMedicineAlternatives,
   createMedicine,
   updateMedicine,
   updateMedicineStatus,

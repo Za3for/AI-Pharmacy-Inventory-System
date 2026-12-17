@@ -345,8 +345,60 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
   });
 };
 
+const recordLostSale = async (
+  { branch_id, medicine_id = null, medicine_name = null, requested_quantity = 1, notes = null },
+  user,
+) => {
+  const targetBranchId = resolveScopedBranchId(user, branch_id ?? null, {
+    requireBranch: true,
+  });
+
+  const lostSaleId = await saleRepository.insertLostSale({
+    branch_id: targetBranchId,
+    medicine_id,
+    medicine_name,
+    requested_quantity,
+    notes,
+    recorded_by: user.userId,
+  });
+
+  await auditLogger.logAudit({
+    userId: user.userId,
+    action: "LOST_SALE_RECORDED",
+    entityType: "lost_sale",
+    entityId: lostSaleId,
+    details: {
+      branch_id: targetBranchId,
+      medicine_id,
+      medicine_name,
+      requested_quantity,
+    },
+  });
+
+  return {
+    lost_sale_id: lostSaleId,
+    branch_id: targetBranchId,
+    medicine_id,
+    medicine_name,
+    requested_quantity,
+    notes,
+    recorded_by: user.userId,
+    created_at: new Date().toISOString(),
+  };
+};
+
+const getLostSales = async (filters, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
+  return saleRepository.findLostSales({
+    ...filters,
+    branchId: scopedBranchId,
+  });
+};
+
 module.exports = {
   getSales,
   recordSale,
   recordReturn,
+  recordLostSale,
+  getLostSales,
 };

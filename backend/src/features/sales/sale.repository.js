@@ -212,6 +212,61 @@ const updateSaleInvoiceTotal = async (conn, saleId, totalAmount) => {
   ]);
 };
 
+const insertLostSale = async ({
+  branch_id,
+  medicine_id = null,
+  medicine_name = null,
+  requested_quantity = 1,
+  notes = null,
+  recorded_by = null,
+}) => {
+  const [result] = await pool.execute(
+    `INSERT INTO lost_sales_log (
+       branch_id, medicine_id, medicine_name, requested_quantity, notes, recorded_by
+     )
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [branch_id, medicine_id ?? null, medicine_name ?? null, requested_quantity, notes ?? null, recorded_by ?? null],
+  );
+  return result.insertId;
+};
+
+const findLostSales = async ({ branchId = null, days = 30, limit = 100 } = {}) => {
+  const conditions = [`l.created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)`];
+  const params = [Number(days)];
+  if (branchId) {
+    conditions.push(`l.branch_id = ?`);
+    params.push(branchId);
+  }
+  params.push(Number(limit));
+
+  const [rows] = await pool.execute(
+    `SELECT
+       l.lost_sale_id,
+       l.branch_id,
+       br.branch_name,
+       l.medicine_id,
+       COALESCE(m.medicine_name, l.medicine_name) AS medicine_name,
+       l.requested_quantity,
+       l.notes,
+       l.recorded_by,
+       u.full_name AS recorded_by_name,
+       l.created_at
+     FROM lost_sales_log l
+     INNER JOIN branches br ON br.branch_id = l.branch_id
+     LEFT JOIN medicines m ON m.medicine_id = l.medicine_id
+     LEFT JOIN users u ON u.user_id = l.recorded_by
+     WHERE ${conditions.join(" AND ")}
+     ORDER BY l.lost_sale_id DESC
+     LIMIT ?`,
+    params,
+  );
+
+  return rows.map((r) => ({
+    ...r,
+    requested_quantity: Number(r.requested_quantity || 0),
+  }));
+};
+
 module.exports = {
   findSales,
   lockBatchInventoryForSale,
@@ -221,4 +276,6 @@ module.exports = {
   createSaleItem,
   updateMovementReferenceId,
   updateSaleInvoiceTotal,
+  insertLostSale,
+  findLostSales,
 };
