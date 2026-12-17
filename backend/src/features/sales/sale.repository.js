@@ -267,6 +267,39 @@ const findLostSales = async ({ branchId = null, days = 30, limit = 100 } = {}) =
   }));
 };
 
+const findIdempotentSale = async (idempotencyKey, branchId) => {
+  if (!idempotencyKey) return null;
+  try {
+    const [rows] = await pool.execute(
+      `SELECT idempotency_key, branch_id, sale_id, response_json
+       FROM sale_idempotency_keys
+       WHERE idempotency_key = ? AND branch_id = ?
+       LIMIT 1`,
+      [idempotencyKey, branchId],
+    );
+    if (!rows[0]) return null;
+    const raw = rows[0].response_json;
+    return typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) return null;
+    throw err;
+  }
+};
+
+const saveIdempotentSaleTx = async (conn, { idempotency_key, branch_id, sale_id, response, created_by }) => {
+  if (!idempotency_key) return;
+  try {
+    await conn.execute(
+      `INSERT IGNORE INTO sale_idempotency_keys (idempotency_key, branch_id, sale_id, response_json, created_by)
+       VALUES (?, ?, ?, ?, ?)`,
+      [idempotency_key, branch_id, sale_id ?? null, JSON.stringify(response), created_by ?? null],
+    );
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) return;
+    throw err;
+  }
+};
+
 module.exports = {
   findSales,
   lockBatchInventoryForSale,
@@ -278,4 +311,6 @@ module.exports = {
   updateSaleInvoiceTotal,
   insertLostSale,
   findLostSales,
+  findIdempotentSale,
+  saveIdempotentSaleTx,
 };

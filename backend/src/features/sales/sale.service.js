@@ -9,6 +9,7 @@ const userRepository = require("../users/user.repository");
 const productRepository = require("../products/product.repository");
 const inventoryRepository = require("../inventory/inventory.repository");
 const saleRepository = require("./sale.repository");
+const complianceRepository = require("../compliance/compliance.repository");
 
 const getSales = async (filters, user) => {
   const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
@@ -24,10 +25,35 @@ const getSales = async (filters, user) => {
   }));
 };
 
-const recordSale = async ({ branch_id, items, notes }, user) => {
+const recordSale = async (
+  {
+    branch_id,
+    items,
+    notes,
+    idempotency_key = null,
+    payment_method = "cash",
+    sales_channel = "POS_DIRECT",
+    cash_amount,
+    card_amount = 0,
+    insurance_copay = 0,
+    insurance_claim = 0,
+    insurer_name = "Medical Insurance",
+    policy_number = null,
+    rider_name = "Delivery Rider",
+  },
+  user,
+) => {
   const targetBranchId = resolveScopedBranchId(user, branch_id ?? null, {
     requireBranch: true,
   });
+
+  // M8.1: Offline-First Idempotency replay protection (prevents duplicate stock deduction)
+  if (idempotency_key) {
+    const existingReceipt = await saleRepository.findIdempotentSale(idempotency_key, targetBranchId);
+    if (existingReceipt) {
+      return { ...existingReceipt, idempotent_replay: true };
+    }
+  }
 
   const branch = await userRepository.findBranchById(targetBranchId);
   if (!branch || !branch.is_active) {
@@ -222,6 +248,62 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
 
     await saleRepository.updateSaleInvoiceTotal(conn, saleId, grandTotal);
 
+    // M8.1: Enqueue async ETA e-Receipt (UUID + QR) without blocking POS
+    const etaReceipt = await complianceRepository.enqueueEtaReceiptTx(conn, {
+      branch_id: targetBranchId,
+      sale_id: saleId,
+      receipt_type: "SALE",
+      total_amount: grandTotal,
+    });
+
+    // M8.1: Auto-create Insurance Claim (AR) or Delivery Rider Custody when applicable
+    let claimId = null;
+    if (Number(insurance_claim || 0) > 0) {
+      claimId = await complianceRepository.createInsuranceClaimTx(conn, {
+        branch_id: targetBranchId,
+        sale_id: saleId,
+        insurer_name,
+        policy_number,
+        copay_amount: Number(insurance_copay || 0),
+        claim_amount: Number(insurance_claim),
+        notes: notes ?? null,
+      });
+    }
+
+    let deliveryInfo = null;
+    if (payment_method === "delivery" || sales_channel === "DELIVERY") {
+      deliveryInfo = await complianceRepository.createDeliveryCustodyTx(conn, {
+        branch_id: targetBranchId,
+        sale_id: saleId,
+        rider_name,
+        cod_amount: cash_amount !== undefined ? Number(cash_amount) : grandTotal,
+        notes: notes ?? null,
+      });
+    }
+
+    const receipt = {
+      ...(saleId && { sale_id: saleId }),
+      branch_id: targetBranchId,
+      total_amount: grandTotal,
+      payment_method,
+      sales_channel,
+      eta_uuid: etaReceipt.receipt_uuid,
+      qr_payload: etaReceipt.qr_payload,
+      ...(claimId ? { insurance_claim_id: claimId } : {}),
+      ...(deliveryInfo?.delivery_code ? { delivery_code: deliveryInfo.delivery_code } : {}),
+      items: allocations,
+    };
+
+    if (idempotency_key) {
+      await saleRepository.saveIdempotentSaleTx(conn, {
+        idempotency_key,
+        branch_id: targetBranchId,
+        sale_id: saleId,
+        response: receipt,
+        created_by: user.userId,
+      });
+    }
+
     await auditLogger.logAudit(
       {
         userId: user.userId,
@@ -232,18 +314,16 @@ const recordSale = async ({ branch_id, items, notes }, user) => {
           sale_id: saleId,
           branch_id: targetBranchId,
           total_amount: grandTotal,
+          payment_method,
+          sales_channel,
+          eta_uuid: etaReceipt.receipt_uuid,
           items_count: allocations.length,
         },
       },
       conn,
     );
 
-    return {
-      ...(saleId && { sale_id: saleId }),
-      branch_id: targetBranchId,
-      total_amount: grandTotal,
-      items: allocations,
-    };
+    return receipt;
   });
 };
 
