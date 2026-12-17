@@ -56,6 +56,28 @@ const validateBranchFields = (body, { isUpdate = false } = {}) => {
     }
   }
 
+  // M7.3: Multi-Entity legal / tax / ETA fields
+  const optionalStrings = [
+    ["tax_registration_no", 64],
+    ["gln_code", 64],
+    ["eta_pos_serial", 128],
+    ["eta_client_id", 255],
+    ["eta_client_secret", 512],
+  ];
+  for (const [field, maxLen] of optionalStrings) {
+    if (Object.prototype.hasOwnProperty.call(body, field)) {
+      if (body[field] === null || body[field] === "") {
+        sanitized[field] = null;
+      } else if (typeof body[field] !== "string") {
+        errors.push(`${field} must be a string.`);
+      } else if (body[field].trim().length > maxLen) {
+        errors.push(`${field} must not exceed ${maxLen} characters.`);
+      } else {
+        sanitized[field] = body[field].trim();
+      }
+    }
+  }
+
   return { errors, sanitized };
 };
 

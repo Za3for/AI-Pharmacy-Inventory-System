@@ -12,6 +12,11 @@ const findAll = async (isActive = null) => {
       b.branch_code,
       b.address,
       b.phone,
+      b.tax_registration_no,
+      b.gln_code,
+      b.eta_pos_serial,
+      b.eta_client_id,
+      (b.eta_client_secret_enc IS NOT NULL) AS has_eta_secret,
       b.is_active,
       b.created_at,
       COALESCE(uc.user_count, 0) AS user_count,
@@ -84,6 +89,11 @@ const findById = async (branchId) => {
        b.branch_code,
        b.address,
        b.phone,
+       b.tax_registration_no,
+       b.gln_code,
+       b.eta_pos_serial,
+       b.eta_client_id,
+       (b.eta_client_secret_enc IS NOT NULL) AS has_eta_secret,
        b.is_active,
        b.created_at,
        COUNT(u.user_id) AS user_count
@@ -117,11 +127,35 @@ const findByCode = async (branchCode) => {
 /**
  * Inserts a new active branch.
  */
-const createBranch = async ({ branch_name, branch_code, address, phone }) => {
+const createBranch = async ({
+  branch_name,
+  branch_code,
+  address,
+  phone,
+  tax_registration_no = null,
+  gln_code = null,
+  eta_pos_serial = null,
+  eta_client_id = null,
+  eta_client_secret_enc = null,
+}) => {
   const [result] = await pool.execute(
-    `INSERT INTO branches (branch_name, branch_code, address, phone, is_active)
-     VALUES (?, ?, ?, ?, TRUE)`,
-    [branch_name, branch_code, address ?? null, phone ?? null],
+    `INSERT INTO branches (
+       branch_name, branch_code, address, phone,
+       tax_registration_no, gln_code, eta_pos_serial, eta_client_id, eta_client_secret_enc,
+       is_active
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+    [
+      branch_name,
+      branch_code,
+      address ?? null,
+      phone ?? null,
+      tax_registration_no ?? null,
+      gln_code ?? null,
+      eta_pos_serial ?? null,
+      eta_client_id ?? null,
+      eta_client_secret_enc ?? null,
+    ],
   );
 
   return result.insertId;
@@ -131,7 +165,17 @@ const createBranch = async ({ branch_name, branch_code, address, phone }) => {
  * Updates branch metadata fields.
  */
 const updateBranch = async (branchId, fields) => {
-  const allowed = ["branch_name", "branch_code", "address", "phone"];
+  const allowed = [
+    "branch_name",
+    "branch_code",
+    "address",
+    "phone",
+    "tax_registration_no",
+    "gln_code",
+    "eta_pos_serial",
+    "eta_client_id",
+    "eta_client_secret_enc",
+  ];
   const setClauses = [];
   const params = [];
 

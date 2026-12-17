@@ -152,6 +152,46 @@ const moveLocationStock = async (req, res) => {
   });
 };
 
+const getReturnWindowBatches = async (req, res) => {
+  const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
+  const minDays = req.query.min_days ? Number(req.query.min_days) : 90;
+  const maxDays = req.query.max_days ? Number(req.query.max_days) : 180;
+  const items = await inventoryService.getReturnWindowBatches(
+    { branchId, minDays, maxDays },
+    req.user,
+  );
+  return res.status(200).json({
+    success: true,
+    message: "Distributor return-window batches retrieved successfully.",
+    count: items.length,
+    data: items,
+  });
+};
+
+const getDeadStockItems = async (req, res) => {
+  const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
+  const idleDays = req.query.idle_days ? Number(req.query.idle_days) : 90;
+  const items = await inventoryService.getDeadStockItems({ branchId, idleDays }, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Dead stock items retrieved successfully.",
+    count: items.length,
+    data: items,
+  });
+};
+
+const getBlindCycleCountTasks = async (req, res) => {
+  const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
+  const limit = req.query.limit ? Math.min(100, Math.max(1, Number(req.query.limit))) : 50;
+  const items = await inventoryService.getBlindCycleCountTasks({ branchId, limit }, req.user);
+  return res.status(200).json({
+    success: true,
+    message: "Blind Class-A cycle count tasks retrieved successfully.",
+    count: items.length,
+    data: items,
+  });
+};
+
 module.exports = {
   getInventory,
   getMovements,
@@ -168,4 +208,7 @@ module.exports = {
   getLocationStock,
   getLocationMoves,
   moveLocationStock,
+  getReturnWindowBatches,
+  getDeadStockItems,
+  getBlindCycleCountTasks,
 };

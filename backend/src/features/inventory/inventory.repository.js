@@ -810,6 +810,197 @@ const reconcileSellableLocationsTx = async (
   }
 };
 
+/**
+ * M7.1: Distributor return-window batches (default 90-180 days until expiry).
+ */
+const findReturnWindowBatches = async ({ branchId = null, minDays = 90, maxDays = 180, limit = 200 } = {}) => {
+  const conditions = [
+    `i.quantity > 0`,
+    `DATEDIFF(b.expiry_date, CURDATE()) BETWEEN ? AND ?`,
+  ];
+  const params = [Number(minDays), Number(maxDays)];
+  if (branchId) {
+    conditions.push(`i.branch_id = ?`);
+    params.push(branchId);
+  }
+  params.push(Number(limit));
+
+  const [rows] = await pool.execute(
+    `SELECT
+       i.inventory_id,
+       i.branch_id,
+       br.branch_name,
+       b.batch_id,
+       b.batch_number,
+       b.expiry_date,
+       DATEDIFF(b.expiry_date, CURDATE()) AS days_left,
+       m.medicine_id,
+       m.medicine_name,
+       m.unit,
+       i.quantity,
+       i.reserved_quantity,
+       b.purchase_price,
+       b.selling_price,
+       ROUND(i.quantity * b.purchase_price, 2) AS tied_capital
+     FROM inventory i
+     INNER JOIN branches br ON br.branch_id = i.branch_id AND br.is_active = TRUE
+     INNER JOIN batches b ON b.batch_id = i.batch_id
+     INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+     WHERE ${conditions.join(" AND ")}
+     ORDER BY days_left ASC, tied_capital DESC
+     LIMIT ?`,
+    params,
+  );
+
+  return rows.map((r) => ({
+    inventory_id: r.inventory_id,
+    branch_id: r.branch_id,
+    branchId: r.branch_id,
+    branch_name: r.branch_name,
+    branchName: r.branch_name,
+    batch_id: r.batch_id,
+    batchId: r.batch_id,
+    batch_number: r.batch_number,
+    batchNumber: r.batch_number,
+    expiry_date: r.expiry_date,
+    expiryDate: r.expiry_date,
+    days_left: Number(r.days_left),
+    daysLeft: Number(r.days_left),
+    medicine_id: r.medicine_id,
+    medicineId: r.medicine_id,
+    medicine_name: r.medicine_name,
+    medicineName: r.medicine_name,
+    unit: r.unit,
+    quantity: Number(r.quantity || 0),
+    reserved_quantity: Number(r.reserved_quantity || 0),
+    purchase_price: Number(r.purchase_price || 0),
+    purchasePrice: Number(r.purchase_price || 0),
+    selling_price: Number(r.selling_price || 0),
+    sellingPrice: Number(r.selling_price || 0),
+    tied_capital: Number(r.tied_capital || 0),
+    tiedCapital: Number(r.tied_capital || 0),
+  }));
+};
+
+/**
+ * M7.1: Dead / non-moving stock (in-stock batches with no sale movement in the last `idleDays`).
+ */
+const findDeadStockItems = async ({ branchId = null, idleDays = 90, limit = 200 } = {}) => {
+  const conditions = [`i.quantity > 0`, `b.expiry_date > CURDATE()`];
+  const params = [Number(idleDays)];
+  if (branchId) {
+    conditions.push(`i.branch_id = ?`);
+    params.push(branchId);
+  }
+  params.push(Number(limit));
+
+  const [rows] = await pool.execute(
+    `SELECT
+       i.inventory_id,
+       i.branch_id,
+       br.branch_name,
+       b.batch_id,
+       b.batch_number,
+       b.expiry_date,
+       DATEDIFF(b.expiry_date, CURDATE()) AS days_left,
+       m.medicine_id,
+       m.medicine_name,
+       m.unit,
+       i.quantity,
+       b.purchase_price,
+       b.selling_price,
+       ROUND(i.quantity * b.purchase_price, 2) AS tied_capital,
+       COALESCE(DATEDIFF(CURDATE(), ls.last_sale_date), DATEDIFF(CURDATE(), i.created_at), ?) AS days_idle
+     FROM inventory i
+     INNER JOIN branches br ON br.branch_id = i.branch_id AND br.is_active = TRUE
+     INNER JOIN batches b ON b.batch_id = i.batch_id
+     INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+     LEFT JOIN (
+       SELECT sm.branch_id, sb.medicine_id, MAX(sm.created_at) AS last_sale_date
+       FROM stock_movements sm
+       INNER JOIN batches sb ON sb.batch_id = sm.batch_id
+       WHERE sm.movement_type = 'sale'
+       GROUP BY sm.branch_id, sb.medicine_id
+     ) ls ON ls.branch_id = i.branch_id AND ls.medicine_id = m.medicine_id
+     WHERE ${conditions.join(" AND ")}
+       AND (ls.last_sale_date IS NULL OR ls.last_sale_date < DATE_SUB(CURDATE(), INTERVAL ${Number(idleDays)} DAY))
+     ORDER BY tied_capital DESC, days_idle DESC
+     LIMIT ?`,
+    params,
+  );
+
+  return rows.map((r) => ({
+    inventory_id: r.inventory_id,
+    branch_id: r.branch_id,
+    branchId: r.branch_id,
+    branch_name: r.branch_name,
+    branchName: r.branch_name,
+    batch_id: r.batch_id,
+    batchId: r.batch_id,
+    batch_number: r.batch_number,
+    batchNumber: r.batch_number,
+    expiry_date: r.expiry_date,
+    expiryDate: r.expiry_date,
+    days_left: Number(r.days_left),
+    daysLeft: Number(r.days_left),
+    days_idle: Number(r.days_idle || idleDays),
+    daysIdle: Number(r.days_idle || idleDays),
+    medicine_id: r.medicine_id,
+    medicineId: r.medicine_id,
+    medicine_name: r.medicine_name,
+    medicineName: r.medicine_name,
+    unit: r.unit,
+    quantity: Number(r.quantity || 0),
+    purchase_price: Number(r.purchase_price || 0),
+    purchasePrice: Number(r.purchase_price || 0),
+    selling_price: Number(r.selling_price || 0),
+    sellingPrice: Number(r.selling_price || 0),
+    tied_capital: Number(r.tied_capital || 0),
+    tiedCapital: Number(r.tied_capital || 0),
+  }));
+};
+
+/**
+ * M7.1: Blind Cycle Count Class-A task list (top N highest-value stocked batches).
+ * SECURITY: Deliberately omits `quantity` / `system_quantity` so staff perform a true blind count.
+ */
+const findBlindCycleCountClassATasks = async ({ branchId, limit = 50 }) => {
+  const [rows] = await pool.execute(
+    `SELECT
+       i.branch_id,
+       br.branch_name,
+       b.batch_id,
+       b.batch_number,
+       b.expiry_date,
+       m.medicine_id,
+       m.medicine_name,
+       m.barcode,
+       m.unit
+     FROM inventory i
+     INNER JOIN branches br ON br.branch_id = i.branch_id
+     INNER JOIN batches b ON b.batch_id = i.batch_id
+     INNER JOIN medicines m ON m.medicine_id = b.medicine_id
+     WHERE i.branch_id = ?
+       AND i.quantity > 0
+     ORDER BY (i.quantity * GREATEST(b.purchase_price, b.selling_price, 1)) DESC
+     LIMIT ?`,
+    [branchId, Number(limit)],
+  );
+
+  return rows.map((r) => ({
+    branch_id: r.branch_id,
+    branch_name: r.branch_name,
+    batch_id: r.batch_id,
+    batch_number: r.batch_number,
+    expiry_date: r.expiry_date,
+    medicine_id: r.medicine_id,
+    medicine_name: r.medicine_name,
+    barcode: r.barcode || null,
+    unit: r.unit,
+    abc_class: "A",
+  }));
+};
+
 module.exports = {
   findInventory,
   findMovements,
@@ -837,4 +1028,7 @@ module.exports = {
   upsertLocationStockDeltaTx,
   insertLocationTransferTx,
   reconcileSellableLocationsTx,
+  findReturnWindowBatches,
+  findDeadStockItems,
+  findBlindCycleCountClassATasks,
 };

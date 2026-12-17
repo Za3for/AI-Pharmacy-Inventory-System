@@ -77,6 +77,27 @@ router.get(
 );
 
 router.get(
+  "/branch-pnl",
+  authenticateReadOnlyOrAgent,
+  authorizeRolesOrAgent("admin", "manager"),
+  reportController.getBranchPnl,
+);
+
+router.get(
+  "/branch-opex",
+  authenticateToken,
+  authorizeRoles("admin", "manager"),
+  reportController.getBranchOpex,
+);
+
+router.post(
+  "/branch-opex",
+  authenticateToken,
+  authorizeRoles("admin", "manager"),
+  reportController.recordBranchOpex,
+);
+
+router.get(
   "/audit-logs",
   authenticateToken,
   authorizeRoles("admin"),

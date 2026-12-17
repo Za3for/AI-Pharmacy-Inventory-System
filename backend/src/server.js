@@ -6,6 +6,7 @@ const ensureM7Schema = require("./db/ensureM7Schema");
 const ensureM8Schema = require("./db/ensureM8Schema");
 const ensureM9Schema = require("./db/ensureM9Schema");
 const ensureM10Schema = require("./db/ensureM10Schema");
+const ensureM11Schema = require("./db/ensureM11Schema");
 const { startScheduler, stopScheduler } = require("./features/monitoring/monitoring.scheduler");
 
 let server;
@@ -20,6 +21,7 @@ const startServer = async () => {
     await ensureM8Schema(connection);
     await ensureM9Schema(connection);
     await ensureM10Schema(connection);
+    await ensureM11Schema(connection);
     connection.release();
 
     server = app.listen(env.port, () => {

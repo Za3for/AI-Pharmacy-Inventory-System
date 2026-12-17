@@ -1,12 +1,19 @@
 const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
+const { encryptSecret } = require("../../shared/utils/crypto-secrets");
 const branchRepository = require("./branch.repository");
 
-const formatBranch = (branch) => ({
-  ...branch,
-  is_active: Boolean(branch.is_active),
-  user_count: Number(branch.user_count || 0),
-});
+const formatBranch = (branch) => {
+  const safe = { ...branch };
+  delete safe.eta_client_secret_enc;
+  delete safe.eta_client_secret;
+  return {
+    ...safe,
+    is_active: Boolean(branch.is_active),
+    has_eta_secret: Boolean(branch.has_eta_secret || branch.eta_client_secret_enc),
+    user_count: Number(branch.user_count || 0),
+  };
+};
 
 const getBranches = async (isActiveFilter = null) => {
   const branches = await branchRepository.findAll(isActiveFilter);
@@ -27,7 +34,13 @@ const createBranch = async (branchData, actorUserId) => {
     throw new AppError("Branch code already exists", 409);
   }
 
-  const branchId = await branchRepository.createBranch(branchData);
+  const dbPayload = { ...branchData };
+  if (Object.prototype.hasOwnProperty.call(dbPayload, "eta_client_secret")) {
+    dbPayload.eta_client_secret_enc = encryptSecret(dbPayload.eta_client_secret);
+    delete dbPayload.eta_client_secret;
+  }
+
+  const branchId = await branchRepository.createBranch(dbPayload);
   await auditLogger.logAudit({
     userId: actorUserId,
     action: "BRANCH_CREATED",
@@ -36,6 +49,8 @@ const createBranch = async (branchData, actorUserId) => {
     details: {
       branch_name: branchData.branch_name,
       branch_code: branchData.branch_code,
+      tax_registration_no: branchData.tax_registration_no ?? null,
+      gln_code: branchData.gln_code ?? null,
     },
   });
 
@@ -55,13 +70,21 @@ const updateBranch = async (branchId, updates, actorUserId) => {
     }
   }
 
-  await branchRepository.updateBranch(branchId, updates);
+  const dbUpdates = { ...updates };
+  const auditDetails = { ...updates };
+  if (Object.prototype.hasOwnProperty.call(dbUpdates, "eta_client_secret")) {
+    dbUpdates.eta_client_secret_enc = encryptSecret(dbUpdates.eta_client_secret);
+    delete dbUpdates.eta_client_secret;
+    auditDetails.eta_client_secret = dbUpdates.eta_client_secret_enc ? "[ENCRYPTED_UPDATED]" : "[CLEARED]";
+  }
+
+  await branchRepository.updateBranch(branchId, dbUpdates);
   await auditLogger.logAudit({
     userId: actorUserId,
     action: "BRANCH_UPDATED",
     entityType: "branch",
     entityId: branchId,
-    details: updates,
+    details: auditDetails,
   });
 
   return getBranchById(branchId);

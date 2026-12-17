@@ -139,4 +139,24 @@ router.post(
   inventoryController.moveLocationStock,
 );
 
+// M7.1: Return Window (90-180d), Dead Stock (>90d), and Blind Class-A Cycle Count Tasks
+router.get(
+  "/return-window",
+  authenticateReadOnlyOrAgent,
+  inventoryController.getReturnWindowBatches,
+);
+
+router.get(
+  "/dead-stock",
+  authenticateReadOnlyOrAgent,
+  inventoryController.getDeadStockItems,
+);
+
+router.get(
+  "/cycle-counts/blind-tasks",
+  authenticateToken,
+  authorizeRoles("admin", "manager", "inventory_staff"),
+  inventoryController.getBlindCycleCountTasks,
+);
+
 module.exports = router;

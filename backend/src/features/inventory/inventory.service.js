@@ -704,6 +704,35 @@ const moveLocationStock = async (
   });
 };
 
+const getReturnWindowBatches = async ({ branchId = null, minDays = 90, maxDays = 180, limit = 200 } = {}, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, branchId ?? null);
+  return inventoryRepository.findReturnWindowBatches({
+    branchId: scopedBranchId,
+    minDays,
+    maxDays,
+    limit,
+  });
+};
+
+const getDeadStockItems = async ({ branchId = null, idleDays = 90, limit = 200 } = {}, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, branchId ?? null);
+  return inventoryRepository.findDeadStockItems({
+    branchId: scopedBranchId,
+    idleDays,
+    limit,
+  });
+};
+
+const getBlindCycleCountTasks = async ({ branchId = null, limit = 50 } = {}, user) => {
+  const scopedBranchId = resolveScopedBranchId(user, branchId ?? null, {
+    requireBranch: true,
+  });
+  return inventoryRepository.findBlindCycleCountClassATasks({
+    branchId: scopedBranchId,
+    limit,
+  });
+};
+
 module.exports = {
   getInventory,
   getMovements,
@@ -720,4 +749,7 @@ module.exports = {
   getLocationStock,
   getLocationMoves,
   moveLocationStock,
+  getReturnWindowBatches,
+  getDeadStockItems,
+  getBlindCycleCountTasks,
 };

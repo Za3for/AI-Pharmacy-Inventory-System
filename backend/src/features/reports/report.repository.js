@@ -687,6 +687,140 @@ const getAiRoiSummary = async ({ branchId = null, days = 30, aiOnly = false } = 
   };
 };
 
+/**
+ * M7.2: Branch P&L (separates COGS, Scrap/Expiry loss, and Branch OPEX cleanly per branch).
+ */
+const getBranchPnlReport = async ({ branchId = null, fromDate = null, toDate = null } = {}) => {
+  const startDate = fromDate || new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
+  const endDate = toDate || new Date().toISOString().slice(0, 10);
+  const startTs = `${startDate} 00:00:00`;
+  const endTs = `${endDate} 23:59:59`;
+
+  const branchFilter = branchId ? `AND br.branch_id = ?` : ``;
+  const branchParams = branchId ? [branchId] : [];
+
+  const [branches] = await pool.execute(
+    `SELECT br.branch_id, br.branch_name, br.branch_code
+     FROM branches br
+     WHERE br.is_active = TRUE ${branchFilter}
+     ORDER BY br.branch_id ASC`,
+    branchParams,
+  );
+
+  const [salesRows] = await pool.execute(
+    `SELECT
+       sm.branch_id,
+       COALESCE(SUM(CASE WHEN sm.movement_type = 'sale' THEN sm.quantity * b.selling_price ELSE -sm.quantity * b.selling_price END), 0) AS revenue,
+       COALESCE(SUM(CASE WHEN sm.movement_type = 'sale' THEN sm.quantity * b.purchase_price ELSE -sm.quantity * b.purchase_price END), 0) AS cogs
+     FROM stock_movements sm
+     INNER JOIN batches b ON b.batch_id = sm.batch_id
+     WHERE sm.movement_type IN ('sale', 'return')
+       AND sm.created_at BETWEEN ? AND ?
+       ${branchId ? "AND sm.branch_id = ?" : ""}
+     GROUP BY sm.branch_id`,
+    [startTs, endTs, ...branchParams],
+  );
+
+  const [scrapRows] = await pool.execute(
+    `SELECT
+       sm.branch_id,
+       COALESCE(SUM(sm.quantity * b.purchase_price), 0) AS scrap_loss
+     FROM stock_movements sm
+     INNER JOIN batches b ON b.batch_id = sm.batch_id
+     WHERE sm.movement_type = 'scrap'
+       AND sm.created_at BETWEEN ? AND ?
+       ${branchId ? "AND sm.branch_id = ?" : ""}
+     GROUP BY sm.branch_id`,
+    [startTs, endTs, ...branchParams],
+  );
+
+  let opexRows = [];
+  try {
+    const [rows] = await pool.execute(
+      `SELECT branch_id, COALESCE(SUM(amount), 0) AS total_opex
+       FROM branch_opex
+       WHERE created_at BETWEEN ? AND ?
+         ${branchId ? "AND branch_id = ?" : ""}
+       GROUP BY branch_id`,
+      [startTs, endTs, ...branchParams],
+    );
+    opexRows = rows;
+  } catch (err) {
+    if (err?.code !== "ER_NO_SUCH_TABLE" && err?.errno !== 1146) throw err;
+  }
+
+  const salesMap = new Map(salesRows.map((r) => [Number(r.branch_id), r]));
+  const scrapMap = new Map(scrapRows.map((r) => [Number(r.branch_id), Number(r.scrap_loss || 0)]));
+  const opexMap = new Map(opexRows.map((r) => [Number(r.branch_id), Number(r.total_opex || 0)]));
+
+  const items = branches.map((br) => {
+    const id = Number(br.branch_id);
+    const sr = salesMap.get(id);
+    const revenue = Math.max(0, Number(Number(sr?.revenue || 0).toFixed(2)));
+    const cogs = Math.max(0, Number(Number(sr?.cogs || 0).toFixed(2)));
+    const grossProfit = Number((revenue - cogs).toFixed(2));
+    const scrapLoss = Number((scrapMap.get(id) || 0).toFixed(2));
+    const opex = Number((opexMap.get(id) || 0).toFixed(2));
+    const netProfit = Number((revenue - cogs - scrapLoss - opex).toFixed(2));
+    const netMarginPct = revenue > 0 ? Number(((netProfit / revenue) * 100).toFixed(1)) : 0;
+
+    return {
+      branch_id: id,
+      branchId: id,
+      branch_name: br.branch_name,
+      branchName: br.branch_name,
+      branch_code: br.branch_code,
+      revenue,
+      cogs,
+      gross_profit: grossProfit,
+      grossProfit,
+      scrap_loss: scrapLoss,
+      scrapLoss,
+      opex,
+      total_opex: opex,
+      net_profit: netProfit,
+      netProfit,
+      net_margin_pct: netMarginPct,
+      is_bleeding: netProfit < 0,
+    };
+  });
+
+  return {
+    from_date: startDate,
+    to_date: endDate,
+    items,
+  };
+};
+
+const insertBranchOpex = async ({ branch_id, category = "other", amount, period_month = null, notes = null, recorded_by = null }) => {
+  const [result] = await pool.execute(
+    `INSERT INTO branch_opex (branch_id, category, amount, period_month, notes, recorded_by)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [branch_id, category, amount, period_month, notes, recorded_by],
+  );
+  return result.insertId;
+};
+
+const findBranchOpex = async ({ branchId = null, limit = 100 } = {}) => {
+  const params = [];
+  const whereSql = branchId ? "WHERE o.branch_id = ?" : "";
+  if (branchId) params.push(branchId);
+  params.push(Number(limit));
+
+  const [rows] = await pool.execute(
+    `SELECT o.opex_id, o.branch_id, br.branch_name, o.category, o.amount, o.period_month, o.notes,
+            o.recorded_by, u.full_name AS recorded_by_name, o.created_at
+     FROM branch_opex o
+     INNER JOIN branches br ON br.branch_id = o.branch_id
+     LEFT JOIN users u ON u.user_id = o.recorded_by
+     ${whereSql}
+     ORDER BY o.opex_id DESC
+     LIMIT ?`,
+    params,
+  );
+  return rows.map((r) => ({ ...r, amount: Number(r.amount || 0) }));
+};
+
 module.exports = {
   getDashboardStats,
   getLowStockReport,
@@ -696,6 +830,9 @@ module.exports = {
   getAuditLogs,
   getInventoryValuationReport,
   getAiRoiSummary,
+  getBranchPnlReport,
+  insertBranchOpex,
+  findBranchOpex,
   clearReportCache,
   setReportCacheTestMode,
 };
