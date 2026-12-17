@@ -370,6 +370,55 @@ const deleteBranchCascade = async (branchId) => {
       );
     }
 
+    // M10/M11/M12 tables referencing branch_id or users(user_id)
+    await execOptionalTable(
+      conn,
+      `DELETE FROM cash_ledger WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      hasUsers
+        ? `DELETE FROM shifts WHERE branch_id = ? OR opened_by IN (${placeholders})`
+        : `DELETE FROM shifts WHERE branch_id = ?`,
+      hasUsers ? [branchId, ...userIds] : [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM lost_sales_log WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM branch_opex WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM eta_receipts_queue WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM insurance_claims WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM delivery_custody WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM sale_idempotency_keys WHERE branch_id = ?`,
+      [branchId],
+    );
+    await execOptionalTable(
+      conn,
+      `DELETE FROM inter_entity_settlements WHERE source_branch_id = ? OR destination_branch_id = ?`,
+      [branchId, branchId],
+    );
+
     if (hasUsers) {
       // Preserve tamper-evident audit_logs hash chain by nulling user_id instead of deleting rows.
       await conn.execute(

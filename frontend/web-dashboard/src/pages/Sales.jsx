@@ -693,7 +693,7 @@ export default function Sales() {
       };
       setLastReceipt(offlineReceipt);
       if (autoPrint) {
-        printSaleReceipt(offlineReceipt);
+        printSaleReceipt({ ...offlineReceipt, lang });
       }
       setCart([]);
       setQuantity(1);
@@ -719,8 +719,8 @@ export default function Sales() {
               medicineName: it.medicine_name || lines.find((l) => l.medicineId === Number(it.medicine_id))?.medicineName || 'Medicine',
               batchNumber: it.batch_number || '',
               quantity: Number(it.quantity || 0),
-              unitPrice: Number(it.selling_price || 0),
-              lineTotal: Number(it.line_total ?? Number(it.quantity || 0) * Number(it.selling_price || 0)),
+              unitPrice: Number(it.unit_price ?? it.selling_price ?? 0),
+              lineTotal: Number(it.line_total ?? Number(it.quantity || 0) * Number(it.unit_price ?? it.selling_price ?? 0)),
             }))
           : lines.map((l) => ({
               medicineName: l.medicineName,
@@ -732,6 +732,7 @@ export default function Sales() {
 
       const finalReceipt = {
         receiptId: receiptData.sale_id || Date.now().toString().slice(-6),
+        etaUuid: receiptData.eta_uuid || receiptData.qr_payload || '',
         branchName: user?.branchName || user?.branch_name || batchOptions[0]?.branchName || '',
         cashierName: user?.name || '',
         createdAt: new Date().toLocaleString(),
@@ -741,7 +742,7 @@ export default function Sales() {
       };
       setLastReceipt(finalReceipt);
       if (autoPrint) {
-        printSaleReceipt(finalReceipt);
+        printSaleReceipt({ ...finalReceipt, lang });
       }
       setNotice(
         tr(
@@ -1040,96 +1041,6 @@ export default function Sales() {
                 <Plus size={14} /> {tr('Scan', 'إضافة')}
               </Button>
             </form>
-
-          {/* P-07 / P-08: Zero-Stock Alternatives + Nearby Branches + 1-Click Lost Sale */}
-          {outOfStockMatch && (
-            <div
-              ref={lostSalePanelRef}
-              style={{
-                marginTop: '14px',
-                padding: '14px 16px',
-                borderRadius: '14px',
-                backgroundColor: 'var(--bg-soft)',
-                border: '1px solid rgba(245, 158, 11, 0.35)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <div>
-                  <strong style={{ fontSize: '13.5px', color: '#fbbf24' }}>
-                    {tr(`Out of Stock: ${outOfStockMatch.name}`, `رصيد صفر: ${outOfStockMatch.name}`)}
-                  </strong>
-                  {outOfStockMatch.genericName && (
-                    <span style={{ marginInlineStart: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
-                      ({outOfStockMatch.genericName})
-                    </span>
-                  )}
-                </div>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={loggingLost}
-                  onClick={handleLogLostSale}
-                  style={{ padding: '5px 12px', fontSize: '12px', borderColor: 'rgba(244, 63, 94, 0.4)', color: 'var(--text-danger)' }}
-                >
-                  {loggingLost ? tr('Saving...', 'جاري التسجيل...') : tr('Record Lost Sale', 'تسجيل بيع ضائع')}
-                </Button>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
-                <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-soft)' }}>
-                  <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                    {tr('1. Same Active Ingredient (In Stock)', '1. مثائل بنفس المادة الفعالة بالفرع')}
-                  </div>
-                  {localAlternatives.sameGeneric.length === 0 ? (
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                      {tr('No in-stock alternative found.', 'لا توجد مثائل متاحة حالياً.')}
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      {localAlternatives.sameGeneric.map((alt) => (
-                        <div key={alt.medicineId || alt.medicine_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
-                          <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{alt.medicineName || alt.medicine_name}</span>
-                          <Button
-                            type="button"
-                            style={{ padding: '3px 9px', fontSize: '11px' }}
-                            onClick={() => {
-                              addLineToCart({ medId: alt.medicineId || alt.medicine_id, qty: 1 });
-                              setMedSearch('');
-                            }}
-                          >
-                            + {tr('Add', 'إضافة')}
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div style={{ padding: '10px 12px', borderRadius: '10px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-soft)' }}>
-                  <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                    {tr('2. Available in Nearby Branches', '2. متاح في الفروع المجاورة')}
-                  </div>
-                  {localAlternatives.nearbyBranches.length === 0 ? (
-                    <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                      {tr('No nearby branch stock reported.', 'لا يوجد رصيد متاح بفروع أخرى.')}
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      {localAlternatives.nearbyBranches.map((br) => (
-                        <div key={br.branchId || br.branch_id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                          <span style={{ color: 'var(--text-primary)' }}>{br.branchName || br.branch_name}</span>
-                          <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{br.qty || br.quantity} {tr('units', 'وحدة')}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
           </div>
 
           {/* Keyboard-First POS Shortcut Hints */}
@@ -1495,7 +1406,7 @@ export default function Sales() {
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                       {localAlternatives.sameGeneric.map((alt) => (
-                        <div key={alt.medicineId || alt.medicine_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
+                        <div key={`${alt.medicineId || alt.medicine_id}-${alt.branch_id || alt.branchId || ''}`} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
                           <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{alt.medicineName || alt.medicine_name}</span>
                           <Button
                             type="button"
@@ -1526,7 +1437,7 @@ export default function Sales() {
                       {localAlternatives.nearbyBranches.map((br) => (
                         <div key={br.branchId || br.branch_id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
                           <span style={{ color: 'var(--text-primary)' }}>{br.branchName || br.branch_name}</span>
-                          <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{br.qty || br.quantity} {tr('units', 'وحدة')}</span>
+                          <span style={{ color: 'var(--text-success)', fontWeight: 700 }}>{br.available_quantity ?? br.qty ?? br.quantity ?? 0} {tr('units', 'وحدة')}</span>
                         </div>
                       ))}
                     </div>

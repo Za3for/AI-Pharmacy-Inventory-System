@@ -248,14 +248,16 @@ export default function M5OperationsPanel({
     const raw = ccScanQuery.trim();
     if (!raw) return;
     const gs1 = parseGs1DataMatrix(raw);
-    const code = String(gs1?.gtin || raw).trim().toLowerCase();
-    const batchMatch = gs1?.batch ? String(gs1.batch).trim().toLowerCase() : '';
+    const code = String(gs1?.ean13 || gs1?.gtin || raw).trim().toLowerCase();
+    const gtinCode = String(gs1?.gtin || '').trim().toLowerCase();
+    const batchMatch = gs1?.batchNumber ? String(gs1.batchNumber).trim().toLowerCase() : '';
     const found = ccBranchBatches.find((inv) => {
       const bc = String(inv.barcode || '').trim().toLowerCase();
       const bn = String(inv.batchNumber || '').trim().toLowerCase();
       const mn = String(inv.medicineName || '').trim().toLowerCase();
-      if (batchMatch && bn === batchMatch && (!bc || bc === code || bc.includes(code))) return true;
-      return (bc && (bc === code || bc.endsWith(code))) || bn === code || mn.includes(raw.toLowerCase());
+      const barcodeMatches = bc && (bc === code || (gtinCode && bc === gtinCode) || bc.endsWith(code));
+      if (batchMatch && bn === batchMatch && (!bc || barcodeMatches)) return true;
+      return barcodeMatches || bn === code || mn.includes(raw.toLowerCase());
     });
     if (!found) {
       setFormError(tr(`No branch batch matched "${raw}".`, `لا توجد تشغيلة مطابقة لـ "${raw}".`));

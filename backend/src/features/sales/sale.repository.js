@@ -166,17 +166,56 @@ const deductInventoryQuantity = async (conn, inventoryId, qty) => {
   );
 };
 
-const createSaleInvoice = async (conn, { branch_id, sold_by, total_amount, notes }) => {
+const createSaleInvoice = async (
+  conn,
+  {
+    branch_id,
+    sold_by,
+    total_amount,
+    notes,
+    idempotency_key = null,
+    payment_method = "cash",
+    cash_amount = 0,
+    card_amount = 0,
+    insurance_copay = 0,
+    insurance_claim = 0,
+    sales_channel = "POS_DIRECT",
+  },
+) => {
   try {
     const [result] = await conn.execute(
-      `INSERT INTO sales (branch_id, sold_by, total_amount, notes)
-       VALUES (?, ?, ?, ?)`,
-      [branch_id, sold_by, total_amount, notes ?? null],
+      `INSERT INTO sales (
+         branch_id, sold_by, total_amount, notes,
+         idempotency_key, payment_method, cash_amount, card_amount,
+         insurance_copay, insurance_claim, sales_channel
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        branch_id,
+        sold_by,
+        total_amount,
+        notes ?? null,
+        idempotency_key ?? null,
+        payment_method || "cash",
+        Number(cash_amount || 0),
+        Number(card_amount || 0),
+        Number(insurance_copay || 0),
+        Number(insurance_claim || 0),
+        sales_channel || "POS_DIRECT",
+      ],
     );
     return result.insertId;
   } catch (error) {
     if (error.code === "ER_NO_SUCH_TABLE") {
       return null;
+    }
+    if (error.code === "ER_BAD_FIELD_ERROR") {
+      const [fallback] = await conn.execute(
+        `INSERT INTO sales (branch_id, sold_by, total_amount, notes)
+         VALUES (?, ?, ?, ?)`,
+        [branch_id, sold_by, total_amount, notes ?? null],
+      );
+      return fallback.insertId;
     }
     throw error;
   }
@@ -204,8 +243,32 @@ const updateMovementReferenceId = async (conn, movementIds, referenceId) => {
   );
 };
 
-const updateSaleInvoiceTotal = async (conn, saleId, totalAmount) => {
+const updateSaleInvoiceTotal = async (conn, saleId, totalAmount, paymentSplit = null) => {
   if (!saleId) return;
+  if (paymentSplit) {
+    try {
+      await conn.execute(
+        `UPDATE sales
+         SET total_amount = ?,
+             cash_amount = ?,
+             card_amount = ?,
+             insurance_copay = ?,
+             insurance_claim = ?
+         WHERE sale_id = ?`,
+        [
+          totalAmount,
+          Number(paymentSplit.cash_amount || 0),
+          Number(paymentSplit.card_amount || 0),
+          Number(paymentSplit.insurance_copay || 0),
+          Number(paymentSplit.insurance_claim || 0),
+          saleId,
+        ],
+      );
+      return;
+    } catch (error) {
+      if (error.code !== "ER_BAD_FIELD_ERROR") throw error;
+    }
+  }
   await conn.execute(`UPDATE sales SET total_amount = ? WHERE sale_id = ?`, [
     totalAmount,
     saleId,
@@ -267,10 +330,10 @@ const findLostSales = async ({ branchId = null, days = 30, limit = 100 } = {}) =
   }));
 };
 
-const findIdempotentSale = async (idempotencyKey, branchId) => {
+const findIdempotentSale = async (idempotencyKey, branchId, executor = pool) => {
   if (!idempotencyKey) return null;
   try {
-    const [rows] = await pool.execute(
+    const [rows] = await executor.execute(
       `SELECT idempotency_key, branch_id, sale_id, response_json
        FROM sale_idempotency_keys
        WHERE idempotency_key = ? AND branch_id = ?
@@ -286,13 +349,35 @@ const findIdempotentSale = async (idempotencyKey, branchId) => {
   }
 };
 
+const reserveIdempotentSaleTx = async (conn, { idempotency_key, branch_id, created_by }) => {
+  if (!idempotency_key) return { alreadyExists: false, existing: null };
+  try {
+    await conn.execute(
+      `INSERT INTO sale_idempotency_keys (branch_id, idempotency_key, sale_id, response_json, created_by)
+       VALUES (?, ?, NULL, '{}', ?)`,
+      [branch_id, idempotency_key, created_by ?? null],
+    );
+    return { alreadyExists: false, existing: null };
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) {
+      return { alreadyExists: false, existing: null };
+    }
+    if (err?.code === "ER_DUP_ENTRY" || err?.errno === 1062) {
+      const existing = await findIdempotentSale(idempotency_key, branch_id, conn);
+      return { alreadyExists: true, existing };
+    }
+    throw err;
+  }
+};
+
 const saveIdempotentSaleTx = async (conn, { idempotency_key, branch_id, sale_id, response, created_by }) => {
   if (!idempotency_key) return;
   try {
     await conn.execute(
-      `INSERT IGNORE INTO sale_idempotency_keys (idempotency_key, branch_id, sale_id, response_json, created_by)
-       VALUES (?, ?, ?, ?, ?)`,
-      [idempotency_key, branch_id, sale_id ?? null, JSON.stringify(response), created_by ?? null],
+      `INSERT INTO sale_idempotency_keys (branch_id, idempotency_key, sale_id, response_json, created_by)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE sale_id = VALUES(sale_id), response_json = VALUES(response_json)`,
+      [branch_id, idempotency_key, sale_id ?? null, JSON.stringify(response), created_by ?? null],
     );
   } catch (err) {
     if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) return;
@@ -312,5 +397,6 @@ module.exports = {
   insertLostSale,
   findLostSales,
   findIdempotentSale,
+  reserveIdempotentSaleTx,
   saveIdempotentSaleTx,
 };

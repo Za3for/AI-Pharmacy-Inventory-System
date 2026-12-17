@@ -1,4 +1,7 @@
 const reportService = require("./report.service");
+const AppError = require("../../shared/errors/app-error");
+const { parsePositiveInt } = require("../../shared/utils/validators");
+const { isValidDateString } = require("../products/product.validator");
 
 const getDashboard = async (req, res) => {
   const data = await reportService.getDashboard(req.validatedQuery, req.user);
@@ -78,9 +81,28 @@ const getAiRoi = async (req, res) => {
 };
 
 const getBranchPnl = async (req, res) => {
-  const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
-  const fromDate = req.query.from ? String(req.query.from).slice(0, 10) : null;
-  const toDate = req.query.to ? String(req.query.to).slice(0, 10) : null;
+  let branchId = null;
+  if (req.query.branch_id !== undefined && req.query.branch_id !== "") {
+    branchId = parsePositiveInt(req.query.branch_id);
+    if (!branchId) throw new AppError("Invalid branch_id query parameter.", 400);
+  }
+  let fromDate = null;
+  if (req.query.from !== undefined && req.query.from !== "") {
+    if (!isValidDateString(req.query.from)) {
+      throw new AppError("from must be a valid YYYY-MM-DD date.", 400);
+    }
+    fromDate = String(req.query.from).trim();
+  }
+  let toDate = null;
+  if (req.query.to !== undefined && req.query.to !== "") {
+    if (!isValidDateString(req.query.to)) {
+      throw new AppError("to must be a valid YYYY-MM-DD date.", 400);
+    }
+    toDate = String(req.query.to).trim();
+  }
+  if (fromDate && toDate && fromDate > toDate) {
+    throw new AppError("from date cannot be after to date.", 400);
+  }
   const data = await reportService.getBranchPnl({ branchId, fromDate, toDate }, req.user);
   return res.status(200).json({
     success: true,
@@ -91,7 +113,11 @@ const getBranchPnl = async (req, res) => {
 };
 
 const getBranchOpex = async (req, res) => {
-  const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
+  let branchId = null;
+  if (req.query.branch_id !== undefined && req.query.branch_id !== "") {
+    branchId = parsePositiveInt(req.query.branch_id);
+    if (!branchId) throw new AppError("Invalid branch_id query parameter.", 400);
+  }
   const items = await reportService.getBranchOpex({ branchId }, req.user);
   return res.status(200).json({
     success: true,

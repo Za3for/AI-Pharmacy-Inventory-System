@@ -31,6 +31,9 @@ const openShift = async ({ branch_id, opening_cash = 0, notes = null }, user) =>
   });
 
   return withTransaction(pool, async (conn) => {
+    if (typeof shiftRepository.lockUserForShiftOpenTx === "function") {
+      await shiftRepository.lockUserForShiftOpenTx(conn, user.userId);
+    }
     const existing = await shiftRepository.lockLatestOpenShiftByUserForUpdate(conn, user.userId);
     if (existing) {
       throw new AppError(
@@ -105,6 +108,7 @@ const closeShift = async ({ shift_id, actual_cash, notes = null }, user) => {
     const { cash_sales, cash_returns } = await shiftRepository.computeShiftNetCashMovementsTx(
       conn,
       {
+        shiftId: shift.shift_id,
         branchId: shift.branch_id,
         openedBy: shift.opened_by,
         openedAt: shift.opened_at,

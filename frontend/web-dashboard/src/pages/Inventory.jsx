@@ -198,9 +198,17 @@ export default function Inventory() {
         await createSupplierReturn({
           branch_id: Number(item.branchId || item.branch_id),
           supplier_id: Number(actionSupplierId),
-          batch_id: Number(item.batchId || item.batch_id),
-          quantity: qty,
-          reason: actionNotes.trim() || 'Supplier return',
+          reason: tab === 'returnWindow' ? 'near_expiry' : 'overstock',
+          notes: actionNotes.trim() || null,
+          items: [
+            {
+              batch_id: Number(item.batchId || item.batch_id),
+              quantity: qty,
+              ...(Number(item.purchasePrice || item.purchase_price) >= 0
+                ? { unit_cost: Number(item.purchasePrice || item.purchase_price) }
+                : {}),
+            },
+          ],
         });
         setNotice(
           tr(

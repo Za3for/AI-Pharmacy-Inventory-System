@@ -1,6 +1,13 @@
 const complianceService = require("./compliance.service");
+const AppError = require("../../shared/errors/app-error");
+const { parsePositiveInt } = require("../../shared/utils/validators");
 
-const parseOptionalBranchId = (raw) => (raw ? Number(raw) : null);
+const parseOptionalBranchId = (raw) => {
+  if (raw === undefined || raw === "") return null;
+  const parsed = parsePositiveInt(raw);
+  if (!parsed) throw new AppError("Invalid branch_id query parameter.", 400);
+  return parsed;
+};
 
 const getEtaReceiptsQueue = async (req, res) => {
   const items = await complianceService.getEtaReceiptsQueue(parseOptionalBranchId(req.query.branch_id), req.user);

@@ -507,8 +507,8 @@ const findMedicineAlternatives = async (medicineId, branchId = null) => {
        WHERE m.is_active = TRUE
          AND m.medicine_id <> ?
          AND (
-           LOWER(TRIM(COALESCE(m.active_ingredient, ''))) = LOWER(?)
-           OR LOWER(TRIM(COALESCE(m.generic_name, ''))) = LOWER(?)
+           m.active_ingredient = ?
+           OR m.generic_name = ?
          )
          ${branchFilter}
        GROUP BY m.medicine_id, m.medicine_name, active_ingredient, m.unit, i.branch_id, br.branch_name

@@ -46,15 +46,16 @@ const ensureM12Schema = async (conn) => {
       }
     }
 
-    // 2. Offline-First POS Idempotency Registry (prevents duplicate offline sync)
+    // 2. Offline-First POS Idempotency Registry (composite PK prevents cross-branch collisions)
     await conn.query(
       `CREATE TABLE IF NOT EXISTS sale_idempotency_keys (
-         idempotency_key VARCHAR(128) PRIMARY KEY,
          branch_id INT NOT NULL,
+         idempotency_key VARCHAR(128) NOT NULL,
          sale_id INT NULL,
          response_json JSON NOT NULL,
          created_by INT NULL,
          created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+         PRIMARY KEY (branch_id, idempotency_key),
          INDEX idx_sale_idem_branch_date (branch_id, created_at)
        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     );

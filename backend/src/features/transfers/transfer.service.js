@@ -483,6 +483,51 @@ const completeTransfer = async (transferId, user) => {
     await transferRepository.updateTransferStatus(conn, transferId, "completed", {
       completed: true,
     });
+
+    // HIGH-03: Law 127/1955 — record inter-entity settlement when source and destination have distinct tax IDs
+    try {
+      const [brRows] = await conn.execute(
+        `SELECT branch_id, tax_registration_no FROM branches WHERE branch_id IN (?, ?)`,
+        [transfer.source_branch_id, transfer.destination_branch_id],
+      );
+      const taxMap = new Map((brRows || []).map((r) => [Number(r.branch_id), r.tax_registration_no || null]));
+      const srcTax = taxMap.get(Number(transfer.source_branch_id));
+      const dstTax = taxMap.get(Number(transfer.destination_branch_id));
+      if (srcTax && dstTax && srcTax !== dstTax) {
+        const [[costRow]] = await conn.execute(
+          `SELECT COALESCE(SUM(ti.quantity * COALESCE(b.purchase_price, 0)), 0) AS total_cost
+           FROM transfer_items ti
+           INNER JOIN batches b ON b.batch_id = ti.batch_id
+           WHERE ti.transfer_id = ?`,
+          [transferId],
+        );
+        await conn.execute(
+          `INSERT INTO inter_entity_settlements (
+             transfer_id, source_branch_id, destination_branch_id,
+             source_tax_no, destination_tax_no, total_cost_value, status
+           )
+           VALUES (?, ?, ?, ?, ?, ?, 'pending')`,
+          [
+            transferId,
+            transfer.source_branch_id,
+            transfer.destination_branch_id,
+            srcTax,
+            dstTax,
+            Number(costRow?.total_cost || 0),
+          ],
+        );
+      }
+    } catch (err) {
+      if (
+        err?.code !== "ER_NO_SUCH_TABLE" &&
+        err?.code !== "ER_BAD_FIELD_ERROR" &&
+        err?.errno !== 1146 &&
+        err?.errno !== 1054
+      ) {
+        throw err;
+      }
+    }
+
     await auditLogger.logAudit(
       {
         userId: user.userId,

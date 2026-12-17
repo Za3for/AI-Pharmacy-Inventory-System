@@ -736,13 +736,18 @@ const getBranchPnlReport = async ({ branchId = null, fromDate = null, toDate = n
 
   let opexRows = [];
   try {
+    const startMonth = startDate.slice(0, 7);
+    const endMonth = endDate.slice(0, 7);
     const [rows] = await pool.execute(
       `SELECT branch_id, COALESCE(SUM(amount), 0) AS total_opex
        FROM branch_opex
-       WHERE created_at BETWEEN ? AND ?
+       WHERE (
+         (period_month IS NOT NULL AND period_month BETWEEN ? AND ?)
+         OR (period_month IS NULL AND created_at BETWEEN ? AND ?)
+       )
          ${branchId ? "AND branch_id = ?" : ""}
        GROUP BY branch_id`,
-      [startTs, endTs, ...branchParams],
+      [startMonth, endMonth, startTs, endTs, ...branchParams],
     );
     opexRows = rows;
   } catch (err) {

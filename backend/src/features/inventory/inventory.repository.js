@@ -886,13 +886,14 @@ const findReturnWindowBatches = async ({ branchId = null, minDays = 90, maxDays 
  * M7.1: Dead / non-moving stock (in-stock batches with no sale movement in the last `idleDays`).
  */
 const findDeadStockItems = async ({ branchId = null, idleDays = 90, limit = 200 } = {}) => {
+  const safeIdleDays = Number.isInteger(Number(idleDays)) && Number(idleDays) > 0 ? Number(idleDays) : 90;
   const conditions = [`i.quantity > 0`, `b.expiry_date > CURDATE()`];
-  const params = [Number(idleDays)];
+  const params = [safeIdleDays];
   if (branchId) {
     conditions.push(`i.branch_id = ?`);
     params.push(branchId);
   }
-  params.push(Number(limit));
+  params.push(safeIdleDays, Number(limit));
 
   const [rows] = await pool.execute(
     `SELECT
@@ -923,7 +924,7 @@ const findDeadStockItems = async ({ branchId = null, idleDays = 90, limit = 200 
        GROUP BY sm.branch_id, sb.medicine_id
      ) ls ON ls.branch_id = i.branch_id AND ls.medicine_id = m.medicine_id
      WHERE ${conditions.join(" AND ")}
-       AND (ls.last_sale_date IS NULL OR ls.last_sale_date < DATE_SUB(CURDATE(), INTERVAL ${Number(idleDays)} DAY))
+       AND (ls.last_sale_date IS NULL OR ls.last_sale_date < DATE_SUB(CURDATE(), INTERVAL ? DAY))
      ORDER BY tied_capital DESC, days_idle DESC
      LIMIT ?`,
     params,

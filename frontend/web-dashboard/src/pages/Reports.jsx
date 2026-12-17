@@ -100,6 +100,8 @@ export default function Reports() {
     }
   };
 
+  const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
+
   useEffect(() => {
     if (!isPnlTab || dateRangeInvalid) return;
     let active = true;
@@ -131,8 +133,6 @@ export default function Reports() {
       { revenue: 0, cogs: 0, scrapLoss: 0, opex: 0, netProfit: 0, bleedingCount: 0 },
     );
   }, [pnlRows]);
-
-  const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate);
 
   const toLocalDateKey = (iso) => {
     if (!iso) return '';

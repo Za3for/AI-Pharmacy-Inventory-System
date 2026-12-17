@@ -1,3 +1,5 @@
+import QRCode from 'qrcode';
+
 const escapeHtml = (value) =>
   String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -6,39 +8,28 @@ const escapeHtml = (value) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+/**
+ * Generates a real, ISO/IEC 18004 scannable QR Code SVG synchronously via `qrcode`.
+ */
 const buildQrSvg = (seedText = '') => {
-  const size = 21;
-  const cells = [];
-  let h = 2166136261;
-  for (let i = 0; i < seedText.length; i += 1) {
-    h ^= seedText.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  const isFinder = (r, c) =>
-    (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
-  const finderOn = (r, c) => {
-    const lr = r >= size - 7 ? r - (size - 7) : r;
-    const lc = c >= size - 7 ? c - (size - 7) : c;
-    if (lr === 0 || lr === 6 || lc === 0 || lc === 6) return true;
-    if (lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4) return true;
-    return false;
-  };
-  for (let r = 0; r < size; r += 1) {
-    for (let c = 0; c < size; c += 1) {
-      let on = false;
-      if (isFinder(r, c)) {
-        on = finderOn(r, c);
-      } else {
-        h ^= (r * 31 + c * 17) & 0xff;
-        h = Math.imul(h, 16777619);
-        on = (h >>> 3) % 2 === 0;
-      }
-      if (on) {
-        cells.push(`<rect x="${c * 4}" y="${r * 4}" width="4" height="4" fill="#0f172a"/>`);
+  const payload = String(seedText || 'AUTONOMIX-POS');
+  try {
+    const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
+    const count = qr.modules.size;
+    const quiet = 2;
+    const total = count + quiet * 2;
+    const cells = [];
+    for (let r = 0; r < count; r += 1) {
+      for (let c = 0; c < count; c += 1) {
+        if (qr.modules.get(r, c)) {
+          cells.push(`<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1" fill="#0f172a"/>`);
+        }
       }
     }
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#ffffff"/>${cells.join('')}</svg>`;
+  } catch {
+    return '';
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 ${size * 4} ${size * 4}" shape-rendering="crispEdges">${cells.join('')}</svg>`;
 };
 
 const buildBarcodeSvg = (codeText = '') => {
@@ -286,11 +277,18 @@ export function printBarcodeSticker({
   </div>
   ${buildBarcodeSvg(code)}
   <div class="code">${escapeHtml(code)}</div>
-  <script>window.onload = function(){ window.print(); };</script>
 </body>
 </html>`;
   win.document.open();
   win.document.write(html);
   win.document.close();
+  setTimeout(() => {
+    try {
+      win.focus();
+      win.print();
+    } catch {
+      // ignore print dialog cancel
+    }
+  }, 150);
   return true;
 }

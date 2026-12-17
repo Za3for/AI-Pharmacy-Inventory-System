@@ -72,21 +72,45 @@ const insertCashLedgerEntryTx = async (
   return result.insertId;
 };
 
+const lockUserForShiftOpenTx = async (conn, userId) => {
+  await conn.execute(`SELECT user_id FROM users WHERE user_id = ? FOR UPDATE`, [userId]);
+};
+
+const recordShiftCashMovementIfOpenTx = async (
+  conn,
+  { branch_id, user_id, entry_type, amount, reference_type = null, reference_id = null, notes = null },
+) => {
+  try {
+    const openShift = await lockLatestOpenShiftByUserForUpdate(conn, user_id);
+    if (!openShift || Number(openShift.branch_id) !== Number(branch_id)) return null;
+    return insertCashLedgerEntryTx(conn, {
+      shift_id: openShift.shift_id,
+      branch_id,
+      entry_type,
+      amount: Number(Number(amount || 0).toFixed(2)),
+      reference_type,
+      reference_id,
+      notes,
+      created_by: user_id,
+    });
+  } catch (err) {
+    if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) return null;
+    throw err;
+  }
+};
+
 /**
- * Computes net cash movement during a shift window for the cashier's branch from stock_movements.
+ * CRIT-05: Computes net drawer cash movements strictly from `cash_ledger` for the shift
+ * (excludes card, insurance claims, and delivery COD so cashiers never face false shortages).
  */
-const computeShiftNetCashMovementsTx = async (conn, { branchId, openedBy, openedAt }) => {
+const computeShiftNetCashMovementsTx = async (conn, { shiftId }) => {
   const [[row]] = await conn.execute(
     `SELECT
-       COALESCE(SUM(CASE WHEN sm.movement_type = 'sale' THEN sm.quantity * b.selling_price ELSE 0 END), 0) AS cash_sales,
-       COALESCE(SUM(CASE WHEN sm.movement_type = 'return' THEN sm.quantity * b.selling_price ELSE 0 END), 0) AS cash_returns
-     FROM stock_movements sm
-     INNER JOIN batches b ON b.batch_id = sm.batch_id
-     WHERE sm.branch_id = ?
-       AND sm.performed_by = ?
-       AND sm.movement_type IN ('sale', 'return')
-       AND sm.created_at >= ?`,
-    [branchId, openedBy, openedAt],
+       COALESCE(SUM(CASE WHEN entry_type = 'sale_cash' THEN amount ELSE 0 END), 0) AS cash_sales,
+       COALESCE(SUM(CASE WHEN entry_type IN ('return_cash', 'petty_expense') THEN amount ELSE 0 END), 0) AS cash_returns
+     FROM cash_ledger
+     WHERE shift_id = ?`,
+    [shiftId],
   );
   return {
     cash_sales: Number(row?.cash_sales || 0),
@@ -153,10 +177,12 @@ const findShifts = async ({ branchId = null, status = null, limit = 50 } = {}) =
 
 module.exports = {
   findOpenShiftByUser,
+  lockUserForShiftOpenTx,
   lockShiftForUpdate,
   lockLatestOpenShiftByUserForUpdate,
   createShiftTx,
   insertCashLedgerEntryTx,
+  recordShiftCashMovementIfOpenTx,
   computeShiftNetCashMovementsTx,
   closeShiftTx,
   findShifts,

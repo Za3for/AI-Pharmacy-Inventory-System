@@ -874,37 +874,41 @@ class SqlInventoryRepository:
         where_sql = " AND ".join(where)
         lim = int(max(1, min(limit, 50)))
 
-        for qty_col, val_expr in (
-            ("requested_quantity", "COALESCE(SUM(l.estimated_value), 0)"),
-            ("quantity", "COALESCE(SUM(l.estimated_value), 0)"),
-            ("requested_quantity", "COALESCE(SUM(l.requested_quantity * COALESCE(bp.avg_price, 0)), 0)"),
-            ("quantity", "COALESCE(SUM(l.quantity * COALESCE(bp.avg_price, 0)), 0)"),
+        for name_expr in (
+            "COALESCE(m.medicine_name, MAX(l.medicine_name), 'Unknown')",
+            "COALESCE(m.medicine_name, 'Unknown')",
         ):
-            try:
-                rows = self._query(
-                    f"SELECT l.medicine_id, m.medicine_name, COUNT(*) AS lost_events_count, "
-                    f"COALESCE(SUM(l.{qty_col}), 0) AS lost_units, {val_expr} AS estimated_lost_value "
-                    "FROM lost_sales_log l "
-                    "JOIN medicines m ON m.medicine_id = l.medicine_id "
-                    "LEFT JOIN (SELECT medicine_id, AVG(selling_price) AS avg_price FROM batches WHERE selling_price > 0 GROUP BY medicine_id) bp "
-                    "  ON bp.medicine_id = l.medicine_id "
-                    f"WHERE {where_sql} "
-                    "GROUP BY l.medicine_id, m.medicine_name "
-                    f"ORDER BY lost_units DESC, estimated_lost_value DESC LIMIT {lim}",
-                    params,
-                )
-                return [
-                    {
-                        "medicine_id": str(r["medicine_id"]),
-                        "medicine_name": str(r["medicine_name"]),
-                        "lost_events_count": int(r["lost_events_count"] or 0),
-                        "lost_units": round(float(r["lost_units"] or 0.0), 2),
-                        "estimated_lost_value": round(float(r["estimated_lost_value"] or 0.0), 2),
-                    }
-                    for r in rows
-                ]
-            except Exception:
-                continue
+            for qty_col, val_expr in (
+                ("requested_quantity", "COALESCE(SUM(l.estimated_value), 0)"),
+                ("quantity", "COALESCE(SUM(l.estimated_value), 0)"),
+                ("requested_quantity", "COALESCE(SUM(l.requested_quantity * COALESCE(bp.avg_price, 0)), 0)"),
+                ("quantity", "COALESCE(SUM(l.quantity * COALESCE(bp.avg_price, 0)), 0)"),
+            ):
+                try:
+                    rows = self._query(
+                        f"SELECT l.medicine_id, {name_expr} AS medicine_name, COUNT(*) AS lost_events_count, "
+                        f"COALESCE(SUM(l.{qty_col}), 0) AS lost_units, {val_expr} AS estimated_lost_value "
+                        "FROM lost_sales_log l "
+                        "LEFT JOIN medicines m ON m.medicine_id = l.medicine_id "
+                        "LEFT JOIN (SELECT medicine_id, AVG(selling_price) AS avg_price FROM batches WHERE selling_price > 0 GROUP BY medicine_id) bp "
+                        "  ON bp.medicine_id = l.medicine_id "
+                        f"WHERE {where_sql} "
+                        "GROUP BY l.medicine_id, m.medicine_name "
+                        f"ORDER BY lost_units DESC, estimated_lost_value DESC LIMIT {lim}",
+                        params,
+                    )
+                    return [
+                        {
+                            "medicine_id": str(r["medicine_id"]),
+                            "medicine_name": str(r["medicine_name"]),
+                            "lost_events_count": int(r["lost_events_count"] or 0),
+                            "lost_units": round(float(r["lost_units"] or 0.0), 2),
+                            "estimated_lost_value": round(float(r["estimated_lost_value"] or 0.0), 2),
+                        }
+                        for r in rows
+                    ]
+                except Exception:
+                    continue
         return []
 
     def get_medicine_alternatives(
@@ -1121,7 +1125,7 @@ class SqlInventoryRepository:
 
         claims_by_branch: dict[str, float] = {}
         for sql_try in (
-            "SELECT branch_id, COALESCE(SUM(claim_amount - COALESCE(paid_amount, 0)), 0) AS overdue "
+            "SELECT branch_id, COALESCE(SUM(claim_amount - COALESCE(collected_amount, 0)), 0) AS overdue "
             "FROM insurance_claims WHERE status IN ('pending', 'overdue', 'submitted') AND created_at <= %s GROUP BY branch_id",
             "SELECT branch_id, COALESCE(SUM(insurance_claim), 0) AS overdue "
             "FROM sales WHERE insurance_claim > 0 AND created_at <= %s GROUP BY branch_id",

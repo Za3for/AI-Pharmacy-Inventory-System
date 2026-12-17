@@ -64,7 +64,7 @@ describe("Milestone M8 — Offline Idempotency, ETA Queue, Insurance Claims & De
       (err) => err.statusCode === 403,
     );
 
-    complianceRepository.markEtaReceiptRetried = async () => {};
+    complianceRepository.markEtaReceiptRetried = async () => 1;
     auditLogger.logAudit = async () => {};
     const retried = await complianceService.retryEtaReceipt(10, { userId: 1, roleName: "admin", branchId: null });
     assert.equal(retried.status, "submitted");

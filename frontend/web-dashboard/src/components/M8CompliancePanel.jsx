@@ -8,12 +8,14 @@ import {
   retryEtaReceipt,
   settleDeliveryOrder,
 } from '../services/pharmacyApi';
+import { canApprove, getUser } from '../services/authStore';
 import { usePreferences } from '../services/preferences';
 import { AsyncState, Button, Card, StatusBadge } from './ui';
 import { formatDateTime } from '../utils/dateUtils';
 
 export default function M8CompliancePanel() {
   const { lang, tr } = usePreferences();
+  const canMutateCompliance = canApprove(getUser());
   const [subTab, setSubTab] = useState('eta'); // 'eta' | 'delivery' | 'insurance'
   const [etaItems, setEtaItems] = useState([]);
   const [deliveryItems, setDeliveryItems] = useState([]);
@@ -30,7 +32,7 @@ export default function M8CompliancePanel() {
       const [etaRes, delRes, insRes] = await Promise.all([
         getEtaReceiptsQueue().catch(() => ({ items: [] })),
         getDeliverySettlements().catch(() => ({ items: [] })),
-        getInsuranceClaimsAging().catch(() => ({ items: [] })),
+        canMutateCompliance ? getInsuranceClaimsAging().catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
       ]);
       setEtaItems(etaRes.items || []);
       setDeliveryItems(delRes.items || []);
@@ -196,19 +198,24 @@ export default function M8CompliancePanel() {
                 <tbody>
                   {etaItems.map((r) => {
                     const id = r.id ?? r.queue_id;
-                    const failed = String(r.status || '').toLowerCase() === 'failed';
+                    const statusLower = String(r.status || 'pending').toLowerCase();
+                    const canRetry = canMutateCompliance && ['failed', 'pending'].includes(statusLower);
+                    const isCreditNote =
+                      String(r.receipt_type || '').toUpperCase() === 'CREDIT_NOTE' || Boolean(r.is_credit_note);
                     return (
                       <tr key={id}>
                         <td>
                           <div style={{ fontWeight: 700 }}>#{r.sale_id || id}</div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>{r.uuid || 'Pending UUID'}</div>
+                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+                            {r.receipt_uuid || r.uuid || 'Pending UUID'}
+                          </div>
                         </td>
-                        <td>{r.is_credit_note ? tr('Credit Note', 'إشعار دائن') : tr('e-Receipt', 'إيصال بيع')}</td>
+                        <td>{isCreditNote ? tr('Credit Note', 'إشعار دائن') : tr('e-Receipt', 'إيصال بيع')}</td>
                         <td>EGP {Number(r.total_amount || 0).toFixed(2)}</td>
                         <td><StatusBadge status={r.status || 'pending'} /></td>
                         <td>{formatDateTime(r.updated_at || r.created_at, lang)}</td>
                         <td>
-                          {failed ? (
+                          {canRetry ? (
                             <Button
                               variant="secondary"
                               style={{ padding: '4px 10px', fontSize: '12px' }}

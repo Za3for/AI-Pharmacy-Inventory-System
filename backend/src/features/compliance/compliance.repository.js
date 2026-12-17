@@ -118,12 +118,14 @@ const findEtaQueueById = async (queueId) => {
 };
 
 const markEtaReceiptRetried = async (queueId) => {
-  await pool.execute(
+  const [result] = await pool.execute(
     `UPDATE eta_receipts_queue
      SET status = 'submitted', retry_count = retry_count + 1, last_error = NULL
-     WHERE queue_id = ?`,
+     WHERE queue_id = ?
+       AND status IN ('pending', 'failed')`,
     [queueId],
   );
+  return result.affectedRows;
 };
 
 const findDeliverySettlements = async ({ branchId = null, limit = 100 } = {}) => {

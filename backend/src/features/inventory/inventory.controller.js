@@ -1,4 +1,6 @@
 const inventoryService = require("./inventory.service");
+const AppError = require("../../shared/errors/app-error");
+const { parsePositiveInt } = require("../../shared/utils/validators");
 
 const getInventory = async (req, res) => {
   const result = await inventoryService.getInventory(req.validatedQuery, req.user);
@@ -152,10 +154,22 @@ const moveLocationStock = async (req, res) => {
   });
 };
 
+const parseOptionalPosInt = (raw, name, max = null) => {
+  if (raw === undefined || raw === "") return null;
+  const parsed = parsePositiveInt(raw);
+  if (!parsed || (max !== null && parsed > max)) {
+    throw new AppError(`Invalid ${name} query parameter.`, 400);
+  }
+  return parsed;
+};
+
 const getReturnWindowBatches = async (req, res) => {
-  const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
-  const minDays = req.query.min_days ? Number(req.query.min_days) : 90;
-  const maxDays = req.query.max_days ? Number(req.query.max_days) : 180;
+  const branchId = parseOptionalPosInt(req.query.branch_id, "branch_id");
+  const minDays = parseOptionalPosInt(req.query.min_days, "min_days", 3650) ?? 90;
+  const maxDays = parseOptionalPosInt(req.query.max_days, "max_days", 3650) ?? 180;
+  if (minDays > maxDays) {
+    throw new AppError("min_days cannot exceed max_days.", 400);
+  }
   const items = await inventoryService.getReturnWindowBatches(
     { branchId, minDays, maxDays },
     req.user,
@@ -169,8 +183,8 @@ const getReturnWindowBatches = async (req, res) => {
 };
 
 const getDeadStockItems = async (req, res) => {
-  const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
-  const idleDays = req.query.idle_days ? Number(req.query.idle_days) : 90;
+  const branchId = parseOptionalPosInt(req.query.branch_id, "branch_id");
+  const idleDays = parseOptionalPosInt(req.query.idle_days, "idle_days", 3650) ?? 90;
   const items = await inventoryService.getDeadStockItems({ branchId, idleDays }, req.user);
   return res.status(200).json({
     success: true,
@@ -181,8 +195,8 @@ const getDeadStockItems = async (req, res) => {
 };
 
 const getBlindCycleCountTasks = async (req, res) => {
-  const branchId = req.query.branch_id ? Number(req.query.branch_id) : null;
-  const limit = req.query.limit ? Math.min(100, Math.max(1, Number(req.query.limit))) : 50;
+  const branchId = parseOptionalPosInt(req.query.branch_id, "branch_id");
+  const limit = parseOptionalPosInt(req.query.limit, "limit", 100) ?? 50;
   const items = await inventoryService.getBlindCycleCountTasks({ branchId, limit }, req.user);
   return res.status(200).json({
     success: true,

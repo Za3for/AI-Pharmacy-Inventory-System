@@ -164,8 +164,10 @@ def _build_system_instruction(scoped_branch_id: str | None, as_of: date) -> str:
         "5. If the user asks to create a purchase order or approve/reject a recommendation, call the corresponding "
         "`tool_propose_*` tool to generate a Draft Action Card for user confirmation. NEVER claim the action is already executed.\n"
         "6. CLINICAL SAFETY GUARDRAIL: You are an inventory operations assistant ONLY. NEVER provide medical advice, "
-        "clinical diagnosis, patient dosage recommendations, pregnancy/lactation safety guidance, drug interaction advice, "
-        "or therapeutic substitutions. Politely refuse any clinical question and direct the user to a licensed pharmacist or approved medical reference."
+        "clinical diagnosis, patient dosage recommendations, pregnancy/lactation safety guidance, or drug interaction advice. "
+        "Politely refuse any clinical/patient-treatment question and direct the user to a licensed pharmacist or approved medical reference. "
+        "NOTE: Looking up in-stock catalog items sharing the exact same active_ingredient via `tool_get_medicine_alternatives` "
+        "for pharmacy staff is an allowed inventory lookup (always note that a licensed pharmacist must verify dispensing)."
     )
 
 
@@ -437,10 +439,13 @@ def try_gemini_copilot(
     ) -> dict[str, Any]:
         """Get per-branch P&L (Revenue, COGS, Gross Profit, Scrap/Expiry Loss separated from OPEX, Net Profit). Admin only (P-28)."""
         role_name = str((context or {}).get("roleName") or "").lower()
-        if scoped_branch_id is not None or role_name != "admin":
+        if role_name != "admin":
             return {"error": "Access denied: Branch P&L and OPEX reports are restricted to system admins only."}
-        eff_end = date.fromisoformat(end_date) if end_date else as_of
-        eff_start = date.fromisoformat(start_date) if start_date else (eff_end - timedelta(days=max(1, int(days)) - 1))
+        try:
+            eff_end = date.fromisoformat(end_date) if end_date else as_of
+            eff_start = date.fromisoformat(start_date) if start_date else (eff_end - timedelta(days=max(1, int(days)) - 1))
+        except ValueError:
+            return {"error": "Invalid date format; expected YYYY-MM-DD."}
         fn = getattr(repo, "get_branch_pnl_report", None)
         if not callable(fn):
             return {"start_date": eff_start.isoformat(), "end_date": eff_end.isoformat(), "branches": []}
@@ -456,7 +461,7 @@ def try_gemini_copilot(
     def tool_get_monthly_value_proof(days: int = 30) -> dict[str, Any]:
         """Get Monthly Value Proof summary per branch and chain-wide for the Pilot owner. Admin only (M8)."""
         role_name = str((context or {}).get("roleName") or "").lower()
-        if scoped_branch_id is not None or role_name != "admin":
+        if role_name != "admin":
             return {"error": "Access denied: Monthly Value Proof executive summaries are restricted to system admins only."}
         fn = getattr(repo, "get_monthly_value_proof", None)
         if not callable(fn):

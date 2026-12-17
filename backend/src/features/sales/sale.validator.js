@@ -187,58 +187,6 @@ const validateSaleReturn = (req, res, next) => {
     }
   }
 
-  // M8.1: Optional offline Idempotency-Key + payment split + channel fields
-  const rawIdem = req.headers?.["idempotency-key"] ?? req.body.idempotency_key;
-  if (rawIdem !== undefined && rawIdem !== null && String(rawIdem).trim() !== "") {
-    const cleanIdem = String(rawIdem).trim();
-    if (cleanIdem.length > 128) {
-      errors.push("idempotency_key must not exceed 128 characters.");
-    } else {
-      sanitized.idempotency_key = cleanIdem;
-    }
-  }
-
-  const allowedPayments = ["cash", "card", "insurance", "delivery", "split"];
-  if (req.body.payment_method !== undefined && req.body.payment_method !== null) {
-    const pm = String(req.body.payment_method).trim().toLowerCase();
-    if (!allowedPayments.includes(pm)) {
-      errors.push(`payment_method must be one of: ${allowedPayments.join(", ")}.`);
-    } else {
-      sanitized.payment_method = pm;
-    }
-  }
-
-  const allowedChannels = ["POS_DIRECT", "ONLINE_APP", "DELIVERY"];
-  if (req.body.sales_channel !== undefined && req.body.sales_channel !== null) {
-    const ch = String(req.body.sales_channel).trim().toUpperCase();
-    if (!allowedChannels.includes(ch)) {
-      errors.push(`sales_channel must be one of: ${allowedChannels.join(", ")}.`);
-    } else {
-      sanitized.sales_channel = ch;
-    }
-  }
-
-  for (const numField of ["cash_amount", "card_amount", "insurance_copay", "insurance_claim"]) {
-    if (req.body[numField] !== undefined && req.body[numField] !== null) {
-      const val = Number(req.body[numField]);
-      if (!Number.isFinite(val) || val < 0) {
-        errors.push(`${numField} must be a non-negative number.`);
-      } else {
-        sanitized[numField] = Number(val.toFixed(2));
-      }
-    }
-  }
-
-  for (const strField of ["insurer_name", "policy_number", "rider_name"]) {
-    if (req.body[strField] !== undefined && req.body[strField] !== null) {
-      if (typeof req.body[strField] !== "string" || req.body[strField].trim().length > 150) {
-        errors.push(`${strField} must be a string up to 150 characters.`);
-      } else if (req.body[strField].trim()) {
-        sanitized[strField] = req.body[strField].trim();
-      }
-    }
-  }
-
   if (errors.length > 0) {
     return next(new AppError("Validation failed", 400, errors));
   }

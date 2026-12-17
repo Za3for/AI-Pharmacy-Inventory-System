@@ -8,12 +8,26 @@ const getEtaReceiptsQueue = async (branchId, user) => {
   return complianceRepository.findEtaQueue({ branchId: scopedBranchId });
 };
 
+const sanitizeNotes = (notes) => {
+  if (notes === undefined || notes === null) return null;
+  if (typeof notes !== "string" || notes.trim().length > 500) {
+    throw new AppError("notes must be a string up to 500 characters.", 400);
+  }
+  return notes.trim() || null;
+};
+
 const retryEtaReceipt = async (queueId, user) => {
   const row = await complianceRepository.findEtaQueueById(queueId);
   if (!row) throw new AppError("ETA receipt queue entry not found.", 404);
   resolveScopedBranchId(user, row.branch_id);
+  if (!["pending", "failed"].includes(String(row.status || "").toLowerCase())) {
+    throw new AppError(`ETA receipt with status '${row.status}' cannot be retried.`, 400);
+  }
 
-  await complianceRepository.markEtaReceiptRetried(queueId);
+  const affected = await complianceRepository.markEtaReceiptRetried(queueId);
+  if (!affected) {
+    throw new AppError("ETA receipt is no longer eligible for retry.", 400);
+  }
   await auditLogger.logAudit({
     userId: user.userId,
     action: "ETA_RECEIPT_RETRIED",
@@ -43,10 +57,11 @@ const settleDeliveryOrder = async (custodyId, { settled_amount, notes = null } =
     throw new AppError("settled_amount must be a non-negative number.", 400);
   }
 
+  const cleanNotes = sanitizeNotes(notes);
   const affected = await complianceRepository.settleDelivery(custodyId, {
     settledAmount: Number(amount.toFixed(2)),
     settledBy: user.userId,
-    notes,
+    notes: cleanNotes,
   });
   if (!affected) {
     throw new AppError("Delivery custody record is already settled.", 400);
@@ -80,10 +95,11 @@ const collectInsuranceClaim = async (claimId, { collected_amount, notes = null }
     throw new AppError("collected_amount must be a non-negative number.", 400);
   }
 
+  const cleanNotes = sanitizeNotes(notes);
   const affected = await complianceRepository.collectInsuranceClaim(claimId, {
     collectedAmount: Number(amount.toFixed(2)),
     collectedBy: user.userId,
-    notes,
+    notes: cleanNotes,
   });
   if (!affected) {
     throw new AppError("Insurance claim is already collected.", 400);

@@ -10,6 +10,7 @@ const productRepository = require("../products/product.repository");
 const inventoryRepository = require("../inventory/inventory.repository");
 const saleRepository = require("./sale.repository");
 const complianceRepository = require("../compliance/compliance.repository");
+const shiftRepository = require("../shifts/shift.repository");
 
 const getSales = async (filters, user) => {
   const scopedBranchId = resolveScopedBranchId(user, filters.branchId ?? null);
@@ -68,11 +69,30 @@ const recordSale = async (
   }
 
   return withTransaction(pool, async (conn) => {
+    // CRIT-06: Reserve Idempotency-Key atomically inside the transaction to prevent TOCTOU double-deduction
+    if (idempotency_key && typeof saleRepository.reserveIdempotentSaleTx === "function") {
+      const reserved = await saleRepository.reserveIdempotentSaleTx(conn, {
+        idempotency_key,
+        branch_id: targetBranchId,
+        created_by: user.userId,
+      });
+      if (reserved.alreadyExists && reserved.existing && Object.keys(reserved.existing).length > 0) {
+        return { ...reserved.existing, idempotent_replay: true };
+      }
+    }
+
     const saleId = await saleRepository.createSaleInvoice(conn, {
       branch_id: targetBranchId,
       sold_by: user.userId,
       total_amount: 0,
       notes: notes ?? null,
+      idempotency_key,
+      payment_method,
+      cash_amount: cash_amount ?? 0,
+      card_amount,
+      insurance_copay,
+      insurance_claim,
+      sales_channel,
     });
 
     const allocations = [];
@@ -246,7 +266,67 @@ const recordSale = async (
       }
     }
 
-    await saleRepository.updateSaleInvoiceTotal(conn, saleId, grandTotal);
+    // HIGH-02 & CRIT-04: Reconcile and persist exact payment split against server-computed grandTotal
+    const explicitSplitProvided =
+      cash_amount !== undefined ||
+      Number(card_amount || 0) > 0 ||
+      Number(insurance_copay || 0) > 0 ||
+      Number(insurance_claim || 0) > 0;
+
+    let resolvedCash = Number(cash_amount || 0);
+    let resolvedCard = Number(card_amount || 0);
+    const resolvedCopay = Number(insurance_copay || 0);
+    const resolvedClaim = Number(insurance_claim || 0);
+
+    if (resolvedClaim > grandTotal + 0.01) {
+      throw new AppError(
+        `insurance_claim (${resolvedClaim}) cannot exceed sale total (${grandTotal}).`,
+        400,
+      );
+    }
+
+    if (!explicitSplitProvided) {
+      if (payment_method === "cash") resolvedCash = grandTotal;
+      else if (payment_method === "card") resolvedCard = grandTotal;
+    } else {
+      const splitSum = Number((resolvedCash + resolvedCard + resolvedCopay + resolvedClaim).toFixed(2));
+      if (payment_method === "split" && Math.abs(splitSum - grandTotal) > 0.01) {
+        throw new AppError(
+          `Split payment sum (${splitSum}) must equal sale total (${grandTotal}).`,
+          400,
+        );
+      }
+      if (splitSum > grandTotal + 0.01) {
+        throw new AppError(
+          `Payment split total (${splitSum}) cannot exceed sale total (${grandTotal}).`,
+          400,
+        );
+      }
+    }
+
+    await saleRepository.updateSaleInvoiceTotal(conn, saleId, grandTotal, {
+      cash_amount: resolvedCash,
+      card_amount: resolvedCard,
+      insurance_copay: resolvedCopay,
+      insurance_claim: resolvedClaim,
+    });
+
+    // CRIT-05: Record actual cash collected in drawer (cash + cash copay, NEVER card/claim/delivery COD) into cash_ledger
+    const drawerCashIn =
+      payment_method === "delivery" || sales_channel === "DELIVERY"
+        ? 0
+        : Number((resolvedCash + (payment_method === "insurance" ? resolvedCopay : 0)).toFixed(2));
+    if (drawerCashIn > 0 && typeof shiftRepository.recordShiftCashMovementIfOpenTx === "function") {
+      await shiftRepository.recordShiftCashMovementIfOpenTx(conn, {
+        branch_id: targetBranchId,
+        user_id: user.userId,
+        entry_type: "sale_cash",
+        amount: drawerCashIn,
+        reference_type: "sale",
+        reference_id: saleId,
+        notes: `Sale #${saleId || ""} (${payment_method})`.trim(),
+      });
+    }
 
     // M8.1: Enqueue async ETA e-Receipt (UUID + QR) without blocking POS
     const etaReceipt = await complianceRepository.enqueueEtaReceiptTx(conn, {
@@ -403,13 +483,42 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
       notes: notes ?? "Customer return (quarantined for inspection)",
     });
 
+    const refundAmount = Number((quantity * Number(batch.selling_price)).toFixed(2));
+
+    // MED-01: Enqueue ETA CREDIT_NOTE for customer return
+    const etaCreditNote = await complianceRepository.enqueueEtaReceiptTx(conn, {
+      branch_id: targetBranchId,
+      sale_id: movementId,
+      receipt_type: "CREDIT_NOTE",
+      total_amount: refundAmount,
+    });
+
+    // CRIT-05: Record cash refund in open shift's cash_ledger
+    if (refundAmount > 0 && typeof shiftRepository.recordShiftCashMovementIfOpenTx === "function") {
+      await shiftRepository.recordShiftCashMovementIfOpenTx(conn, {
+        branch_id: targetBranchId,
+        user_id: user.userId,
+        entry_type: "return_cash",
+        amount: refundAmount,
+        reference_type: "sale_return",
+        reference_id: movementId,
+        notes: notes ?? "Customer cash refund",
+      });
+    }
+
     await auditLogger.logAudit(
       {
         userId: user.userId,
         action: "SALE_RETURN_RECORDED",
         entityType: "sale_return",
         entityId: movementId,
-        details: { branch_id: targetBranchId, batch_id, quantity, quarantine_location_id: quarantineLocationId },
+        details: {
+          branch_id: targetBranchId,
+          batch_id,
+          quantity,
+          quarantine_location_id: quarantineLocationId,
+          eta_credit_note_uuid: etaCreditNote.receipt_uuid,
+        },
       },
       conn,
     );
@@ -420,7 +529,9 @@ const recordReturn = async ({ branch_id, batch_id, quantity, notes }, user) => {
       batch_id,
       quantity,
       quarantine_location_id: quarantineLocationId,
-      refund_amount: Number((quantity * Number(batch.selling_price)).toFixed(2)),
+      refund_amount: refundAmount,
+      eta_uuid: etaCreditNote.receipt_uuid,
+      qr_payload: etaCreditNote.qr_payload,
     };
   });
 };

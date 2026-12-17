@@ -1,15 +1,27 @@
 const crypto = require("crypto");
 const env = require("../../config/env");
+const AppError = require("../errors/app-error");
 
 const ALGO = "aes-256-gcm";
 const IV_LEN = 12;
+const HKDF_INFO = Buffer.from("autonomix-eta-client-secret-v1", "utf8");
 
 const deriveKey = () => {
-  const master = (process.env.ETA_ENCRYPTION_KEY || env.jwt.secret || "").trim();
-  if (!master) {
+  const dedicated = (process.env.ETA_ENCRYPTION_KEY || "").trim();
+  if (dedicated) {
+    return Buffer.from(crypto.hkdfSync("sha256", Buffer.from(dedicated, "utf8"), Buffer.alloc(0), HKDF_INFO, 32));
+  }
+  if (env.nodeEnv === "production") {
+    throw new AppError(
+      "ETA_ENCRYPTION_KEY environment variable must be configured in production before storing or decrypting ETA secrets.",
+      503,
+    );
+  }
+  const fallback = (env.jwt.secret || "").trim();
+  if (!fallback) {
     throw new Error("Missing encryption secret material.");
   }
-  return crypto.createHash("sha256").update(master, "utf8").digest();
+  return Buffer.from(crypto.hkdfSync("sha256", Buffer.from(fallback, "utf8"), Buffer.alloc(0), HKDF_INFO, 32));
 };
 
 const encryptSecret = (plaintext) => {
