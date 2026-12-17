@@ -910,7 +910,7 @@ const findDeadStockItems = async ({ branchId = null, idleDays = 90, limit = 200 
        b.purchase_price,
        b.selling_price,
        ROUND(i.quantity * b.purchase_price, 2) AS tied_capital,
-       COALESCE(DATEDIFF(CURDATE(), ls.last_sale_date), DATEDIFF(CURDATE(), i.created_at), ?) AS days_idle
+       COALESCE(DATEDIFF(CURDATE(), ls.last_sale_date), ?) AS days_idle
      FROM inventory i
      INNER JOIN branches br ON br.branch_id = i.branch_id AND br.is_active = TRUE
      INNER JOIN batches b ON b.batch_id = i.batch_id
