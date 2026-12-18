@@ -7,7 +7,7 @@ validated with Pydantic so no business constants are hard-coded inside algorithm
 from __future__ import annotations
 
 import json
-from datetime import timezone, tzinfo
+from datetime import timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Generic, Literal, TypeVar
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -20,12 +20,15 @@ DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "policy_c
 
 
 def resolve_timezone(name: str) -> tzinfo:
-    """Resolve an IANA timezone, with a built-in UTC fallback on Windows."""
+    """Resolve an IANA timezone, with built-in fallbacks on Windows without tzdata."""
     try:
         return ZoneInfo(name)
     except ZoneInfoNotFoundError:
-        if name.upper() in {"UTC", "ETC/UTC", "GMT"}:
+        upper = name.upper()
+        if upper in {"UTC", "ETC/UTC", "GMT"}:
             return timezone.utc
+        if upper == "AFRICA/CAIRO":
+            return timezone(timedelta(hours=2), "Africa/Cairo")
         raise
 
 
