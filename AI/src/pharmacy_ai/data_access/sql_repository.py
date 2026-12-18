@@ -37,6 +37,7 @@ from .models import (
 DEFAULT_CONFIRMED_TRANSFER_STATUSES = ("approved", "in_transit")
 OPEN_PURCHASE_STATUSES = ("approved", "ordered", "partially_received")
 _SIGN = {
+    "opening_stock": 1,
     "purchase": 1,
     "transfer_in": 1,
     "return": 1,
