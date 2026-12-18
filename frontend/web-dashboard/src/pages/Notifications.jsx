@@ -61,8 +61,11 @@ export default function Notifications() {
       .finally(() => {
         if (active) setLoading(false);
       });
+    const onRealtime = () => load();
+    window.addEventListener('realtime-event', onRealtime);
     return () => {
       active = false;
+      window.removeEventListener('realtime-event', onRealtime);
     };
   }, []);
 

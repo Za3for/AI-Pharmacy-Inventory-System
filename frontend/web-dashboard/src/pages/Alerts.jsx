@@ -15,10 +15,15 @@ export default function Alerts() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    getAlerts()
-      .then(setData)
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+    const loadAlerts = () => {
+      getAlerts()
+        .then(setData)
+        .catch((err) => setError(err.message))
+        .finally(() => setLoading(false));
+    };
+    loadAlerts();
+    window.addEventListener('realtime-event', loadAlerts);
+    return () => window.removeEventListener('realtime-event', loadAlerts);
   }, []);
 
   const summary = data?.summary;

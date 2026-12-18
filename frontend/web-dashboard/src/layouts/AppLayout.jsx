@@ -4,6 +4,7 @@ import { Activity, ArrowLeftRight, Building2, LayoutDashboard, MessageSquare, Pi
 import Sidebar from '../components/Sidebar';
 import Navbar from '../components/Navbar';
 import { canManageAdmin, getUser } from '../services/authStore';
+import { startRealtimeStream } from '../services/realtimeStream';
 import { usePreferences } from '../services/preferences';
 
 export default function AppLayout() {
@@ -28,6 +29,8 @@ export default function AppLayout() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [location.pathname]);
+
+  useEffect(() => startRealtimeStream(), []);
 
   useEffect(() => {
     if (!sidebarOpen) return undefined;

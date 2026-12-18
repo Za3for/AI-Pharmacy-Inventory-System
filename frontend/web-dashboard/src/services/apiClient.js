@@ -1,8 +1,6 @@
-import { mockRequest } from './mockApi';
 import { clearSession, getToken } from './authStore';
 
 const BASE_URL = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '';
-const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 let redirectingToLogin = false;
 
 const GET_CACHE_TTL_MS = 15_000;
@@ -48,8 +46,6 @@ export function clearApiCache() {
 }
 
 export async function apiRequest(path, options = {}) {
-  if (USE_MOCK) return mockRequest(path, options);
-
   const method = String(options.method || 'GET').toUpperCase();
   const token = getToken();
   const cacheable = isCacheableGet(path, options);
