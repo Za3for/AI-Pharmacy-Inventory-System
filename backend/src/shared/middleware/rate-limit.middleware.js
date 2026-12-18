@@ -1,8 +1,9 @@
-const { rateLimit, MemoryStore } = require("express-rate-limit");
+const { rateLimit } = require("express-rate-limit");
 const AppError = require("../errors/app-error");
+const redisClient = require("../utils/redis-client");
 
-const createLimiter = ({ windowMs, limit, message }) => {
-  const store = new MemoryStore();
+const createLimiter = ({ windowMs, limit, message, prefix = "api" }) => {
+  const store = redisClient.createRateLimitStore({ prefix, windowMs });
 
   const middleware = rateLimit({
     windowMs,

@@ -11,6 +11,10 @@ const {
 const notificationRepo = require("../notifications/notification.repository");
 const monitoringRepo = require("./monitoring.repository");
 const auditRepo = require("../audits/audit.repository");
+const externalAlerts = require("../../shared/utils/external-alerts");
+const redisClient = require("../../shared/utils/redis-client");
+
+const SCHEDULER_LOCK_KEY = "autonomix:lock:monitoring_cycle";
 
 let timerHandle = null;
 let bootTimerHandle = null;
@@ -108,6 +112,11 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
   }
 
   isCycleRunning = true;
+  const lockAcquired = await redisClient.acquireLock(SCHEDULER_LOCK_KEY, 300);
+  if (!lockAcquired) {
+    isCycleRunning = false;
+    return { skipped: true, reason: "Monitoring cycle lock held by another instance" };
+  }
   const startedAt = new Date();
   const runKey = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
@@ -292,6 +301,17 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
       })
       .catch(() => {});
 
+    if (criticalCount > 0) {
+      externalAlerts
+        .dispatchCriticalAlert({
+          title: `تنبيه حرج من مراقبة المخزون (${criticalCount} حرج) | Critical AI Inventory Alert`,
+          message: `تم رصد ${criticalCount} تنبيه حرج من إجمالي ${alertsToUpsert.length} تنبيه و${recs.length} توصية بانتظار المراجعة.`,
+          severity: "Critical",
+          metadata: { criticalCount, totalAlerts: alertsToUpsert.length, recommendations: recs.length },
+        })
+        .catch(() => {});
+    }
+
     return {
       success: true,
       duration_ms: totalDuration,
@@ -319,6 +339,7 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
     return { success: false, error: err.message };
   } finally {
     isCycleRunning = false;
+    await redisClient.releaseLock(SCHEDULER_LOCK_KEY).catch(() => {});
   }
 }
 

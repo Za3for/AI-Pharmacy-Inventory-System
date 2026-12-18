@@ -48,9 +48,10 @@ const getPilotKpis = async ({ branchId = null, days = 30 } = {}, user) => {
   const scopedBranchId = resolveScopedBranchId(user, branchId ?? null);
   const windowDays = Math.min(365, Math.max(7, Number(days) || 30));
   const branchParam = scopedBranchId ? [scopedBranchId] : [];
+  const readDb = pool.readPool || pool;
 
   // 1. Forecast vs Actual (baseline moving average from previous window vs current window)
-  const [forecastRows] = await pool.execute(
+  const [forecastRows] = await readDb.execute(
     `SELECT
        m.medicine_id,
        COALESCE(curr.qty, 0) AS actual_demand,
@@ -92,7 +93,7 @@ const getPilotKpis = async ({ branchId = null, days = 30 } = {}, user) => {
   const forecastAccuracy = computeForecastAccuracy(forecastRows);
 
   // 2. Stockout Rate
-  const [[stockoutRow]] = await pool.execute(
+  const [[stockoutRow]] = await readDb.execute(
     `SELECT
        COUNT(*) AS total_skus,
        SUM(CASE WHEN usable_qty <= 0 THEN 1 ELSE 0 END) AS stockout_skus
@@ -112,7 +113,7 @@ const getPilotKpis = async ({ branchId = null, days = 30 } = {}, user) => {
   const stockoutRatePct = totalSkus > 0 ? Number(((stockoutSkus / totalSkus) * 100).toFixed(2)) : 0;
 
   // 3. Expiry Loss Value (written-off scrap/expired) & Near-Expiry Exposure Value (next 90 days)
-  const [[lossRow]] = await pool.execute(
+  const [[lossRow]] = await readDb.execute(
     `SELECT COALESCE(SUM(sm.quantity * b.purchase_price), 0) AS expiry_loss_value
      FROM stock_movements sm
      INNER JOIN batches b ON b.batch_id = sm.batch_id
@@ -121,7 +122,7 @@ const getPilotKpis = async ({ branchId = null, days = 30 } = {}, user) => {
        ${scopedBranchId ? "AND sm.branch_id = ?" : ""}`,
     [windowDays, ...branchParam],
   );
-  const [[exposureRow]] = await pool.execute(
+  const [[exposureRow]] = await readDb.execute(
     `SELECT COALESCE(SUM(i.quantity * b.purchase_price), 0) AS near_expiry_exposure_value
      FROM inventory i
      INNER JOIN batches b ON b.batch_id = i.batch_id
@@ -133,7 +134,7 @@ const getPilotKpis = async ({ branchId = null, days = 30 } = {}, user) => {
   );
 
   // 4. Recommendation Acceptance Rate
-  const [[recRow]] = await pool.execute(
+  const [[recRow]] = await readDb.execute(
     `SELECT
        COUNT(*) AS total_recs,
        SUM(CASE WHEN status IN ('approved','executed') THEN 1 ELSE 0 END) AS accepted_recs,
@@ -151,7 +152,7 @@ const getPilotKpis = async ({ branchId = null, days = 30 } = {}, user) => {
   let dismissedAlerts = 0;
   let resolvedAlerts = 0;
   try {
-    const [[alertRow]] = await pool.execute(
+    const [[alertRow]] = await readDb.execute(
       `SELECT
          SUM(CASE WHEN LOWER(status) IN ('dismissed','false_positive','ignored') THEN 1 ELSE 0 END) AS dismissed_alerts,
          SUM(CASE WHEN LOWER(status) IN ('dismissed','false_positive','ignored','resolved','acknowledged','actioned') THEN 1 ELSE 0 END) AS resolved_alerts

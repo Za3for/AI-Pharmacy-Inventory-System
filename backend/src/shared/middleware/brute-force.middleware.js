@@ -1,4 +1,5 @@
 const AppError = require("../errors/app-error");
+const redisClient = require("../utils/redis-client");
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
@@ -41,13 +42,25 @@ const getActiveLock = (email, ip) => {
 /**
  * Middleware that blocks login attempts for temporarily locked accounts/IPs.
  */
-const bruteForceGuard = (req, res, next) => {
+const bruteForceGuard = async (req, res, next) => {
   const email = req.body?.email;
   if (!email) {
     return next();
   }
 
-  const remainingMs = getActiveLock(email, req.ip);
+  let remainingMs = getActiveLock(email, req.ip);
+  if (remainingMs === 0 && redisClient.isConfigured()) {
+    try {
+      const key = `autonomix:bf:${buildKeys(email, req.ip)[0]}`;
+      const raw = await redisClient.get(key);
+      if (Number(raw || 0) >= MAX_FAILED_ATTEMPTS) {
+        remainingMs = LOCKOUT_DURATION_MS;
+      }
+    } catch {
+      // fall back to local memory map
+    }
+  }
+
   if (remainingMs > 0) {
     const retryAfterSeconds = Math.ceil(remainingMs / 1000);
     res.setHeader("Retry-After", String(retryAfterSeconds));
@@ -94,6 +107,12 @@ const recordFailedLogin = async (email, ip = "unknown", options = {}) => {
     if (count > maxFailures) {
       maxFailures = count;
     }
+
+    if (redisClient.isConfigured()) {
+      redisClient
+        .incrWithExpiry(`autonomix:bf:${key}`, Math.ceil(LOCKOUT_DURATION_MS / 1000))
+        .catch(() => {});
+    }
   }
 
   if (applyDelay && maxFailures >= 2 && maxFailures < MAX_FAILED_ATTEMPTS) {
@@ -113,6 +132,9 @@ const recordFailedLogin = async (email, ip = "unknown", options = {}) => {
 const clearFailedLogins = (email, ip = "unknown") => {
   for (const key of buildKeys(email, ip)) {
     attemptsStore.delete(key);
+    if (redisClient.isConfigured()) {
+      redisClient.del(`autonomix:bf:${key}`).catch(() => {});
+    }
   }
 };
 

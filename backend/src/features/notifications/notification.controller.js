@@ -1,5 +1,6 @@
 const AppError = require("../../shared/errors/app-error");
 const { parsePositiveInt } = require("../../shared/utils/validators");
+const realtimeHub = require("../../shared/utils/realtime-hub");
 const notificationService = require("./notification.service");
 
 const getNotifications = async (req, res) => {
@@ -74,8 +75,11 @@ const clearNotifications = async (req, res) => {
   });
 };
 
+const streamNotifications = (req, res) => realtimeHub.subscribe(req, res);
+
 module.exports = {
   getNotifications,
+  streamNotifications,
   markRead,
   markAllRead,
   deleteNotification,
