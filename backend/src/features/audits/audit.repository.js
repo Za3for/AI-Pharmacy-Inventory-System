@@ -1,10 +1,19 @@
 const fs = require("fs");
 const path = require("path");
 const pool = require("../../config/db");
+const env = require("../../config/env");
+const AppError = require("../../shared/errors/app-error");
 
 const FALLBACK_FILE = path.resolve(__dirname, "../../../data/audits_store.json");
 
+function isEphemeralFallbackAllowed() {
+  return (process.env.NODE_ENV || env.nodeEnv) !== "production";
+}
+
 function readFallbackStore() {
+  if (!isEphemeralFallbackAllowed()) {
+    return { audits: [], events: [], findings: [], recommendations: [], validations: [], approvals: [] };
+  }
   try {
     if (!fs.existsSync(FALLBACK_FILE)) {
       return { audits: [], events: [], findings: [], recommendations: [], validations: [], approvals: [] };
@@ -16,6 +25,12 @@ function readFallbackStore() {
 }
 
 function writeFallbackStore(store) {
+  if (!isEphemeralFallbackAllowed()) {
+    throw new AppError(
+      "Audit tables are not initialized in MySQL; ephemeral JSON fallback is disabled in production.",
+      503,
+    );
+  }
   try {
     fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true });
     fs.writeFileSync(FALLBACK_FILE, JSON.stringify(store, null, 2), "utf8");
@@ -29,6 +44,12 @@ async function tryDb(fn, fallbackFn) {
     return await fn();
   } catch (err) {
     if (err?.code === "ER_NO_SUCH_TABLE" || err?.errno === 1146) {
+      if (!isEphemeralFallbackAllowed()) {
+        throw new AppError(
+          "Audit tables are missing in MySQL; ephemeral local JSON storage is disabled in production.",
+          503,
+        );
+      }
       return fallbackFn();
     }
     throw err;

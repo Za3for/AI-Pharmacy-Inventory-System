@@ -5,6 +5,7 @@ const pool = require("../../config/db");
 const env = require("../../config/env");
 const AppError = require("../../shared/errors/app-error");
 const auditLogger = require("../../shared/utils/audit-logger");
+const mailer = require("../../shared/utils/mailer");
 const { withTransaction } = require("../../shared/utils/branch-scope");
 const {
   recordFailedLogin,
@@ -140,12 +141,28 @@ const forgotPassword = async (email) => {
     },
   );
 
+  let mailResult = { sent: false, provider: "none" };
+  try {
+    mailResult = await mailer.sendPasswordResetEmail({
+      to: user.email,
+      fullName: user.full_name,
+      resetToken,
+    });
+  } catch (mailErr) {
+    console.error("[auth.forgotPassword] Failed to send password reset email:", mailErr?.message || mailErr);
+    mailResult = { sent: false, provider: "error" };
+  }
+
   await auditLogger.logAudit({
     userId: user.user_id,
     action: "PASSWORD_RESET_REQUESTED",
     entityType: "user",
     entityId: user.user_id,
-    details: { email: user.email },
+    details: {
+      email: user.email,
+      email_delivered: Boolean(mailResult?.sent),
+      mail_provider: mailResult?.provider || "none",
+    },
   });
 
   // Fail-closed: only expose reset_token in automated tests or explicit local dev opt-in.
