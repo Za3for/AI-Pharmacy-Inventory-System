@@ -21,10 +21,10 @@ Instead of relying on manual spreadsheets or reactive restocking, the system con
 - **Live Web Dashboard:** [https://ai-pharmacy-inventory-system-one.vercel.app](https://ai-pharmacy-inventory-system-one.vercel.app)
 - **Customer Isolation Architecture (Dedicated DB per Chain):** Each pharmacy group (2–5+ branches) runs on its own isolated MySQL database instance and credentials. Demo environments are strictly separated from production (`ALLOW_DEMO_SEED` is rejected automatically when `NODE_ENV=production`).
 - **Credentials & Secrets:** Never commit credentials to Git or documentation. Configure all secrets via environment variables (`.env` locally, Railway/Vercel Variables in cloud):
-  - Backend: see [`backend/.env.example`](./backend/.env.example) (`DB_*`, `JWT_SECRET`, `ETA_ENCRYPTION_KEY`, `AI_AGENT_API_KEY`, `INITIAL_ADMIN_SETUP_SECRET`).
+  - Backend: see [`backend/.env.example`](./backend/.env.example) (`DB_*`, `JWT_SECRET`, `ETA_ENCRYPTION_KEY`, `AI_AGENT_API_KEY`, `ADMIN_SETUP_SECRET`).
   - AI Service: see [`AI/.env.example`](./AI/.env.example) (`DB_*` using read-only `ai_agents_ro`, `GEMINI_API_KEY`, `AI_AGENT_API_KEY`).
   - Frontend: see [`frontend/web-dashboard/.env.example`](./frontend/web-dashboard/.env.example) (`VITE_API_URL`, `VITE_USE_MOCK=false`).
-- **Bootstrap First Admin:** Use `POST /api/auth/setup-admin` with `INITIAL_ADMIN_SETUP_SECRET` (locks permanently after the first admin is created). For local development demo data only, run `ALLOW_DEMO_SEED=true npm run seed:demo` (blocked in production).
+- **Bootstrap First Admin:** Use `POST /api/auth/setup-admin` with `ADMIN_SETUP_SECRET` (locks permanently after the first admin is created). For local development demo data only, run `ALLOW_DEMO_SEED=true npm run seed:demo` (blocked in production).
 
 ---
 

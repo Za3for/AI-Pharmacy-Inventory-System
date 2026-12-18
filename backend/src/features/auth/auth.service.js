@@ -315,6 +315,7 @@ const setupInitialAdmin = async ({
       userId: created.user_id,
       roleId: created.role_id,
       branchId: resolvedBranchId,
+      tv: 1,
     },
     env.jwt.secret,
     {

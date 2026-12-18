@@ -1,4 +1,4 @@
-const { execFile } = require("child_process");
+const { execFile, spawnSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const { promisify } = require("util");
@@ -12,7 +12,50 @@ const AI_DIR = path.join(ROOT_DIR, "AI");
 const FRONTEND_DIST = path.join(ROOT_DIR, "frontend", "web-dashboard", "dist", "index.html");
 const REPORTS_DIR = path.join(ROOT_DIR, "reports", "system-simulation");
 const STORE_PATH = path.join(ROOT_DIR, "backend", "data", "simulation_runs.json");
-const MYSQLDUMP_FALLBACK = "C:\\Program Files\\MySQL\\MySQL Server 9.7\\bin\\mysqldump.exe";
+const MYSQLDUMP_WIN_CANDIDATES = [
+  "C:\\Program Files\\MySQL\\MySQL Server 9.7\\bin\\mysqldump.exe",
+  "C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysqldump.exe",
+  "C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqldump.exe",
+];
+
+/**
+ * Cross-platform mysqldump binary resolver (Linux/Railway PATH first, env override,
+ * and Windows fallback only on win32).
+ */
+const resolveMysqldumpBinary = ({
+  envPath = process.env.MYSQLDUMP_PATH,
+  platform = process.platform,
+  existsFn = fs.existsSync,
+  spawnFn = spawnSync,
+} = {}) => {
+  const explicit = String(envPath || "").trim();
+  if (explicit) {
+    if (existsFn(explicit)) return explicit;
+    return null;
+  }
+
+  // Try PATH via `which` (Linux/macOS/Railway) or `where` (Windows)
+  const lookupCmd = platform === "win32" ? "where" : "which";
+  try {
+    const res = spawnFn(lookupCmd, ["mysqldump"], { encoding: "utf8", timeout: 3000 });
+    if (res && res.status === 0 && res.stdout) {
+      const firstLine = String(res.stdout).split(/\r?\n/).map((s) => s.trim()).find(Boolean);
+      if (firstLine) return firstLine;
+    }
+  } catch {
+    // ignore lookup error and continue to standard candidates
+  }
+
+  const candidates =
+    platform === "win32"
+      ? MYSQLDUMP_WIN_CANDIDATES
+      : ["/usr/bin/mysqldump", "/usr/local/bin/mysqldump", "/usr/bin/mariadb-dump"];
+
+  for (const candidate of candidates) {
+    if (existsFn(candidate)) return candidate;
+  }
+  return null;
+};
 
 const ensureSimulationTable = async () => {
   await pool.execute(
@@ -135,7 +178,8 @@ const probeInfrastructure = async () => {
     chatbotHealthy = false;
   }
 
-  const mysqldumpAvailable = fs.existsSync(MYSQLDUMP_FALLBACK);
+  const mysqldumpBin = resolveMysqldumpBinary();
+  const mysqldumpAvailable = Boolean(mysqldumpBin);
 
   return {
     checkedAt: new Date().toISOString(),
@@ -218,13 +262,14 @@ const runPythonSimulation = async () => {
 
 const runDumpIntegrityCheck = async () => {
   const t0 = Date.now();
-  if (!fs.existsSync(MYSQLDUMP_FALLBACK)) {
+  const mysqldumpBin = resolveMysqldumpBinary();
+  if (!mysqldumpBin) {
     return {
       id: "TEST_8_BACKUP_AND_RESTORE",
       name: "Backup & Restore Integrity Check",
       status: "BLOCKED",
       durationMs: Date.now() - t0,
-      blocker: "mysqldump binary not found and Cloud Backup Storage is not configured.",
+      blocker: "mysqldump binary not found in PATH or MYSQLDUMP_PATH, and Cloud Backup Storage is not configured.",
       checks: { mysqldump_available: false, cloud_backup_configured: false },
     };
   }
@@ -237,7 +282,7 @@ const runDumpIntegrityCheck = async () => {
 
   try {
     const { stdout } = await execFileAsync(
-      MYSQLDUMP_FALLBACK,
+      mysqldumpBin,
       [
         `--host=${env.db.host}`,
         `--port=${env.db.port}`,
@@ -650,6 +695,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  resolveMysqldumpBinary,
   probeInfrastructure,
   runFullSimulation,
   getSimulationRuns,
