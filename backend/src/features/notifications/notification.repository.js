@@ -1,4 +1,5 @@
 const pool = require("../../config/db");
+const realtimeHub = require("../../shared/utils/realtime-hub");
 
 const findForUser = async ({
   userId,
@@ -72,6 +73,22 @@ const createNotification = async (
      VALUES (?, ?, ?, ?, ?, ?, ?, FALSE)`,
     [branch_id, user_id, role_name, title, message, entity_type, entity_id],
   );
+  realtimeHub.publish({
+    event: "notification_created",
+    branchId: branch_id,
+    userId: user_id,
+    roleName: role_name,
+    data: {
+      notification_id: result.insertId,
+      branch_id,
+      role_name,
+      title,
+      message,
+      entity_type,
+      entity_id,
+      created_at: new Date().toISOString(),
+    },
+  });
   return result.insertId;
 };
 

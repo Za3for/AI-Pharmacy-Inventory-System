@@ -8,6 +8,7 @@ const router = express.Router();
 router.use(authenticateToken);
 
 router.get("/", notificationController.getNotifications);
+router.get("/stream", notificationController.streamNotifications);
 router.patch("/read-all", notificationController.markAllRead);
 router.patch("/:id/read", validateIdParam("id"), notificationController.markRead);
 router.delete("/", notificationController.clearNotifications);
