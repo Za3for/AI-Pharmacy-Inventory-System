@@ -254,11 +254,17 @@ def test_med01_load_effective_policy_config_validates_keys_independently():
 
 
 def test_gemini_fallback_model_candidates_and_transient_detection():
-    from pharmacy_ai.chatbot.llm_copilot import _build_model_candidates, _is_transient_model_error
+    from pharmacy_ai.chatbot.llm_copilot import (
+        DEFAULT_GEMINI_MODEL,
+        _build_model_candidates,
+        _is_transient_model_error,
+    )
 
+    assert DEFAULT_GEMINI_MODEL == "gemini-2.5-flash"
     candidates = _build_model_candidates("gemini-3.5-flash-lite")
     assert candidates[0] == "gemini-3.5-flash-lite"
     assert "gemini-2.5-flash" in candidates
+    assert _is_transient_model_error(RuntimeError("ClientError: 404 NOT_FOUND")) is True
     assert _is_transient_model_error(RuntimeError("ServerError: 503 UNAVAILABLE")) is True
     assert _is_transient_model_error(RuntimeError("429 RESOURCE_EXHAUSTED")) is True
     assert _is_transient_model_error(ValueError("Invalid API key")) is False
