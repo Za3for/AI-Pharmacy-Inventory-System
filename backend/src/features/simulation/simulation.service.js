@@ -199,12 +199,24 @@ const probeInfrastructure = async () => {
       enabled: logBin === "ON",
       format: binlogFormat,
     },
-    backup: {
-      mysqldumpAvailable,
-      cloudStorageConfigured: false,
-      automatedRetentionConfigured: false,
-      status: mysqldumpAvailable ? "LOCAL_DUMP_ONLY" : "NOT_CONFIGURED",
-    },
+    backup: (() => {
+      const cloudStorageConfigured = Boolean(process.env.BACKUP_STORAGE_BUCKET);
+      const automatedRetentionConfigured =
+        String(process.env.BACKUP_CRON_ENABLED || "").toLowerCase() === "true" ||
+        fs.existsSync(path.join(ROOT_DIR, ".github", "workflows", "daily-db-backup.yml"));
+      const status =
+        cloudStorageConfigured && automatedRetentionConfigured
+          ? "AUTOMATED_CLOUD_BACKUP"
+          : mysqldumpAvailable
+            ? "LOCAL_DUMP_ONLY"
+            : "NOT_CONFIGURED";
+      return {
+        mysqldumpAvailable,
+        cloudStorageConfigured,
+        automatedRetentionConfigured,
+        status,
+      };
+    })(),
     aiServices: {
       chatbotHealthy,
       pythonCliAvailable: fs.existsSync(path.join(AI_DIR, "run_audit_cli.py")),

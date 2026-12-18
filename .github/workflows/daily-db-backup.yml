@@ -1,0 +1,60 @@
+name: Daily MySQL Backup
+
+on:
+  schedule:
+    # 01:00 UTC = 03:00 AM Cairo Time (daily)
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+    inputs:
+      tenant_slug:
+        description: "Pharmacy chain slug (e.g. pilot-chain-1)"
+        required: false
+        default: "production"
+
+jobs:
+  backup:
+    name: Automated MySQL Dump & Off-Site Upload
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check backup secrets configuration
+        id: check_secrets
+        env:
+          MYSQLHOST: ${{ secrets.BACKUP_DB_HOST }}
+          MYSQL_BACKUP_USER: ${{ secrets.BACKUP_DB_USER }}
+          MYSQL_BACKUP_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+          MYSQLDATABASE: ${{ secrets.BACKUP_DB_NAME }}
+        run: |
+          if [ -z "${MYSQLHOST}" ] || [ -z "${MYSQL_BACKUP_USER}" ] || [ -z "${MYSQL_BACKUP_PASSWORD}" ] || [ -z "${MYSQLDATABASE}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Daily backup skipped — configure GitHub Secrets: BACKUP_DB_HOST, BACKUP_DB_PORT, BACKUP_DB_USER, BACKUP_DB_PASSWORD, BACKUP_DB_NAME (and optional BACKUP_STORAGE_BUCKET + BACKUP_ENCRYPTION_PASSPHRASE)."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install mysql-client
+        if: steps.check_secrets.outputs.configured == 'true'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y mysql-client
+
+      - name: Run consistent MySQL backup
+        if: steps.check_secrets.outputs.configured == 'true'
+        env:
+          MYSQLHOST: ${{ secrets.BACKUP_DB_HOST }}
+          MYSQLPORT: ${{ secrets.BACKUP_DB_PORT }}
+          MYSQL_BACKUP_USER: ${{ secrets.BACKUP_DB_USER }}
+          MYSQL_BACKUP_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+          MYSQLDATABASE: ${{ secrets.BACKUP_DB_NAME }}
+          TENANT_SLUG: ${{ github.event.inputs.tenant_slug || 'production' }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          BACKUP_STORAGE_BUCKET: ${{ secrets.BACKUP_STORAGE_BUCKET }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.BACKUP_AWS_REGION }}
+          AWS_ENDPOINT_URL: ${{ secrets.BACKUP_AWS_ENDPOINT_URL }}
+          BACKUP_OUT_DIR: ${{ runner.temp }}/autonomix-backups
+        run: |
+          chmod +x scripts/backup-mysql.sh
+          ./scripts/backup-mysql.sh

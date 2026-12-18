@@ -341,39 +341,47 @@ const getAuditProgress = async (auditId) => {
   return { audit, events };
 };
 
-const getAuditFindings = async (auditId, user = null) => {
+const getAuditFindings = async (auditId, user) => {
   await getAuditById(auditId);
   const rows = await auditRepository.findAuditFindings(auditId);
-  if (user && user.roleName !== "admin") {
-    if (!user.branchId) return [];
-    return rows.filter((f) => Number(f.branch_id) === Number(user.branchId));
+  if (!user || user.roleName !== "admin") {
+    if (!user?.branchId) return [];
+    const targetBranch = Number(user.branchId);
+    return rows.filter((f) => Number(f.branch_id) === targetBranch);
   }
   return rows;
 };
 
-const getAuditRecommendations = async (auditId, user = null) => {
+const getAuditRecommendations = async (auditId, user) => {
   await getAuditById(auditId);
   const rows = await auditRepository.findAuditRecommendations(auditId);
-  if (user && user.roleName !== "admin") {
-    if (!user.branchId) return [];
+  if (!user || user.roleName !== "admin") {
+    if (!user?.branchId) return [];
+    const targetBranch = Number(user.branchId);
     return rows.filter(
       (r) =>
-        Number(r.destination_branch_id) === Number(user.branchId) ||
-        Number(r.source_branch_id) === Number(user.branchId),
+        Number(r.destination_branch_id) === targetBranch ||
+        Number(r.source_branch_id) === targetBranch,
     );
   }
   return rows;
 };
 
-const getAuditValidation = async (auditId, user = null) => {
+const getAuditValidation = async (auditId, user) => {
   await getAuditById(auditId);
   const rows = await auditRepository.findAuditValidations(auditId);
-  if (user && user.roleName !== "admin") {
-    if (!user.branchId) return [];
+  if (!user || user.roleName !== "admin") {
+    if (!user?.branchId) return [];
+    const targetBranch = Number(user.branchId);
     const allowedIds = new Set(
-      (await getAuditRecommendations(auditId, user)).map((r) => r.recommendation_id),
+      (await getAuditRecommendations(auditId, user)).map((r) => String(r.recommendation_id)),
     );
-    return rows.filter((v) => allowedIds.has(v.recommendation_id));
+    return rows.filter((v) => {
+      if (v.branch_id !== undefined && v.branch_id !== null && Number(v.branch_id) !== targetBranch) {
+        return false;
+      }
+      return allowedIds.has(String(v.recommendation_id));
+    });
   }
   return rows;
 };
