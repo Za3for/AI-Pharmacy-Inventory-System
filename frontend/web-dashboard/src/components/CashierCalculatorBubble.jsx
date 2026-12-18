@@ -293,8 +293,8 @@ export default function CashierCalculatorBubble() {
         aria-label={tr('Toggle quick calculator', 'فتح الحاسبة السريعة')}
         style={{
           position: 'fixed',
-          bottom: '24px',
-          left: '96px',
+          bottom: '84px',
+          left: '24px',
           zIndex: 120,
           width: '48px',
           height: '48px',

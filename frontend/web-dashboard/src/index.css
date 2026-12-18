@@ -542,7 +542,7 @@ a:focus-visible {
 }
 
 .app-content {
-  padding: 20px 28px 28px;
+  padding: 20px 28px 96px;
   flex: 1;
 }
 

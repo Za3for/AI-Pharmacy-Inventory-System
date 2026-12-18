@@ -325,8 +325,8 @@ export default function Chatbot() {
         style={{
           display: 'flex',
           gap: '16px',
-          height: 'calc(100vh - 185px)',
-          minHeight: '540px',
+          height: 'calc(100vh - 250px)',
+          minHeight: '460px',
           alignItems: 'stretch',
         }}
       >
