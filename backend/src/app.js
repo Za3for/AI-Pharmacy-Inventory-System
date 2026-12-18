@@ -26,6 +26,7 @@ const monitoringRoutes = require("./features/monitoring/monitoring.routes");
 const simulationRoutes = require("./features/simulation/simulation.routes");
 const authenticateToken = require("./shared/middleware/auth.middleware");
 const { apiLimiter } = require("./shared/middleware/rate-limit.middleware");
+const { rejectCamelCaseQueryParams } = require("./shared/middleware/query-params.middleware");
 const notFoundHandler = require("./shared/middleware/not-found.middleware");
 const errorHandler = require("./shared/middleware/error.middleware");
 
@@ -39,6 +40,7 @@ app.use(helmet());
 app.use(cors({ origin: env.corsOrigin }));
 app.use(express.json({ limit: "10kb" }));
 app.use("/api", apiLimiter);
+app.use("/api", rejectCamelCaseQueryParams);
 
 // Feature routes
 app.use("/api/auth", authRoutes);

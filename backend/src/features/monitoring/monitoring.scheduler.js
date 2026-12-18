@@ -281,11 +281,12 @@ async function runAutomaticCycle(triggerType = "SCHEDULED", actorName = "Automat
       metadata: { triggerType, duration_ms: totalDuration },
     });
 
+    const criticalCount = alertsToUpsert.filter((a) => a.severity === "Critical").length;
     await notificationRepo
       .createNotification({
         role_name: "admin",
-        title: "Periodic AI Monitoring Report",
-        message: `AI Agents scanned ${parsed.branches_analyzed} branches & ${parsed.medicines_analyzed} medicines: ${alertsToUpsert.length} alerts (${alertsToUpsert.filter((a) => a.severity === "Critical").length} critical) and ${recs.length} recommendations awaiting review.`,
+        title: "تقرير مراقبة الذكاء الاصطناعي الدوري | Periodic AI Monitoring Report",
+        message: `فحص وكلاء الذكاء الاصطناعي ${parsed.branches_analyzed} فروع و${parsed.medicines_analyzed} صنف دواء: ${alertsToUpsert.length} تنبيه (${criticalCount} حرج) و${recs.length} توصية بانتظار المراجعة. | Scanned ${parsed.branches_analyzed} branches & ${parsed.medicines_analyzed} medicines: ${alertsToUpsert.length} alerts (${criticalCount} critical), ${recs.length} pending recommendations.`,
         entity_type: "ai_monitoring",
         entity_id: null,
       })
