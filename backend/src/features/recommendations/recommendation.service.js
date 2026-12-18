@@ -81,8 +81,8 @@ const createRecommendation = async (data, actor) => {
       {
         branch_id: data.target_branch_id,
         role_name: "manager",
-        title: `New AI ${data.recommendation_type === "transfer" ? "Transfer" : "Purchase"} Recommendation`,
-        message: `${medicine.medicine_name}: recommended ${data.recommended_quantity} ${medicine.unit}. ${data.reason}`,
+        title: `توصية ذكاء اصطناعي جديدة (${data.recommendation_type === "transfer" ? "تحويل" : "شراء"}) | New AI ${data.recommendation_type === "transfer" ? "Transfer" : "Purchase"} Recommendation`,
+        message: `${medicine.medicine_name}: مقترح ${data.recommended_quantity} ${medicine.unit}. ${data.reason}`,
         entity_type: "ai_recommendation",
         entity_id: recId,
       },
@@ -458,8 +458,8 @@ const sendToAdmin = async (recommendationId, notes, user) => {
       {
         branch_id: rec.target_branch_id,
         role_name: "admin",
-        title: `Shortage / Recommendation Request from ${senderName}`,
-        message: `${senderName} (${branchLabel}) sent recommendation #${recommendationId} for ${rec.medicine_name} (${rec.recommended_quantity} ${rec.unit}): ${noteText || rec.reason}`,
+        title: `طلب نواقص / توصية من ${senderName} | Shortage Request`,
+        message: `أرسل ${senderName} (${branchLabel}) التوصية #${recommendationId} لصنف ${rec.medicine_name} (${rec.recommended_quantity} ${rec.unit}): ${noteText || rec.reason}`,
         entity_type: "ai_recommendation",
         entity_id: recommendationId,
       },
@@ -526,8 +526,8 @@ const reportBranchShortage = async ({ medicine_id, recommended_quantity, notes }
       {
         branch_id: targetBranchId,
         role_name: "admin",
-        title: `Branch Shortage Request from ${senderName}`,
-        message: `${senderName} (${branchLabel}) reported shortage for ${medicine.medicine_name} (${qty} ${medicine.unit}): ${noteText}`,
+        title: `بلاغ نواقص فرع من ${senderName} | Branch Shortage Request`,
+        message: `أبلغ ${senderName} (${branchLabel}) عن نقص في ${medicine.medicine_name} (${qty} ${medicine.unit}): ${noteText}`,
         entity_type: "ai_recommendation",
         entity_id: newId,
       },

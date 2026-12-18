@@ -176,15 +176,15 @@ const createTransfer = async (
     const totalQty = items.reduce((sum, it) => sum + Number(it.quantity || 0), 0);
     const routeLabel = `${sourceBranch.branch_name} → ${destBranch.branch_name}`;
     const requesterLabel = user.fullName || user.email || `User #${user.userId}`;
-    const notifTitle = `New Transfer Request #${createdId}`;
-    const notifMessage = `${requesterLabel} requested transfer of ${totalQty} unit(s) (${routeLabel}).`;
+    const notifTitle = `طلب تحويل جديد #${createdId} | New Transfer Request #${createdId}`;
+    const notifMessage = `طلب ${requesterLabel} تحويل ${totalQty} وحدة (${routeLabel}). | ${requesterLabel} requested transfer of ${totalQty} unit(s) (${routeLabel}).`;
 
     await notificationRepository.createNotification(
       {
         branch_id: source_branch_id,
         role_name: "manager",
         title: notifTitle,
-        message: `${notifMessage} Action: Source branch approval required.`,
+        message: `${notifMessage} مطلوب موافقة الفرع المُرسِل.`,
         entity_type: "transfer",
         entity_id: createdId,
       },
@@ -197,7 +197,7 @@ const createTransfer = async (
           branch_id: destination_branch_id,
           role_name: "manager",
           title: notifTitle,
-          message: `${notifMessage} Status: Pending source branch/admin approval.`,
+          message: `${notifMessage} بانتظار موافقة الفرع المُرسِل أو الأدمن.`,
           entity_type: "transfer",
           entity_id: createdId,
         },
