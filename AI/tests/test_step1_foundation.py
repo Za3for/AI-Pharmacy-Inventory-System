@@ -32,7 +32,8 @@ def test_load_default_policy_config() -> None:
     cfg = load_policy_config(DEFAULT_CONFIG_PATH)
     assert cfg.algorithm_version == "1.0.0"
     assert cfg.demand.demand_window_days.value == 30
-    assert cfg.demand.demand_window_days.status == "placeholder, needs team confirmation"
+    assert cfg.demand.demand_window_days.status == "confirmed_pilot"
+    assert cfg.demand.day_boundary_timezone.value == "Africa/Cairo"
     assert cfg.expiry_and_transfer.max_sources_per_transfer.value == 3
     assert cfg.inventory_policy.count_confirmed_incoming_transfers_as_effective_stock.value is True
     assert cfg.inventory_policy.count_open_purchase_orders_as_effective_stock.value is True
