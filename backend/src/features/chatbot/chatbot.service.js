@@ -9,6 +9,7 @@ const purchaseRepository = require("../purchases/purchase.repository");
 const supplierRepository = require("../suppliers/supplier.repository");
 const productRepository = require("../products/product.repository");
 const purchaseService = require("../purchases/purchase.service");
+const transferService = require("../transfers/transfer.service");
 const recommendationService = require("../recommendations/recommendation.service");
 const recommendationRepository = require("../recommendations/recommendation.repository");
 
@@ -615,6 +616,49 @@ const executeChatbotAction = async ({ action_type, payload }, user) => {
       },
     });
     return { action_type, result: purchase };
+  }
+
+  if (action_type === "create_transfer") {
+    const sourceBranchId = Number(payload.source_branch_id);
+    const destBranchId = Number(payload.destination_branch_id);
+    const items = (payload.items || []).map((it) => ({
+      batch_id: Number(it.batch_id),
+      quantity: Number(it.quantity),
+    }));
+
+    if (payload.medicine_id) {
+      const med = await productRepository.findMedicineById(Number(payload.medicine_id));
+      if (!med || !med.is_active) {
+        throw new AppError("Medicine not found or inactive.", 400);
+      }
+      if (med.is_controlled) {
+        throw new AppError("Controlled substances cannot be transferred between branches.", 400);
+      }
+    }
+
+    const transfer = await transferService.createTransfer(
+      {
+        source_branch_id: sourceBranchId,
+        destination_branch_id: destBranchId,
+        items,
+        notes: String(payload.notes || "Created via AI Copilot confirmation").slice(0, 500),
+      },
+      user,
+    );
+
+    await auditLogger.logAudit({
+      userId: user.userId,
+      action: "CHATBOT_ACTION_EXECUTED",
+      entityType: "transfer",
+      entityId: transfer.transfer_id,
+      details: {
+        action_type,
+        source_branch_id: sourceBranchId,
+        destination_branch_id: destBranchId,
+        items,
+      },
+    });
+    return { action_type, result: transfer };
   }
 
   throw new AppError("Unsupported chatbot action type.", 400);

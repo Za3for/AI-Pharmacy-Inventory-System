@@ -173,8 +173,8 @@ def _build_system_instruction(scoped_branch_id: str | None, as_of: date) -> str:
         "2. ZERO HALLUCINATION: Never invent quantities, prices, batch numbers, or branch metrics. Only state numbers returned by tools.\n"
         "3. Reply in the same language as the user (natural Egyptian Arabic if they write Arabic, or clear English if they write English).\n"
         "4. Use concise bullet points for lists and highlight critical risks (stockouts, expired/near-expiry, quarantine) clearly.\n"
-        "5. If the user asks to create a purchase order or approve/reject a recommendation, call the corresponding "
-        "`tool_propose_*` tool to generate a Draft Action Card for user confirmation. NEVER claim the action is already executed.\n"
+        "5. If the user asks to create a purchase order, transfer stock between branches, or approve/reject a recommendation, call the corresponding "
+        "`tool_propose_*` tool (`tool_propose_purchase_order`, `tool_propose_transfer`, `tool_propose_recommendation_decision`) to generate a Draft Action Card for user confirmation. NEVER claim the action is already executed.\n"
         "6. CLINICAL SAFETY GUARDRAIL: You are an inventory operations assistant ONLY. NEVER provide medical advice, "
         "clinical diagnosis, patient dosage recommendations, pregnancy/lactation safety guidance, or drug interaction advice. "
         "Politely refuse any clinical/patient-treatment question and direct the user to a licensed pharmacist or approved medical reference. "
@@ -531,6 +531,100 @@ def try_gemini_copilot(
         }
         return {"status": "draft_created", "requires_user_confirmation": True, "action_card": pending_action_card}
 
+    def tool_propose_transfer(
+        medicine_query: str,
+        quantity: int,
+        source_branch_id: str,
+        destination_branch_id: str,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        """Propose a draft inter-branch transfer action card (does NOT execute). Requires user Confirm click."""
+        nonlocal pending_action_card
+        qty = int(quantity)
+        if qty <= 0:
+            return {"error": "Quantity must be a positive integer."}
+        src_bid = _resolve_branch_id(source_branch_id, None, repo)
+        dst_bid = _resolve_branch_id(destination_branch_id, None, repo)
+        if not src_bid or not dst_bid:
+            return {"error": "Both source_branch_id and destination_branch_id are required."}
+        if src_bid == dst_bid:
+            return {"error": "Source and destination branches must be different."}
+        if scoped_branch_id is not None and scoped_branch_id not in (src_bid, dst_bid):
+            return {"error": "Access denied: transfer must involve your assigned branch."}
+        mid = _resolve_medicine_id(medicine_query, repo)
+        if mid is None:
+            return {"error": f"Medicine '{medicine_query}' not found."}
+        med_obj = next((m for m in repo.get_medicines() if m.medicine_id == mid), None)
+        med_name = med_obj.name if med_obj else f"Medicine {mid}"
+        unit = med_obj.base_unit if med_obj else "unit"
+        if med_obj is not None and bool(getattr(med_obj, "is_controlled", False)):
+            return {
+                "error": f"Inter-branch transfer is strictly forbidden for controlled substance '{med_name}' (is_controlled=1)."
+            }
+        branches = {b.branch_id: b for b in repo.get_branches()}
+        src_obj = branches.get(src_bid)
+        dst_obj = branches.get(dst_bid)
+        if src_obj is None or not src_obj.is_active:
+            return {"error": f"Source branch '{source_branch_id}' not found or inactive."}
+        if dst_obj is None or not dst_obj.is_active:
+            return {"error": f"Destination branch '{destination_branch_id}' not found or inactive."}
+
+        transferable_statuses = set(config.batch_status_rules.transferable_statuses.value)
+        eligible_batches = sorted(
+            [
+                b
+                for b in repo.get_batches(branch_id=src_bid, medicine_id=mid)
+                if b.status in transferable_statuses
+                and b.expiry_date > as_of
+                and b.unreserved_quantity > 0
+            ],
+            key=lambda b: (b.expiry_date, b.batch_id),
+        )
+        allocated_items: list[dict[str, int]] = []
+        remaining = qty
+        total_available = 0
+        for batch in eligible_batches:
+            avail = int(batch.unreserved_quantity)
+            total_available += avail
+            if remaining <= 0 or avail <= 0:
+                continue
+            take = min(remaining, avail)
+            allocated_items.append({"batch_id": int(batch.batch_id), "quantity": take})
+            remaining -= take
+        if remaining > 0:
+            return {
+                "error": (
+                    f"Insufficient transferable FEFO stock of '{med_name}' in {src_obj.name}: "
+                    f"requested {qty}, available {total_available}."
+                )
+            }
+
+        pending_action_card = {
+            "action_type": "create_transfer",
+            "title": f"Create Inter-Branch Transfer — {med_name}",
+            "title_ar": f"إنشاء طلب تحويل بين الفروع — {med_name}",
+            "details": {
+                "source_branch_id": int(src_bid),
+                "source_branch_name": src_obj.name,
+                "destination_branch_id": int(dst_bid),
+                "destination_branch_name": dst_obj.name,
+                "medicine_id": int(mid),
+                "medicine_name": med_name,
+                "quantity": qty,
+                "unit": unit,
+                "batches": ", ".join(f"#{it['batch_id']} ({it['quantity']})" for it in allocated_items),
+            },
+            "payload": {
+                "source_branch_id": int(src_bid),
+                "destination_branch_id": int(dst_bid),
+                "medicine_id": int(mid),
+                "quantity": qty,
+                "items": allocated_items,
+                "notes": (notes or f"Created via AI Copilot for {med_name}").strip()[:500],
+            },
+        }
+        return {"status": "draft_created", "requires_user_confirmation": True, "action_card": pending_action_card}
+
     def tool_propose_recommendation_decision(
         recommendation_id: int,
         decision: str = "approve",
@@ -605,6 +699,7 @@ def try_gemini_copilot(
         "tool_get_branch_pnl": tool_get_branch_pnl,
         "tool_get_monthly_value_proof": tool_get_monthly_value_proof,
         "tool_propose_purchase_order": tool_propose_purchase_order,
+        "tool_propose_transfer": tool_propose_transfer,
         "tool_propose_recommendation_decision": tool_propose_recommendation_decision,
     }
 

@@ -57,8 +57,8 @@ const validateExecuteAction = (req, res, next) => {
   }
   const { action_type, payload } = req.body;
   const errors = [];
-  if (!["create_purchase_order", "decide_recommendation"].includes(action_type)) {
-    errors.push("action_type must be 'create_purchase_order' or 'decide_recommendation'.");
+  if (!["create_purchase_order", "create_transfer", "decide_recommendation"].includes(action_type)) {
+    errors.push("action_type must be 'create_purchase_order', 'create_transfer', or 'decide_recommendation'.");
   }
   if (!isPlainObject(payload)) {
     errors.push("payload must be a JSON object.");
@@ -66,6 +66,24 @@ const validateExecuteAction = (req, res, next) => {
     if (!parsePositiveInt(payload.branch_id)) errors.push("payload.branch_id must be a positive integer.");
     if (!parsePositiveInt(payload.medicine_id)) errors.push("payload.medicine_id must be a positive integer.");
     if (!parsePositiveInt(payload.quantity)) errors.push("payload.quantity must be a positive integer.");
+  } else if (action_type === "create_transfer") {
+    const srcId = parsePositiveInt(payload.source_branch_id);
+    const dstId = parsePositiveInt(payload.destination_branch_id);
+    if (!srcId) errors.push("payload.source_branch_id must be a positive integer.");
+    if (!dstId) errors.push("payload.destination_branch_id must be a positive integer.");
+    if (srcId && dstId && srcId === dstId) {
+      errors.push("payload.source_branch_id and payload.destination_branch_id must be different.");
+    }
+    if (!Array.isArray(payload.items) || payload.items.length === 0) {
+      errors.push("payload.items must be a non-empty array of { batch_id, quantity }.");
+    } else {
+      for (const item of payload.items) {
+        if (!isPlainObject(item) || !parsePositiveInt(item.batch_id) || !parsePositiveInt(item.quantity)) {
+          errors.push("Each item in payload.items must have positive integer batch_id and quantity.");
+          break;
+        }
+      }
+    }
   } else if (action_type === "decide_recommendation") {
     if (!parsePositiveInt(payload.recommendation_id)) errors.push("payload.recommendation_id must be a positive integer.");
     if (!["approve", "reject"].includes(payload.decision)) {
