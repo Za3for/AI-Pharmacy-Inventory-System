@@ -569,28 +569,46 @@ def try_gemini_copilot(
         if dst_obj is None or not dst_obj.is_active:
             return {"error": f"Destination branch '{destination_branch_id}' not found or inactive."}
 
-        transferable_statuses = set(config.batch_status_rules.transferable_statuses.value)
-        eligible_batches = sorted(
-            [
-                b
-                for b in repo.get_batches(branch_id=src_bid, medicine_id=mid)
-                if b.status in transferable_statuses
-                and b.expiry_date > as_of
-                and b.unreserved_quantity > 0
-            ],
-            key=lambda b: (b.expiry_date, b.batch_id),
-        )
         allocated_items: list[dict[str, int]] = []
         remaining = qty
         total_available = 0
-        for batch in eligible_batches:
-            avail = int(batch.unreserved_quantity)
-            total_available += avail
-            if remaining <= 0 or avail <= 0:
-                continue
-            take = min(remaining, avail)
-            allocated_items.append({"batch_id": int(batch.batch_id), "quantity": take})
-            remaining -= take
+        if hasattr(repo, "_query"):
+            batch_rows = repo._query(
+                "SELECT b.batch_id, b.expiry_date, (i.quantity - i.reserved_quantity) AS avail_qty "
+                "FROM inventory i JOIN batches b ON b.batch_id = i.batch_id "
+                "WHERE i.branch_id = %s AND b.medicine_id = %s AND b.expiry_date > %s "
+                "AND (i.quantity - i.reserved_quantity) > 0 "
+                "ORDER BY b.expiry_date ASC, b.batch_id ASC",
+                [int(src_bid), int(mid), as_of.isoformat()],
+            )
+            for br in batch_rows:
+                avail = int(br.get("avail_qty") or 0)
+                total_available += avail
+                if remaining <= 0 or avail <= 0:
+                    continue
+                take = min(remaining, avail)
+                allocated_items.append({"batch_id": int(br["batch_id"]), "quantity": take})
+                remaining -= take
+        else:
+            transferable_statuses = set(config.batch_status_rules.transferable_statuses.value)
+            eligible_batches = sorted(
+                [
+                    b
+                    for b in repo.get_batches(branch_id=src_bid, medicine_id=mid)
+                    if b.status in transferable_statuses
+                    and b.expiry_date > as_of
+                    and b.unreserved_quantity > 0
+                ],
+                key=lambda b: (b.expiry_date, b.batch_id),
+            )
+            for batch in eligible_batches:
+                avail = int(batch.unreserved_quantity)
+                total_available += avail
+                if remaining <= 0 or avail <= 0:
+                    continue
+                take = min(remaining, avail)
+                allocated_items.append({"batch_id": int(batch.batch_id), "quantity": take})
+                remaining -= take
         if remaining > 0:
             return {
                 "error": (

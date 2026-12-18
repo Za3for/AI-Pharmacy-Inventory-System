@@ -122,7 +122,7 @@ _CLINICAL_INVENTORY_EXCLUSION_RE = re.compile(
 _CLINICAL_SAFETY_RE = re.compile(
     r"(?:"
     r"جرعة|جرعات|ينفع\s+لحامل|للحامل|رضاعة|مرضع|تفاعل\s*دوائ|تفاعلات\s*دوائ|تعارض\s+بين|"
-    r"أعراض\s*جانبية|اعراض\s*جانبية|بديل\s*طبي|بديل\s*علاجي|تشخيص|مناسب\s*لطفل|لطفل\s*عمر|"
+    r"أعراض\s*(?:ال)?جانبية|اعراض\s*(?:ال)?جانبية|بديل\s*طبي|بديل\s*علاجي|تشخيص|مناسب\s*لطفل|لطفل\s*عمر|"
     r"اخد\s+كام\s+(?:حباية|قرص|كبسولة)|علاج\s+لل?(?:صداع|سخونية|برد|حساسية|كحة)|حساسية\s+من|"
     r"\bdosage\b|\bdose\s+for\b|\bpregnan\w*|\bbreastfeed\w*|\blactat(?:ion|ing)\b|"
     r"\bdrug\s+interaction|\bside\s+effect|\bcontraindicat\w*|\bprescribe\b|\bdiagnos(?:e|is|ing)\b|"
