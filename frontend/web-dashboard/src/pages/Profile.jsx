@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, KeyRound, Mail, ShieldCheck, User as UserIcon } from 'lucide-react';
 import { canManageAdmin, getUser, ROLE_LABELS } from '../services/authStore';
+import { getBranches } from '../services/pharmacyApi';
 import { usePreferences } from '../services/preferences';
 import ChangePasswordModal from '../components/ChangePasswordModal';
 import { Button, Card, PageHeader, StatusBadge } from '../components/ui';
@@ -9,16 +10,33 @@ export default function Profile() {
   const { tr } = usePreferences();
   const user = getUser();
   const isAdmin = canManageAdmin(user);
+  const [resolvedBranchName, setResolvedBranchName] = useState(user?.branchName || user?.branch_name || '');
+
+  useEffect(() => {
+    if (resolvedBranchName || !user?.branchId) return;
+    getBranches()
+      .then((list) => {
+        const match = (Array.isArray(list) ? list : []).find((b) => Number(b.id) === Number(user.branchId));
+        if (match?.name) setResolvedBranchName(match.name);
+      })
+      .catch(() => {});
+  }, [resolvedBranchName, user?.branchId]);
+
   const initials = (user?.name || 'U')
     .split(' ')
     .map((part) => part[0])
     .join('')
     .slice(0, 2)
     .toUpperCase();
-  const branchLabel =
-    user?.branchName ||
-    user?.branch_name ||
-    (isAdmin ? tr('All Branches', 'جميع الفروع') : user?.branchId ? `${tr('Branch', 'فرع')} #${user.branchId}` : '—');
+  const branchLabel = resolvedBranchName
+    ? isAdmin
+      ? `${resolvedBranchName} (${tr('All Branches Access', 'صلاحية جميع الفروع')})`
+      : resolvedBranchName
+    : isAdmin
+      ? tr('All Branches', 'جميع الفروع')
+      : user?.branchId
+        ? `${tr('Branch', 'فرع')} #${user.branchId}`
+        : '—';
   const [pwdOpen, setPwdOpen] = useState(false);
 
   return (

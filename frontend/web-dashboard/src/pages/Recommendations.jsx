@@ -59,6 +59,25 @@ function parseRecommendationDetails(rec) {
   };
 }
 
+function localizeRejectReason(text, tr) {
+  const raw = String(text || '');
+  const map = [
+    ['كمية زيادة', tr('Excess quantity', 'كمية زيادة')],
+    ['Excess quantity', tr('Excess quantity', 'كمية زيادة')],
+    ['موسم انتهى', tr('Season ended', 'موسم انتهى')],
+    ['Season ended', tr('Season ended', 'موسم انتهى')],
+    ['دكتور قفل عيادته', tr('Doctor closed clinic', 'دكتور قفل عيادته')],
+    ['Doctor closed clinic', tr('Doctor closed clinic', 'دكتور قفل عيادته')],
+    ['سبب آخر', tr('Other reason', 'سبب آخر')],
+    ['Other reason', tr('Other reason', 'سبب آخر')],
+  ];
+  return raw.replace(/\[REJECT_REASON:\s*([^\]]+)\]/gi, (_, val) => {
+    const trimmed = val.trim();
+    const hit = map.find(([k]) => k.toLowerCase() === trimmed.toLowerCase());
+    return `[REJECT_REASON: ${hit ? hit[1] : trimmed}]`;
+  });
+}
+
 function RecommendationBreakdown({ rec, tr, compact = false }) {
   const details = parseRecommendationDetails(rec);
   const hasDemand = rec.avgDailyDemand > 0;
@@ -194,7 +213,7 @@ function RecommendationBreakdown({ rec, tr, compact = false }) {
             <ShieldCheck size={14} /> {tr('4. Validation & Safety Checks', '٤. التحقق والأمان قبل الاعتماد')}
           </div>
           <ul style={{ margin: 0, paddingInlineStart: '16px', fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.55 }}>
-            <li>{rec.agentNotes.validation}</li>
+            <li>{localizeRejectReason(rec.agentNotes.validation, tr)}</li>
             <li>
               {isTransfer
                 ? tr(
@@ -237,7 +256,7 @@ function RecommendationBreakdown({ rec, tr, compact = false }) {
         >
           <div><strong style={{ color: 'var(--text-primary)' }}>Monitoring:</strong> {rec.agentNotes.monitoring}</div>
           <div><strong style={{ color: 'var(--text-primary)' }}>Decision:</strong> {rec.agentNotes.decision}</div>
-          <div><strong style={{ color: 'var(--text-primary)' }}>Validation:</strong> {rec.agentNotes.validation}</div>
+          <div><strong style={{ color: 'var(--text-primary)' }}>Validation:</strong> {localizeRejectReason(rec.agentNotes.validation, tr)}</div>
         </div>
       </details>
     </div>

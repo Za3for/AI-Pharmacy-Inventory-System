@@ -108,6 +108,7 @@ export default function Sidebar({ isOpen, onClose }) {
             contrast: '#271700',
             items: [
               { to: '/recommendations', label: t('recommendations'), icon: Bot },
+              { to: '/alerts', label: tr('Alerts', 'التنبيهات'), icon: AlertTriangle },
               { to: '/reports', label: t('reports'), icon: BarChart3 },
               { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
             ],
@@ -141,6 +142,7 @@ export default function Sidebar({ isOpen, onClose }) {
               contrast: '#271700',
               items: [
                 { to: '/recommendations', label: t('recommendations'), icon: Bot },
+                { to: '/alerts', label: tr('Alerts', 'التنبيهات'), icon: AlertTriangle },
                 { to: '/reports', label: t('reports'), icon: BarChart3 },
                 { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
               ],
@@ -167,6 +169,7 @@ export default function Sidebar({ isOpen, onClose }) {
                 { to: '/operations', label: tr('Operations', 'العمليات'), icon: ClipboardList },
                 { to: '/operations?tab=transfers', label: tr('Transfers', 'التحويلات'), icon: ArrowLeftRight },
                 { to: '/operations?tab=purchases', label: tr('Purchases', 'المشتريات'), icon: ShoppingCart },
+                { to: '/suppliers', label: tr('Suppliers', 'الموردون'), icon: Truck },
               ],
             },
             {
@@ -175,6 +178,7 @@ export default function Sidebar({ isOpen, onClose }) {
               contrast: '#271700',
               items: [
                 { to: '/recommendations', label: t('recommendations'), icon: Bot },
+                { to: '/alerts', label: tr('Alerts', 'التنبيهات'), icon: AlertTriangle },
                 { to: '/chatbot', label: t('assistant'), icon: MessageSquare },
               ],
             },

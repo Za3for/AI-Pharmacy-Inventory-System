@@ -45,9 +45,18 @@ export default function Medicines() {
         setItems(res.items || []);
         setCategories((prev) => {
           if (prev.length > 0) return prev;
-          return (res.categories || [])
-            .filter((c) => typeof c === 'string' && /^[A-Za-z0-9\u0600-\u06FF]/.test(c.trim()) && c.trim().length >= 3)
-            .slice(0, 150);
+          const seen = new Set();
+          const cleaned = [];
+          for (const raw of res.categories || []) {
+            if (typeof raw !== 'string') continue;
+            const trimmed = raw.trim();
+            if (trimmed.length < 3 || !/[A-Za-z\u0600-\u06FF]{2,}/.test(trimmed)) continue;
+            const key = trimmed.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            cleaned.push(trimmed);
+          }
+          return cleaned.sort((a, b) => a.localeCompare(b)).slice(0, 150);
         });
         setPagination(res.pagination || { page: 1, totalPages: 1, total: 0 });
       })
@@ -262,13 +271,13 @@ export default function Medicines() {
 
         <AsyncState loading={loading} error={error} empty={!loading && items.length === 0} emptyMessage={tr('No medicines match your filters.', 'لا توجد أدوية مطابقة للبحث.')}>
           <div className="table-scroll">
-            <table className="clean-table">
+            <table className="clean-table" style={{ fontSize: '12.5px' }}>
               <thead>
                 <tr>
                   <th>{tr('Medicine', 'الدواء')}</th>
-                  <th>{tr('Barcode (EAN-13)', 'الباركود')}</th>
+                  <th>{tr('Barcode', 'الباركود')}</th>
                   <th>{tr('Category', 'التصنيف')}</th>
-                  <th>{tr('Unit Price', 'سعر الوحدة')}</th>
+                  <th>{tr('Price', 'السعر')}</th>
                   <th>{tr('Min', 'الحد الأدنى')}</th>
                   <th>{isAdmin ? tr('Network Stock', 'رصيد الشبكة') : tr('Branch Stock', 'رصيد الفرع')}</th>
                   {canEditCatalog && <th>{tr('Action', 'إجراء')}</th>}
@@ -277,46 +286,46 @@ export default function Medicines() {
               <tbody>
                 {items.map((m) => (
                   <tr key={m.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{m.name}</div>
+                    <td style={{ maxWidth: '220px' }}>
+                      <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{m.name}</div>
                       {m.genericName && (
-                        <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', overflowWrap: 'anywhere' }}>
                           {m.genericName}
                         </div>
                       )}
                     </td>
-                    <td style={{ fontFamily: 'monospace', fontSize: '12px', color: 'var(--text-secondary)' }}>{m.barcode || '—'}</td>
-                    <td>{m.category}</td>
-                    <td>{m.unitPrice > 0 ? `EGP ${m.unitPrice.toLocaleString()}` : '—'}</td>
-                    <td>{m.minThreshold} {m.unit}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <span style={{ fontWeight: 700, color: m.totalStock <= m.minThreshold ? '#fb7185' : '#34d399' }}>
+                    <td style={{ fontFamily: 'monospace', fontSize: '11.5px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{m.barcode || '—'}</td>
+                    <td style={{ maxWidth: '140px', overflowWrap: 'anywhere' }}>{m.category}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{m.unitPrice > 0 ? `EGP ${m.unitPrice.toLocaleString()}` : '—'}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{m.minThreshold} {m.unit}</td>
+                    <td>
+                      <span style={{ fontWeight: 700, color: m.totalStock <= m.minThreshold ? '#fb7185' : '#34d399', whiteSpace: 'nowrap' }}>
                         {m.totalStock.toLocaleString()} {m.unit}
                       </span>
                       {m.branchCount > 0 && (
-                        <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginInlineStart: '6px' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginInlineStart: '4px', whiteSpace: 'nowrap' }}>
                           ({m.branchCount} {m.branchCount === 1 ? tr('branch', 'فرع') : tr('branches', 'فروع')})
                         </span>
                       )}
                     </td>
                     {canEditCatalog && (
                       <td>
-                        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: '5px', flexWrap: 'nowrap' }}>
                           <Button
                             variant="secondary"
-                            style={{ padding: '5px 10px', fontSize: '12px' }}
+                            style={{ padding: '4px 8px', fontSize: '11.5px' }}
                             onClick={() => openEditMedicine(m)}
                             aria-label={tr(`Edit ${m.name}`, `تعديل ${m.name}`)}
                           >
-                            <Pencil size={13} /> {tr('Edit', 'تعديل')}
+                            <Pencil size={12} /> {tr('Edit', 'تعديل')}
                           </Button>
                           <Button
                             variant="secondary"
-                            style={{ padding: '5px 10px', fontSize: '12px' }}
+                            style={{ padding: '4px 8px', fontSize: '11.5px' }}
                             onClick={() => openUomModal(m)}
                             aria-label={tr(`Units for ${m.name}`, `وحدات القياس لـ ${m.name}`)}
                           >
-                            <Layers size={13} /> {tr('UoM', 'الوحدات')}
+                            <Layers size={12} /> {tr('UoM', 'الوحدات')}
                           </Button>
                         </div>
                       </td>
