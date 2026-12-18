@@ -8,6 +8,8 @@ ALTER TABLE stock_movements
     'transfer_out',
     'sale',
     'adjustment',
+    'adjustment_in',
+    'adjustment_out',
     'return',
     'scrap',
     'expired',

@@ -4,7 +4,8 @@
  */
 const ensureM13Schema = async (conn) => {
   try {
-    // 1. Add 'opening_stock' to stock_movements.movement_type ENUM if missing
+    // 1. Ensure stock_movements.movement_type ENUM includes ALL movement types
+    // (preserving M5 adjustment_in/adjustment_out + M13 opening_stock)
     try {
       const [colRows] = await conn.query(
         `SELECT COLUMN_TYPE
@@ -14,12 +15,18 @@ const ensureM13Schema = async (conn) => {
            AND COLUMN_NAME = 'movement_type'`,
       );
       const colType = String(colRows?.[0]?.COLUMN_TYPE || "");
-      if (colType && !colType.includes("opening_stock")) {
+      const needsEnumUpgrade =
+        colType &&
+        (!colType.includes("opening_stock") ||
+          !colType.includes("adjustment_in") ||
+          !colType.includes("adjustment_out"));
+      if (needsEnumUpgrade) {
         await conn.query(
           `ALTER TABLE stock_movements
            MODIFY COLUMN movement_type ENUM(
-             'purchase','transfer_in','transfer_out','sale','adjustment','return',
-             'scrap','expired','cycle_count','supplier_return','opening_stock'
+             'purchase','transfer_in','transfer_out','sale','adjustment',
+             'adjustment_in','adjustment_out','return','scrap','expired',
+             'cycle_count','supplier_return','opening_stock'
            ) NOT NULL`,
         );
       }
