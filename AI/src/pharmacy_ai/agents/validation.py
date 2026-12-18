@@ -50,6 +50,7 @@ def validate_decision(
     config: PolicyConfig,
     as_of: date,
     prefetched_batches_by_id: dict[str, InventoryBatch] | None = None,
+    prefetched_controlled_ids: set[str] | None = None,
 ) -> ValidationResult:
     """Revalidate an Agent 2 decision against a fresh read-only snapshot."""
     if decision.status == DecisionStatus.NO_ACTION and decision.recommendation is None:
@@ -67,6 +68,15 @@ def validate_decision(
     if rec.requested_quantity <= 0: violations.append("NON_POSITIVE_RECOMMENDATION_QUANTITY")
     if rec.type == RecommendationType.PURCHASE and rec.proposed_sources: violations.append("PURCHASE_HAS_TRANSFER_SOURCES")
     if rec.type == RecommendationType.TRANSFER and rec.uncovered_quantity > 1e-9: violations.append("TRANSFER_HAS_UNCOVERED_QUANTITY")
+    is_controlled_med = (
+        rec.medicine_id in prefetched_controlled_ids
+        if prefetched_controlled_ids is not None
+        else any(m.medicine_id == rec.medicine_id and bool(getattr(m, "is_controlled", False)) for m in repo.get_medicines())
+    )
+    if is_controlled_med and (
+        rec.proposed_sources or rec.type in (RecommendationType.TRANSFER, RecommendationType.TRANSFER_AND_PURCHASE)
+    ):
+        violations.append("CONTROLLED_MEDICINE_TRANSFER_FORBIDDEN")
 
     source_by_branch = {s.branch_id: s for s in source_results}
     if prefetched_batches_by_id is not None:
@@ -130,6 +140,9 @@ def validate_decisions_batch(
         n3_by_med.setdefault(res.medicine_id, []).append(res)
 
     batches_by_id: dict[str, InventoryBatch] = {b.batch_id: b for b in repo.get_batches()}
+    controlled_ids: set[str] = {
+        m.medicine_id for m in repo.get_medicines() if bool(getattr(m, "is_controlled", False))
+    }
     allocated_by_batch_total: dict[str, float] = {}
     allocated_by_source_total: dict[tuple[str, str], float] = {}
     results: list[ValidationResult] = []
@@ -137,7 +150,16 @@ def validate_decisions_batch(
     for decision in decisions:
         target = n3_by_key[(decision.branch_id, decision.medicine_id)]
         sources = [s for s in n3_by_med.get(decision.medicine_id, []) if s.branch_id != decision.branch_id]
-        single = validate_decision(decision, target, sources, repo, config, as_of, prefetched_batches_by_id=batches_by_id)
+        single = validate_decision(
+            decision,
+            target,
+            sources,
+            repo,
+            config,
+            as_of,
+            prefetched_batches_by_id=batches_by_id,
+            prefetched_controlled_ids=controlled_ids,
+        )
 
         rec = decision.recommendation
         if rec is None or not rec.proposed_sources:

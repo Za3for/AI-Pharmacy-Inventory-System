@@ -28,6 +28,7 @@ class Medicine(BaseModel):
     base_unit: str = "unit"
     pack_size: int = Field(default=1, ge=1)
     criticality: int = Field(default=1, ge=1, le=3)
+    is_controlled: bool = False
     is_active: bool = True
 
 

@@ -72,13 +72,20 @@ def run_inventory_pipeline_batch(
 
     lost_fn = getattr(repo, "get_lost_sales_map", None)
     lost_sales_map: dict[tuple[str, str], float] = lost_fn() if callable(lost_fn) else {}
+    medicines = repo.get_medicines()
     med_crit_map: dict[str, int] = {
         m.medicine_id: int(getattr(m, "criticality", 1))
-        for m in repo.get_medicines()
+        for m in medicines
+    }
+    med_controlled_map: dict[str, bool] = {
+        m.medicine_id: bool(getattr(m, "is_controlled", False))
+        for m in medicines
     }
 
     precomputed_by_key = {}
     for med_id, med_n3_list in sorted(n3_by_med.items()):
+        if med_controlled_map.get(med_id, False):
+            continue
         eligible_targets = []
         for t in med_n3_list:
             if not (t.is_valid_for_recommendation and t.deficit is not None and t.deficit > 0):
@@ -127,6 +134,7 @@ def run_inventory_pipeline_batch(
                 precomputed_transfer=precomputed_by_key.get(key),
                 lost_sales_units=lost_sales_map.get(key, 0.0),
                 med_criticality=med_crit_map.get(demand.medicine_id, 1),
+                is_controlled=med_controlled_map.get(demand.medicine_id, False),
             )
         )
 

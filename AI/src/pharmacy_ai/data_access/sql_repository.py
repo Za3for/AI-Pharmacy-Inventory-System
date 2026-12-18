@@ -159,14 +159,20 @@ class SqlInventoryRepository:
             if self._medicines_cache is None:
                 try:
                     rows = self._query(
-                        "SELECT medicine_id, medicine_name, barcode, unit, criticality, is_active "
+                        "SELECT medicine_id, medicine_name, barcode, unit, criticality, is_controlled, is_active "
                         "FROM medicines ORDER BY medicine_id"
                     )
                 except Exception:
-                    rows = self._query(
-                        "SELECT medicine_id, medicine_name, barcode, unit, is_active "
-                        "FROM medicines ORDER BY medicine_id"
-                    )
+                    try:
+                        rows = self._query(
+                            "SELECT medicine_id, medicine_name, barcode, unit, criticality, is_active "
+                            "FROM medicines ORDER BY medicine_id"
+                        )
+                    except Exception:
+                        rows = self._query(
+                            "SELECT medicine_id, medicine_name, barcode, unit, is_active "
+                            "FROM medicines ORDER BY medicine_id"
+                        )
                 loaded = [
                     Medicine(
                         medicine_id=str(r["medicine_id"]),
@@ -175,6 +181,7 @@ class SqlInventoryRepository:
                         base_unit=r["unit"] or "unit",
                         pack_size=1,
                         criticality=min(3, max(1, int(r.get("criticality") or 1))),
+                        is_controlled=bool(r.get("is_controlled") or False),
                         is_active=bool(r["is_active"]),
                     )
                     for r in rows
