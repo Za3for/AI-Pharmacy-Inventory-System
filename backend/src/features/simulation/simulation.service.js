@@ -77,9 +77,7 @@ const ensureSimulationTable = async () => {
 };
 
 const saveSimulationRun = async (runRecord) => {
-  const history = readStore();
-  history.unshift(runRecord);
-  writeStore(history);
+  const isProd = (process.env.NODE_ENV || env.nodeEnv) === "production";
   try {
     await ensureSimulationTable();
     await pool.execute(
@@ -101,9 +99,18 @@ const saveSimulationRun = async (runRecord) => {
         runRecord.completedAt,
       ],
     );
-  } catch {
-    // Fallback file store already written
+    return;
+  } catch (dbErr) {
+    if (isProd) {
+      console.error("[simulation.service] Failed to persist simulation run to MySQL:", dbErr?.message || dbErr);
+      throw dbErr;
+    }
   }
+
+  // Non-production local dev fallback only
+  const history = readStore();
+  history.unshift(runRecord);
+  writeStore(history);
 };
 
 const readStore = () => {
