@@ -293,6 +293,374 @@ def _target_sort_key(
     return (cover, -(target.deficit or 0.0), target.branch_id)
 
 
+def _optimize_transfers_greedy(
+    ordered_targets: list[SurplusDeficitResult],
+    source_results: list[SurplusDeficitResult],
+    batches_by_branch: dict[str, list[InventoryBatch]],
+    pack_size: int,
+    config: PolicyConfig,
+    as_of: date,
+    remaining_batch_qty: dict[str, float],
+    remaining_source_surplus: dict[str, float],
+) -> dict[str, RecommendationContract]:
+    """Sequential greedy allocation across ordered targets (fallback / legacy mode)."""
+    recommendations: dict[str, RecommendationContract] = {}
+    for target in ordered_targets:
+        recommendations[target.branch_id] = _allocate_single_target(
+            target,
+            source_results,
+            batches_by_branch,
+            pack_size,
+            config,
+            as_of,
+            remaining_batch_qty,
+            remaining_source_surplus,
+        )
+    return recommendations
+
+
+def _optimize_transfers_milp(
+    ordered_targets: list[SurplusDeficitResult],
+    source_results: list[SurplusDeficitResult],
+    batches_by_branch: dict[str, list[InventoryBatch]],
+    pack_size: int,
+    config: PolicyConfig,
+    as_of: date,
+    remaining_batch_qty: dict[str, float],
+    remaining_source_surplus: dict[str, float],
+    demand_by_branch: dict[str, DemandAverageResult] | None,
+) -> dict[str, RecommendationContract] | None:
+    """Solve multi-branch transfer allocation globally via Mixed-Integer Linear Programming (HiGHS).
+
+    Returns None if scipy is unavailable or the solver does not reach an optimal solution,
+    allowing the caller to fall back cleanly to the deterministic greedy allocator.
+    """
+    try:
+        import numpy as np
+        from scipy.optimize import Bounds, LinearConstraint, milp
+    except ImportError:
+        return None
+
+    allow_frac = fractional_allowed(config)
+    min_qty = config.expiry_and_transfer.min_transfer_quantity.value
+    max_sources = config.expiry_and_transfer.max_sources_per_transfer.value
+    stockout_penalty = config.expiry_and_transfer.milp_stockout_penalty_per_unit.value
+    lead_cost_per_day = config.expiry_and_transfer.milp_transfer_lead_time_cost_per_unit_day.value
+    fefo_weight = config.expiry_and_transfer.milp_fefo_expiry_reward_weight.value
+    fixed_dispatch_cost = config.expiry_and_transfer.milp_source_dispatch_fixed_cost.value
+
+    valid_sources = sorted(
+        (
+            s
+            for s in source_results
+            if s.is_valid_source
+            and s.surplus is not None
+            and remaining_source_surplus.get(s.branch_id, 0.0) > 0
+        ),
+        key=lambda s: s.branch_id,
+    )
+
+    # Pre-filter eligible batches per (target, source) and collect rejections
+    requested_by_target: dict[str, float] = {}
+    eligible_map: dict[tuple[str, str], list[InventoryBatch]] = {}
+    rejected_by_target: dict[str, list[dict[str, Any]]] = {}
+    candidate_sources_by_target: dict[str, list[str]] = {}
+    all_eligible_batches: dict[str, InventoryBatch] = {}
+
+    for target in ordered_targets:
+        req = whole_deficit(max(0.0, target.deficit or 0.0), allow_frac)
+        requested_by_target[target.branch_id] = req
+        rejected_by_target[target.branch_id] = []
+        candidate_sources_by_target[target.branch_id] = []
+        for source in valid_sources:
+            if source.branch_id == target.branch_id or source.medicine_id != target.medicine_id:
+                continue
+            rem_surplus = whole_transfer(remaining_source_surplus.get(source.branch_id, 0.0), allow_frac)
+            if rem_surplus <= 0:
+                continue
+            eligible, batch_rejected = _eligible_batches(
+                batches_by_branch.get(source.branch_id, []),
+                source,
+                target.branch_id,
+                as_of,
+                config,
+                remaining_batch_qty,
+            )
+            rejected_by_target[target.branch_id].extend(
+                {"branch_id": source.branch_id, "reason": reason} for reason in batch_rejected
+            )
+            avail_sum = sum(
+                whole_transfer(remaining_batch_qty.get(b.batch_id, b.unreserved_quantity), allow_frac)
+                for b in eligible
+            )
+            cap = whole_transfer(min(rem_surplus, avail_sum), allow_frac)
+            if cap < min_qty or not eligible:
+                rejected_by_target[target.branch_id].append(
+                    {"branch_id": source.branch_id, "reason": "no eligible transferable batch capacity"}
+                )
+                continue
+            eligible_map[(target.branch_id, source.branch_id)] = eligible
+            candidate_sources_by_target[target.branch_id].append(source.branch_id)
+            for b in eligible:
+                all_eligible_batches[b.batch_id] = b
+
+    # Build variable index layout:
+    # 1) x_vars: (t_id, s_id, batch_id) -> col index
+    # 2) y_vars: (t_id, s_id) binary indicator -> col index
+    # 3) u_vars: t_id uncovered quantity -> col index
+    x_keys: list[tuple[str, str, str]] = []
+    y_keys: list[tuple[str, str]] = []
+    u_keys: list[str] = [t.branch_id for t in ordered_targets]
+
+    for target in ordered_targets:
+        t_id = target.branch_id
+        for s_id in candidate_sources_by_target[t_id]:
+            y_keys.append((t_id, s_id))
+            for b in eligible_map[(t_id, s_id)]:
+                x_keys.append((t_id, s_id, b.batch_id))
+
+    # If there are no eligible transfer edges at all, build pure PURCHASE recommendations directly.
+    if not x_keys:
+        return _optimize_transfers_greedy(
+            ordered_targets,
+            source_results,
+            batches_by_branch,
+            pack_size,
+            config,
+            as_of,
+            remaining_batch_qty,
+            remaining_source_surplus,
+        )
+
+    n_x = len(x_keys)
+    n_y = len(y_keys)
+    n_u = len(u_keys)
+    n_vars = n_x + n_y + n_u
+
+    x_idx = {k: i for i, k in enumerate(x_keys)}
+    y_idx = {k: n_x + i for i, k in enumerate(y_keys)}
+    u_idx = {k: n_x + n_y + i for i, k in enumerate(u_keys)}
+
+    # FEFO expiry normalization across all eligible batches
+    earliest_exp = min(b.expiry_date for b in all_eligible_batches.values())
+    latest_exp = max(b.expiry_date for b in all_eligible_batches.values())
+    expiry_span = max(1, (latest_exp - earliest_exp).days)
+
+    c = np.zeros(n_vars, dtype=float)
+    lb = np.zeros(n_vars, dtype=float)
+    ub = np.zeros(n_vars, dtype=float)
+    integrality = np.zeros(n_vars, dtype=int)
+
+    # Objective & bounds for x[t, s, b]
+    for i, (t_id, s_id, b_id) in enumerate(x_keys):
+        b = all_eligible_batches[b_id]
+        lead = config.get_lead_time_days(t_id, source_branch_id=s_id)
+        fefo_norm = (b.expiry_date - earliest_exp).days / expiry_span
+        # Tiny deterministic tie-breaker preserves stable FEFO/branch ordering
+        c[i] = (lead * lead_cost_per_day) + (fefo_weight * fefo_norm) + (1e-5 * i)
+        batch_cap = whole_transfer(remaining_batch_qty.get(b_id, b.unreserved_quantity), allow_frac)
+        src_cap = whole_transfer(remaining_source_surplus.get(s_id, 0.0), allow_frac)
+        ub[i] = max(0.0, min(batch_cap, src_cap, requested_by_target[t_id]))
+        integrality[i] = 0 if allow_frac else 1
+
+    # Objective & bounds for y[t, s] (binary)
+    for (t_id, s_id), col in y_idx.items():
+        c[col] = fixed_dispatch_cost
+        ub[col] = 1.0
+        integrality[col] = 1
+
+    # Objective & bounds for u[t] (uncovered deficit)
+    for target in ordered_targets:
+        t_id = target.branch_id
+        col = u_idx[t_id]
+        cover, _, _ = _target_sort_key(target, demand_by_branch)
+        urgency_mult = 1.0 + (0.1 / (1.0 + max(0.0, cover)))
+        c[col] = stockout_penalty * urgency_mult
+        ub[col] = requested_by_target[t_id]
+        integrality[col] = 0 if allow_frac else 1
+
+    # Linear constraints: lb_c <= A @ v <= ub_c
+    rows: list[list[tuple[int, float]]] = []
+    c_lb: list[float] = []
+    c_ub: list[float] = []
+
+    # 1) Demand balance: sum_{s,b} x[t,s,b] + u[t] == requested[t]
+    for target in ordered_targets:
+        t_id = target.branch_id
+        row: list[tuple[int, float]] = [(u_idx[t_id], 1.0)]
+        for s_id in candidate_sources_by_target[t_id]:
+            for b in eligible_map[(t_id, s_id)]:
+                row.append((x_idx[(t_id, s_id, b.batch_id)], 1.0))
+        rows.append(row)
+        req = requested_by_target[t_id]
+        c_lb.append(req)
+        c_ub.append(req)
+
+    # 2) Global batch capacity across all targets: sum_t x[t,s,b] <= avail[b]
+    batch_cols: dict[str, list[int]] = {}
+    for (t_id, s_id, b_id), col in x_idx.items():
+        batch_cols.setdefault(b_id, []).append(col)
+    for b_id, cols in batch_cols.items():
+        rows.append([(col, 1.0) for col in cols])
+        c_lb.append(-np.inf)
+        c_ub.append(whole_transfer(remaining_batch_qty.get(b_id, all_eligible_batches[b_id].unreserved_quantity), allow_frac))
+
+    # 3) Global source surplus capacity across all targets: sum_{t,b} x[t,s,b] <= surplus[s]
+    source_cols: dict[str, list[int]] = {}
+    for (t_id, s_id, _b_id), col in x_idx.items():
+        source_cols.setdefault(s_id, []).append(col)
+    for s_id, cols in source_cols.items():
+        rows.append([(col, 1.0) for col in cols])
+        c_lb.append(-np.inf)
+        c_ub.append(whole_transfer(remaining_source_surplus.get(s_id, 0.0), allow_frac))
+
+    # 4) Linking x[t,s,*] with y[t,s]:
+    #    sum_b x[t,s,b] - M * y[t,s] <= 0
+    #    sum_b x[t,s,b] - min_qty * y[t,s] >= 0
+    for t_id, s_id in y_keys:
+        cols = [x_idx[(t_id, s_id, b.batch_id)] for b in eligible_map[(t_id, s_id)]]
+        avail_sum = sum(
+            whole_transfer(remaining_batch_qty.get(b.batch_id, b.unreserved_quantity), allow_frac)
+            for b in eligible_map[(t_id, s_id)]
+        )
+        big_m = min(
+            requested_by_target[t_id],
+            whole_transfer(remaining_source_surplus.get(s_id, 0.0), allow_frac),
+            avail_sum,
+        )
+        y_col = y_idx[(t_id, s_id)]
+        rows.append([(col, 1.0) for col in cols] + [(y_col, -big_m)])
+        c_lb.append(-np.inf)
+        c_ub.append(0.0)
+        if min_qty > 1:
+            rows.append([(col, 1.0) for col in cols] + [(y_col, -float(min_qty))])
+            c_lb.append(0.0)
+            c_ub.append(np.inf)
+
+    # 5) Max sources per target: sum_s y[t,s] <= max_sources
+    if max_sources is not None:
+        for target in ordered_targets:
+            t_id = target.branch_id
+            s_list = candidate_sources_by_target[t_id]
+            if len(s_list) > max_sources:
+                rows.append([(y_idx[(t_id, s_id)], 1.0) for s_id in s_list])
+                c_lb.append(-np.inf)
+                c_ub.append(float(max_sources))
+
+    A = np.zeros((len(rows), n_vars), dtype=float)
+    for r_i, entries in enumerate(rows):
+        for col, val in entries:
+            A[r_i, col] = val
+
+    result = milp(
+        c=c,
+        integrality=integrality,
+        bounds=Bounds(lb, ub),
+        constraints=LinearConstraint(A, np.array(c_lb, dtype=float), np.array(c_ub, dtype=float)),
+    )
+    if not result.success or result.x is None:
+        return None
+
+    sol = result.x
+    recommendations: dict[str, RecommendationContract] = {}
+
+    for target in ordered_targets:
+        t_id = target.branch_id
+        req = requested_by_target[t_id]
+        raw_allocs: list[tuple[date, Any, str, str, float]] = []
+        used_sources: list[str] = []
+
+        for s_id in candidate_sources_by_target[t_id]:
+            for b in eligible_map[(t_id, s_id)]:
+                val = float(sol[x_idx[(t_id, s_id, b.batch_id)]])
+                qty = val if allow_frac else float(round(val))
+                if qty <= 1e-6:
+                    continue
+                raw_allocs.append((b.expiry_date, b.received_at or b.expiry_date, b.batch_id, s_id, qty))
+                if s_id not in used_sources:
+                    used_sources.append(s_id)
+
+        # Sort proposed_sources in strict FEFO order for clean, deterministic presentation
+        raw_allocs.sort(key=lambda item: (item[0], item[1], item[2]))
+        allocations = [
+            ProposedSource(branch_id=s_id, batch_id=b_id, quantity=qty)
+            for _, _, b_id, s_id, qty in raw_allocs
+        ]
+
+        # Mutate shared ledgers consistently for any downstream inspection
+        for item in allocations:
+            remaining_batch_qty[item.batch_id] = max(
+                0.0, remaining_batch_qty.get(item.batch_id, 0.0) - item.quantity
+            )
+            remaining_source_surplus[item.branch_id] = max(
+                0.0, remaining_source_surplus.get(item.branch_id, 0.0) - item.quantity
+            )
+
+        allocated = sum(item.quantity for item in allocations)
+        uncovered = max(0.0, req - allocated)
+        if allocated == 0:
+            rec_type = RecommendationType.PURCHASE
+        elif uncovered > 0:
+            rec_type = RecommendationType.TRANSFER_AND_PURCHASE
+        else:
+            rec_type = RecommendationType.TRANSFER
+
+        trace = CalculationTrace(
+            inputs={
+                "target_branch_id": t_id,
+                "medicine_id": target.medicine_id,
+                "as_of": as_of.isoformat(),
+                "requested_quantity": req,
+                "candidate_source_count": len(candidate_sources_by_target[t_id]),
+                "selected_source_count": len(used_sources),
+                "max_sources": max_sources,
+                "pack_size": pack_size,
+                "solver": "milp_highs",
+                "milp_objective_value": round(float(result.fun), 6),
+                "joint_target_count": len(ordered_targets),
+            },
+            steps=[
+                "Filtered source branches to valid N3 surplus results with remaining capacity.",
+                "Filtered batches by status, expiry, remaining unreserved quantity, and shelf life at expected arrival.",
+                f"Solved global MILP (HiGHS) jointly across {len(ordered_targets)} target branch(es) and {len(valid_sources)} source branch(es) minimizing stockout penalty, lead time, FEFO expiry risk, and shipment fragmentation.",
+                f"Allocated {allocated:.4f} units from {len(used_sources)} source branch(es).",
+                f"Uncovered quantity = max(0, {req:.4f} - {allocated:.4f}) = {uncovered:.4f}.",
+            ],
+            assumptions=[
+                f"Minimum remaining shelf life on arrival is {config.expiry_and_transfer.min_remaining_shelf_life_on_arrival_days.value} days ({config.expiry_and_transfer.min_remaining_shelf_life_on_arrival_days.status}).",
+                "FEFO order is expiry date, received_at, batch_id.",
+                "Global MILP enforces batch capacity, source surplus, max_sources_per_transfer, and demand balance simultaneously.",
+                "Backend must revalidate inventory before reservation/dispatch.",
+                "N4 does not write inventory or execute a transfer.",
+            ],
+            rejected_alternatives=rejected_by_target[t_id],
+        )
+        calc = CalculationSummary(
+            average_daily_demand=target.average_daily_demand or 0.0,
+            days_of_cover=(target.base_available_stock / target.average_daily_demand)
+            if target.average_daily_demand
+            else None,
+            target_stock=target.target_stock,
+        )
+        recommendations[t_id] = RecommendationContract(
+            recommendation_id=f"REC-{t_id}-{target.medicine_id}-{as_of.isoformat()}",
+            branch_id=t_id,
+            medicine_id=target.medicine_id,
+            type=rec_type,
+            requested_quantity=req,
+            proposed_sources=allocations,
+            uncovered_quantity=uncovered,
+            calculation=calc,
+            snapshot_at=target.snapshot_at,
+            algorithm_version=target.algorithm_version,
+            requires_manual_review=uncovered > 0,
+            calculation_trace=trace,
+            reason=f"Requested {req:.2f}; allocated {allocated:.2f}; uncovered {uncovered:.2f} (MILP optimal).",
+        )
+
+    return recommendations
+
+
 def optimize_transfers_for_medicine(
     targets: list[SurplusDeficitResult],
     source_results: list[SurplusDeficitResult],
@@ -302,7 +670,7 @@ def optimize_transfers_for_medicine(
     *,
     demand_by_branch: dict[str, DemandAverageResult] | None = None,
 ) -> dict[str, RecommendationContract]:
-    """Allocate transfers across all targets for one medicine using a shared remaining-capacity ledger."""
+    """Allocate transfers across all targets for one medicine using MILP (default) or greedy fallback."""
     if not targets:
         return {}
     medicine_id = targets[0].medicine_id
@@ -326,11 +694,13 @@ def optimize_transfers_for_medicine(
         (t for t in targets if t.is_valid_for_recommendation and t.deficit is not None and t.deficit > 0),
         key=lambda t: _target_sort_key(t, demand_by_branch),
     )
+    if not ordered_targets:
+        return {}
 
-    recommendations: dict[str, RecommendationContract] = {}
-    for target in ordered_targets:
-        recommendations[target.branch_id] = _allocate_single_target(
-            target,
+    solver_mode = config.expiry_and_transfer.allocation_solver_mode.value
+    if solver_mode == "milp":
+        milp_recs = _optimize_transfers_milp(
+            ordered_targets,
             source_results,
             batches_by_branch,
             pack_size,
@@ -338,5 +708,18 @@ def optimize_transfers_for_medicine(
             as_of,
             remaining_batch_qty,
             remaining_source_surplus,
+            demand_by_branch,
         )
-    return recommendations
+        if milp_recs is not None:
+            return milp_recs
+
+    return _optimize_transfers_greedy(
+        ordered_targets,
+        source_results,
+        batches_by_branch,
+        pack_size,
+        config,
+        as_of,
+        remaining_batch_qty,
+        remaining_source_surplus,
+    )

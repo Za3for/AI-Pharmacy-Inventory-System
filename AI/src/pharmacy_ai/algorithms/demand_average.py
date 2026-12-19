@@ -58,6 +58,8 @@ class DemandAverageResult(BaseModel):
     valid_days: int = Field(ge=0)
     stockout_days: int = Field(ge=0)
     total_units_sold: float = Field(ge=0.0)
+    lost_sales_units: float = Field(default=0.0, ge=0.0)
+    ewma_daily_demand: float | None = Field(default=None, ge=0.0)
     average_daily_demand: float | None = Field(default=None, ge=0.0)
     available_stock: float = Field(ge=0.0)
     days_of_cover: float | None = Field(default=None, ge=0.0)
@@ -159,6 +161,16 @@ def _evaluate_window(
     )
 
 
+def _compute_ewma(series: list[float], alpha: float) -> float | None:
+    """Compute exponentially weighted moving average over a chronological daily series."""
+    if not series:
+        return None
+    ewma = series[0]
+    for value in series[1:]:
+        ewma = alpha * value + (1.0 - alpha) * ewma
+    return max(0.0, ewma)
+
+
 def _compute_demand_from_records(
     branch_id: str,
     medicine_id: str,
@@ -170,6 +182,7 @@ def _compute_demand_from_records(
     *,
     orderpoint: Any = None,
     med_criticality: int = 1,
+    lost_sales_units: float = 0.0,
 ) -> DemandAverageResult:
     """Pure deterministic N2 computation from pre-fetched records for one (branch, medicine)."""
     tz = resolve_timezone(config.demand.day_boundary_timezone.value)
@@ -219,7 +232,25 @@ def _compute_demand_from_records(
         flags.append("FALLBACK_WINDOW_USED")
 
     total_units_sold = sum(valid_series)
-    add: float | None = None if valid_days == 0 else (total_units_sold / valid_days)
+    safe_lost_sales = max(0.0, float(lost_sales_units or 0.0))
+    lost_sales_weight = config.demand.lost_sales_demand_weight.value
+    ewma_alpha = config.demand.ewma_alpha.value
+    ewma_blend = config.demand.ewma_blend_weight.value
+
+    ewma_add: float | None = _compute_ewma(valid_series, ewma_alpha) if valid_days > 0 else None
+    lost_sales_daily_add = (safe_lost_sales * lost_sales_weight) / max(1, active_window)
+
+    if valid_days == 0:
+        add: float | None = None
+    else:
+        sma_add = total_units_sold / valid_days
+        base_add = (
+            ((1.0 - ewma_blend) * sma_add + ewma_blend * ewma_add)
+            if (ewma_blend > 0.0 and ewma_add is not None)
+            else sma_add
+        )
+        add = base_add + lost_sales_daily_add
+
     days_of_cover: float | None = (
         None if (add is None or add == 0.0) else (available_stock / add)
     )
@@ -319,7 +350,20 @@ def _compute_demand_from_records(
         (
             "ADD is None because valid_days == 0 (cannot divide by zero)."
             if add is None
-            else f"ADD = {total_units_sold:.4f} / {valid_days} = {add:.4f} units/day."
+            else (
+                f"ADD = {total_units_sold:.4f} / {valid_days}"
+                + (
+                    f" + EWMA(alpha={ewma_alpha:.2f}, blend={ewma_blend:.2f})={ewma_add:.4f}"
+                    if (ewma_blend > 0.0 and ewma_add is not None)
+                    else ""
+                )
+                + (
+                    f" + lost_sales_daily({safe_lost_sales:.2f}*{lost_sales_weight:.2f}/{active_window})={lost_sales_daily_add:.4f}"
+                    if lost_sales_daily_add > 0.0
+                    else ""
+                )
+                + f" = {add:.4f} units/day."
+            )
         ),
         (
             "days_of_cover = None (ADD is zero or unknown)."
@@ -370,6 +414,8 @@ def _compute_demand_from_records(
         valid_days=valid_days,
         stockout_days=stockout_days,
         total_units_sold=total_units_sold,
+        lost_sales_units=safe_lost_sales,
+        ewma_daily_demand=ewma_add,
         average_daily_demand=add,
         available_stock=available_stock,
         days_of_cover=days_of_cover,
@@ -395,6 +441,8 @@ def _compute_demand_from_records(
                 "available_stock": available_stock,
                 "sales_rows_in_window": sales_rows_in_window,
                 "ledger_tx_count": len(sorted_txs),
+                "lost_sales_units": safe_lost_sales,
+                "ewma_daily_demand": ewma_add,
             },
             steps=steps,
             assumptions=assumptions,
@@ -505,6 +553,14 @@ def calculate_demand_metrics(
     orderpoint = ops[0] if ops else None
     med_obj = next((m for m in repo.get_medicines() if m.medicine_id == medicine_id), None)
     med_criticality = int(getattr(med_obj, "criticality", 1)) if med_obj is not None else 1
+    lost_fn = getattr(repo, "get_lost_sales_map", None)
+    lost_sales_units = 0.0
+    if callable(lost_fn):
+        try:
+            lost_map = lost_fn(days=config.demand.demand_window_days.value, branch_id=branch_id)
+        except TypeError:
+            lost_map = lost_fn()
+        lost_sales_units = float(lost_map.get((branch_id, medicine_id), 0.0))
     return _compute_demand_from_records(
         branch_id=branch_id,
         medicine_id=medicine_id,
@@ -515,6 +571,7 @@ def calculate_demand_metrics(
         as_of=as_of,
         orderpoint=orderpoint,
         med_criticality=med_criticality,
+        lost_sales_units=lost_sales_units,
     )
 
 
@@ -550,6 +607,14 @@ def calculate_all_demand_metrics(
     op_fn = getattr(repo, "get_branch_orderpoints", None)
     all_ops = op_fn() if callable(op_fn) else []
     ops_by_pair = {(op.branch_id, op.medicine_id): op for op in all_ops}
+
+    lost_fn = getattr(repo, "get_lost_sales_map", None)
+    lost_sales_map: dict[tuple[str, str], float] = {}
+    if callable(lost_fn):
+        try:
+            lost_sales_map = lost_fn(days=config.demand.demand_window_days.value)
+        except TypeError:
+            lost_sales_map = lost_fn()
 
     tracked_fn = getattr(repo, "get_tracked_medicine_ids", None)
     use_tracked_filter = callable(tracked_fn) and len(medicines) > 500
@@ -613,6 +678,7 @@ def calculate_all_demand_metrics(
                     as_of=as_of,
                     orderpoint=ops_by_pair.get(key),
                     med_criticality=int(getattr(med, "criticality", 1)),
+                    lost_sales_units=float(lost_sales_map.get(key, 0.0)),
                 )
             )
     return results

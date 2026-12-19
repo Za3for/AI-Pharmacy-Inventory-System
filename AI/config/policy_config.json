@@ -39,6 +39,21 @@
       "value": 1.0,
       "status": "confirmed_pilot",
       "todo": "CV threshold for HIGH demand volatility flag."
+    },
+    "lost_sales_demand_weight": {
+      "value": 1.0,
+      "status": "confirmed_pilot",
+      "todo": "Weight applied to logged lost sales units when computing uncensored average daily demand (0.0 disables)."
+    },
+    "ewma_alpha": {
+      "value": 0.25,
+      "status": "confirmed_pilot",
+      "todo": "Smoothing factor alpha in (0, 1] for exponentially weighted moving average (EWMA) demand trend tracking."
+    },
+    "ewma_blend_weight": {
+      "value": 0.0,
+      "status": "confirmed_pilot",
+      "todo": "Blend weight in [0, 1] combining EWMA trend with SMA in ADD (0.0 keeps pure SMA baseline; >0 adapts faster to seasonality/trends)."
     }
   },
   "inventory_policy": {
@@ -113,6 +128,35 @@
       "value": 3,
       "status": "confirmed_pilot",
       "todo": "Maximum number of source branches allowed in a multi-source transfer split."
+    },
+    "allocation_solver_mode": {
+      "value": "milp",
+      "allowed_values": [
+        "milp",
+        "greedy"
+      ],
+      "status": "confirmed_pilot",
+      "todo": "Global MILP solver (scipy HiGHS) for multi-branch optimal allocation with automatic greedy fallback."
+    },
+    "milp_stockout_penalty_per_unit": {
+      "value": 100.0,
+      "status": "confirmed_pilot",
+      "todo": "Objective penalty per uncovered deficit unit in the global MILP optimizer."
+    },
+    "milp_transfer_lead_time_cost_per_unit_day": {
+      "value": 2.0,
+      "status": "confirmed_pilot",
+      "todo": "Objective cost per transferred unit per day of inter-branch lead time."
+    },
+    "milp_fefo_expiry_reward_weight": {
+      "value": 5.0,
+      "status": "confirmed_pilot",
+      "todo": "Objective preference weight rewarding earlier-expiring (FEFO) batch utilization."
+    },
+    "milp_source_dispatch_fixed_cost": {
+      "value": 1.0,
+      "status": "confirmed_pilot",
+      "todo": "Small fixed dispatch cost per (source -> target) route to avoid unnecessary shipment fragmentation."
     }
   },
   "rounding_and_pack_policy": {

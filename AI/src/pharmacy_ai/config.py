@@ -59,6 +59,27 @@ class DemandPolicyConfig(BaseModel):
     day_boundary_timezone: ConfigParam[str]
     volatility_moderate_cv_threshold: ConfigParam[float]
     volatility_high_cv_threshold: ConfigParam[float]
+    lost_sales_demand_weight: ConfigParam[float] = Field(
+        default_factory=lambda: ConfigParam(
+            value=1.0,
+            status="default",
+            todo="Weight applied to logged lost sales units when computing uncensored ADD.",
+        )
+    )
+    ewma_alpha: ConfigParam[float] = Field(
+        default_factory=lambda: ConfigParam(
+            value=0.25,
+            status="default",
+            todo="Smoothing factor alpha in (0, 1] for EWMA trend tracking.",
+        )
+    )
+    ewma_blend_weight: ConfigParam[float] = Field(
+        default_factory=lambda: ConfigParam(
+            value=0.0,
+            status="default",
+            todo="Blend weight in [0, 1] combining EWMA with SMA in ADD.",
+        )
+    )
 
     @model_validator(mode="after")
     def _validate_demand(self) -> DemandPolicyConfig:
@@ -85,6 +106,12 @@ class DemandPolicyConfig(BaseModel):
             raise ValueError(
                 "volatility_high_cv_threshold must be >= volatility_moderate_cv_threshold"
             )
+        if not (0.0 <= self.lost_sales_demand_weight.value <= 2.0):
+            raise ValueError("lost_sales_demand_weight must be between 0.0 and 2.0")
+        if not (0.0 < self.ewma_alpha.value <= 1.0):
+            raise ValueError("ewma_alpha must be in (0.0, 1.0]")
+        if not (0.0 <= self.ewma_blend_weight.value <= 1.0):
+            raise ValueError("ewma_blend_weight must be between 0.0 and 1.0")
         return self
 
 
@@ -134,6 +161,42 @@ class ExpiryAndTransferPolicyConfig(BaseModel):
     min_remaining_shelf_life_on_arrival_days: ConfigParam[int]
     min_transfer_quantity: ConfigParam[int]
     max_sources_per_transfer: ConfigParam[int | None]
+    allocation_solver_mode: ConfigParam[Literal["milp", "greedy"]] = Field(
+        default_factory=lambda: ConfigParam(
+            value="milp",
+            allowed_values=["milp", "greedy"],
+            status="default",
+            todo="Global MILP solver with automatic greedy fallback.",
+        )
+    )
+    milp_stockout_penalty_per_unit: ConfigParam[float] = Field(
+        default_factory=lambda: ConfigParam(
+            value=100.0,
+            status="default",
+            todo="Penalty per uncovered deficit unit in global MILP optimizer.",
+        )
+    )
+    milp_transfer_lead_time_cost_per_unit_day: ConfigParam[float] = Field(
+        default_factory=lambda: ConfigParam(
+            value=2.0,
+            status="default",
+            todo="Cost per transferred unit per day of lead time.",
+        )
+    )
+    milp_fefo_expiry_reward_weight: ConfigParam[float] = Field(
+        default_factory=lambda: ConfigParam(
+            value=5.0,
+            status="default",
+            todo="Preference weight rewarding earlier-expiring (FEFO) batch utilization.",
+        )
+    )
+    milp_source_dispatch_fixed_cost: ConfigParam[float] = Field(
+        default_factory=lambda: ConfigParam(
+            value=1.0,
+            status="default",
+            todo="Small fixed cost per active source->target route to prevent shipment fragmentation.",
+        )
+    )
 
     @model_validator(mode="after")
     def _validate_expiry_and_transfer(self) -> ExpiryAndTransferPolicyConfig:
@@ -145,6 +208,14 @@ class ExpiryAndTransferPolicyConfig(BaseModel):
             raise ValueError("min_transfer_quantity must be >= 1")
         if self.max_sources_per_transfer.value is not None and self.max_sources_per_transfer.value < 1:
             raise ValueError("max_sources_per_transfer must be >= 1 or null")
+        if self.milp_stockout_penalty_per_unit.value <= 0:
+            raise ValueError("milp_stockout_penalty_per_unit must be > 0")
+        if self.milp_transfer_lead_time_cost_per_unit_day.value < 0:
+            raise ValueError("milp_transfer_lead_time_cost_per_unit_day must be >= 0")
+        if self.milp_fefo_expiry_reward_weight.value < 0:
+            raise ValueError("milp_fefo_expiry_reward_weight must be >= 0")
+        if self.milp_source_dispatch_fixed_cost.value < 0:
+            raise ValueError("milp_source_dispatch_fixed_cost must be >= 0")
         return self
 
 
